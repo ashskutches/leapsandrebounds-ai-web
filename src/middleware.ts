@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COOKIE_NAME, roleFromToken } from "@/app/lib/session";
-import { LEGACY_CC_TABS, canAccess, isAdminPath, landingFor } from "@/app/lib/access";
+import { LEGACY_CC_TABS, LEGACY_SOCIAL_TABS, canAccess, isAdminPath, landingFor } from "@/app/lib/access";
 
 /**
  * Three tiers on one cookie:
@@ -105,6 +105,12 @@ export async function middleware(req: NextRequest) {
         const sub = req.nextUrl.searchParams.get("sub");
         if (sub && legacy) dest.searchParams.set("sub", sub);
         return NextResponse.redirect(dest);
+    }
+
+    // Social's tabs were ?tab= until they became routes; an old link goes to its page.
+    const socialTab = pathname === "/social" ? req.nextUrl.searchParams.get("tab") : null;
+    if (socialTab && LEGACY_SOCIAL_TABS[socialTab] && LEGACY_SOCIAL_TABS[socialTab] !== "/social") {
+        return NextResponse.redirect(new URL(LEGACY_SOCIAL_TABS[socialTab], req.url));
     }
 
     const isBotProxy = pathname === "/api/bot" || pathname.startsWith("/api/bot/");

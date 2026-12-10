@@ -187,6 +187,21 @@ export const LEGACY_CC_TABS: Record<string, string> = {
 };
 
 /**
+ * Social Studio's tabs before they were routes, as `/social?tab=<id>`. Agents and
+ * insightsHrefFor() wrote these links; middleware.ts redirects each to its page.
+ * Performance became the Dashboard, so `perf` lands on /social.
+ */
+export const LEGACY_SOCIAL_TABS: Record<string, string> = {
+    ideas: "/social/ideas",
+    posts: "/social/posts",
+    creative: "/social/creative",
+    video: "/social/video",
+    insights: "/social/insights",
+    conn: "/social/connections",
+    perf: "/social",
+};
+
+/**
  * Overview widgets a guest must not be shown: revenue, AOV, forecast, spend.
  *
  * Retained as defence in depth only. Guests can no longer reach Command Center at all

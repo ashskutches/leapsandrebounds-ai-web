@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { LEGACY_CC_TABS, canAccess, landingFor } from "./access.ts";
+import { LEGACY_CC_TABS, LEGACY_SOCIAL_TABS, canAccess, landingFor } from "./access.ts";
 
 test("each tier lands on a Command Center tab it can open", () => {
   for (const tier of ["guest", "teammate", "admin"] as const) {
@@ -21,4 +21,13 @@ test("the revenue tabs stay admin-only; Overview is the teammate's", () => {
 test("every old ?tab= link has a route", () => {
   assert.deepEqual(Object.keys(LEGACY_CC_TABS).sort(), ["glance", "overview", "profitability"]);
   for (const href of Object.values(LEGACY_CC_TABS)) assert.ok(canAccess("admin", href));
+});
+
+test("old /social?tab= links all go to a Social page a teammate can open", () => {
+  assert.deepEqual(Object.keys(LEGACY_SOCIAL_TABS).sort(), ["conn", "creative", "ideas", "insights", "perf", "posts", "video"]);
+  for (const href of Object.values(LEGACY_SOCIAL_TABS)) {
+    assert.ok(href === "/social" || href.startsWith("/social/"), href);
+    assert.ok(canAccess("teammate", href), href);
+    assert.equal(canAccess("guest", href), false, href);
+  }
 });
