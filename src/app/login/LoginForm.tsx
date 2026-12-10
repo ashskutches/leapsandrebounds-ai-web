@@ -86,7 +86,7 @@ export function LoginForm({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                     src="/lrb-wordmark.png"
-                    alt="Leaps & Rebounds Mission Control"
+                    alt="leapsandrebounds.ai"
                     style={{ width: "100%", borderRadius: 10, border: "1px solid rgba(233,141,32,0.15)" }}
                 />
             </div>

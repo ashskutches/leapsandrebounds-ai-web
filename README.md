@@ -1,11 +1,11 @@
-# Mission Control v2
+# leapsandrebounds.ai
 
-**Mission Control v2** is the high-density, centralized dashboard for the **Gravity Claw** autonomous AI ecosystem.
+**leapsandrebounds.ai** is the high-density, centralized dashboard for the **Gravity Claw** autonomous AI ecosystem.
 
 ## 🌟 Gravity Claw System: 47-Feature Roadmap (100% Completed)
 
 ### 🎨 UX & Interaction (This Repository)
-- **Mission Control UI 3.0**: A stunning, linear "Single-Sidebar" command center.
+- **leapsandrebounds.ai UI 3.0**: A stunning, linear "Single-Sidebar" command center.
 - **Situation Room**: Full-width data visualization of Shopify metrics and live agent briefings.
 - **Real-time Streaming**: Instant feedback from the agent backend.
 - **Unified Navigation**: Clean, anchor-based routing without nested sidebars.

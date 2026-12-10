@@ -1,4 +1,4 @@
-# Mission Control Dashboard (v3)
+# leapsandrebounds.ai Dashboard (v3)
 
 A glassmorphic business intelligence dashboard built with **Next.js**. Real-time interface for monitoring and managing the Gravity Claw agent network for Leaps & Rebounds.
 
@@ -112,7 +112,7 @@ Agents, Chats, Ideas, Costs, System, Settings
 Agent runs routine / chat
   └─→ Calls tools (log_insight, upsert_section_metric, log_bug, etc.)
         └─→ Gravity Claw writes to Supabase
-              └─→ Mission Control polls / fetches on load
+              └─→ leapsandrebounds.ai polls / fetches on load
                     └─→ Renders on relevant page
 ```
 

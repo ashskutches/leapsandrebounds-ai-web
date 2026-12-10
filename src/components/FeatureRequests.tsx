@@ -1154,7 +1154,7 @@ export default function FeatureRequests() {
   const [toNotify, setNotify] = useState<FeatureRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // No per-user identity exists — Mission Control is behind one shared password
+  // No per-user identity exists — leapsandrebounds.ai is behind one shared password
   // gate — so the requester self-identifies and we remember the choice locally.
   useEffect(() => {
     const saved = typeof window !== "undefined" ? window.localStorage.getItem("mc.requester") : null;

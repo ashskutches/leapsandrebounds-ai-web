@@ -94,7 +94,7 @@ interface SalesOverview {
 // ── Agent context ─────────────────────────────────────────────────────────────
 
 const SALES_HINT = `
-You are the lead agent for the **Sales** surface of Mission Control.
+You are the lead agent for the **Sales** surface of leapsandrebounds.ai.
 Your domain is revenue itself for leapsandrebounds.com — what sold, to whom, at what
 discount, and what to sell more of:
 

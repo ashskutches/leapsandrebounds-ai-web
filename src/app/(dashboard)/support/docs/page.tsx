@@ -473,7 +473,7 @@ export default function DocsPage() {
                     <Btn size="sm" variant="ghost"
                          onClick={() => { setEditing(false); setContent(sel.content ?? ""); }}>Cancel</Btn>
                     <Btn size="sm" color={meta.color} disabled={busy}
-                         onClick={() => act(() => saveDoc(sel.id, { content, note: "edited in Mission Control" }),
+                         onClick={() => act(() => saveDoc(sel.id, { content, note: "edited in leapsandrebounds.ai" }),
                            r => `Saved as v${r.version}.`, sel.id).then(() => setEditing(false))}>
                       <Save size={11} /> {busy ? "Saving…" : "Save"}
                     </Btn>

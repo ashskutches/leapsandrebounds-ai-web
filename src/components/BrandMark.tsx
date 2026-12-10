@@ -46,7 +46,7 @@ export function BrandMark({ size = 32 }: { size?: number }) {
   );
 }
 
-export function BrandLockup({ size = 34, subtitle = "Mission Control" }: { size?: number; subtitle?: string }) {
+export function BrandLockup({ size = 34, subtitle = "leapsandrebounds.ai" }: { size?: number; subtitle?: string }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
       <div style={{

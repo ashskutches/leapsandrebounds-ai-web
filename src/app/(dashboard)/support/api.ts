@@ -155,7 +155,7 @@ export const rejectTicket = (id: string, p: {
 export const resolveTicket = (id: string, p: ResolutionPayload) =>
   post<any>(`/tickets/${id}/resolve`, p);
 
-/** Resolved outside Mission Control. The explanation is mandatory server-side. */
+/** Resolved outside leapsandrebounds.ai. The explanation is mandatory server-side. */
 export const handledElsewhere = (id: string, p: ResolutionPayload & { resolutionSummary: string }) =>
   post<any>(`/tickets/${id}/handled-elsewhere`, p);
 

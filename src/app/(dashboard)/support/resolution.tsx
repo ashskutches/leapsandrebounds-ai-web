@@ -188,7 +188,7 @@ export function ResolutionFields({
                         color={a.external ? "#f5a840" : SUPPORT_ACCENT}
                         active={selected.has(a.key)}
                         onClick={() => toggle(a.key)}
-                        title={a.external ? `Happens outside Mission Control${a.system ? ` — in ${a.system}` : ""}` : undefined}>
+                        title={a.external ? `Happens outside leapsandrebounds.ai${a.system ? ` — in ${a.system}` : ""}` : undefined}>
                     {suggested.includes(a.key) && !selected.has(a.key) && (
                       <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#a78bfa" }} />
                     )}

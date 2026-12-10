@@ -67,7 +67,7 @@ font-family: 'Montserrat', Verdana, Arial, sans-serif;
 **Rules**
 - Orange is the only accent. One orange element per viewport should be the thing you want clicked.
 - White backgrounds are the default on storefront and marketing — clean, wellness feel.
-- Internal dark-UI surfaces (Mission Control) sit on \`#1a1a1c\` with orange-tinted borders at ~12% alpha. Same orange, same Montserrat.
+- Internal dark-UI surfaces (leapsandrebounds.ai) sit on \`#1a1a1c\` with orange-tinted borders at ~12% alpha. Same orange, same Montserrat.
 
 \`\`\`css
 :root {

@@ -37,7 +37,7 @@ interface TeamMember {
   email: string | null;
   role: string | null;
   /**
-   * Mission Control ACCESS tier — not `role` above, which is the job function.
+   * leapsandrebounds.ai ACCESS tier — not `role` above, which is the job function.
    * null means nobody has granted one yet and the person is a guest by default.
    * Granted through PATCH /admin/team/:id/permission; see src/app/lib/access.ts.
    */

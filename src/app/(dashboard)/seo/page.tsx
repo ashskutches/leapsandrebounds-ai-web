@@ -113,7 +113,7 @@ interface SeoStatus {
 // ── Agent context ─────────────────────────────────────────────────────────────
 
 const SEO_HINT = `
-You are the lead agent for the **SEO** surface of Mission Control.
+You are the lead agent for the **SEO** surface of leapsandrebounds.ai.
 Your domain is organic search for leapsandrebounds.com:
 
 - Search Console performance — clicks, impressions, CTR, position, by query and by page

@@ -67,7 +67,7 @@ interface Feed { key: string; label: string; connected: boolean; unlocks: string
 // ── Agent context ─────────────────────────────────────────────────────────────
 
 const MARKETING_HINT = `
-You are the lead agent for the **Marketing** surface of Mission Control.
+You are the lead agent for the **Marketing** surface of leapsandrebounds.ai.
 Your domain is demand generation across every channel, judged on profit, not volume:
 
 - Paid media — Meta and Google spend, blended MER, CAC, per-channel attributed ROAS

@@ -131,7 +131,7 @@ function extractDocLinks(output: string | null): { title: string; url: string }[
   while ((m = linkRe.exec(output)) !== null) {
     const title = m[1].replace(/^📄\s*/, "").trim();
     const url   = m[2].trim();
-    // Only surface doc-type links (Drive, Sheets, or Mission Control agent docs)
+    // Only surface doc-type links (Drive, Sheets, or leapsandrebounds.ai agent docs)
     if (
       url.includes("docs.google.com") ||
       url.includes("drive.google.com") ||

@@ -145,7 +145,7 @@ export default function ApprovalInterface() {
   const onAlreadyResolved = () => run("resolved",
     () => handledElsewhere(t.id, {
       ...toPayload(emptyResolution(), { close: true }),
-      resolutionSummary: "Already resolved outside Mission Control.",
+      resolutionSummary: "Already resolved outside leapsandrebounds.ai.",
     }),
     () => { setMode("review"); return "Marked resolved. No email was sent."; });
 
@@ -499,7 +499,7 @@ export default function ApprovalInterface() {
                       <CheckCircle2 size={13} /> {busy === "resolved" ? "Saving…" : "Already resolved"}
                     </Btn>
                     <Btn variant="ghost" disabled={!!busy} onClick={() => setMode("elsewhere")}
-                         title="Resolved outside Mission Control before you got here">
+                         title="Resolved outside leapsandrebounds.ai before you got here">
                       <History size={13} /> Already handled
                     </Btn>
                     <Btn variant="ghost" disabled={!!busy} onClick={() => setMode("escalate")}>

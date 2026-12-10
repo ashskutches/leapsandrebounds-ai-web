@@ -1,6 +1,6 @@
 "use client";
 /**
- * ChatBox — Canonical chat primitive for Mission Control
+ * ChatBox — Canonical chat primitive for leapsandrebounds.ai
  * ───────────────────────────────────────────────────────
  * Two modes:
  *   "fill"   — fills 100% of whatever container you give it (no self-imposed height).
