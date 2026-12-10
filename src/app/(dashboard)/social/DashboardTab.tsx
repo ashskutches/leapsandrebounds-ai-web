@@ -110,23 +110,27 @@ export default function DashboardTab() {
 
     if (postsState.loading) return <Loading>Reading the Studio…</Loading>;
 
+    // A failed read is unknown, never zero: post-derived figures draw as a dash.
+    const pe = postsState.error;
+    const pv = (v: number) => (pe ? undefined : v);
+
     return (
         <div>
             {postsState.error && (
                 <div style={{ marginBottom: 16 }}>
-                    <Callout tone="crit" title="Could not read posts">{postsState.error}. The post counts below are not zero, they are unknown.</Callout>
+                    <Callout tone="crit" title="Could not read posts">{postsState.error} The post counts below are unknown, not zero.</Callout>
                 </div>
             )}
 
             {/* ── Needs you ─────────────────────────────────────────────── */}
             <h2 style={{ ...SECT, marginTop: 0 }}>Needs you</h2>
             <div style={GRID}>
-                <Tile href="/social/posts" icon={Clock} k="Waiting for approval" v={n.waiting} d="posts someone has to approve" hot={n.waiting > 0} />
-                <Tile href="/social/posts" icon={AlertTriangle} k="Sent back or failed" v={n.back + n.failed}
+                <Tile href="/social/posts" icon={Clock} k="Waiting for approval" v={pv(n.waiting)} err={pe} d="posts someone has to approve" hot={n.waiting > 0} />
+                <Tile href="/social/posts" icon={AlertTriangle} k="Sent back or failed" v={pv(n.back + n.failed)} err={pe}
                       d={n.failed ? `${n.failed} failed to publish` : "drafts with requested changes"} hot={n.failed > 0} />
                 <Tile href="/social/ideas" icon={Sparkles} k="New ideas" v={ideaN?.fresh} err={ideasErr}
                       d={ideaN?.expiring ? `${ideaN.expiring} closing within 3 days` : "not yet looked at"} hot={!!ideaN?.expiring} />
-                <Tile href="/social/video" icon={Film} k="Video plans to review" v={videoN?.toReview} err={video?.error && !video.plans.length ? video.error : null}
+                <Tile href="/social/video" icon={Film} k="Video plans to review" v={video?.error ? undefined : videoN?.toReview} err={video?.error}
                       d="edit plans waiting for a yes" />
             </div>
 
@@ -135,10 +139,10 @@ export default function DashboardTab() {
             <div style={{ ...CARD, padding: 0, display: "flex", flexWrap: "wrap", overflow: "hidden" }}>
                 {([
                     ["Ideas to use", ideaN ? ideaN.fresh + ideaN.saved : undefined, "new and saved", "/social/ideas"],
-                    ["Drafts", n.drafts + n.back, "being written", "/social/posts"],
-                    ["Waiting", n.waiting, "for approval", "/social/posts"],
-                    ["Scheduled", n.upcoming.length, "queued to go out", "/social/posts"],
-                    ["Sent · 28d", n.sent28.length, `${n.published28} confirmed published`, "/social/posts"],
+                    ["Drafts", pv(n.drafts + n.back), "being written", "/social/posts"],
+                    ["Waiting", pv(n.waiting), "for approval", "/social/posts"],
+                    ["Scheduled", pv(n.upcoming.length), "queued to go out", "/social/posts"],
+                    ["Sent · 28d", pv(n.sent28.length), `${n.published28} confirmed published`, "/social/posts"],
                 ] as [string, number | undefined, string, string][]).map(([k, v, d, href], i, all) => (
                     <Link key={k} href={href} style={{
                         flex: "1 1 150px", padding: "14px 16px", textDecoration: "none", color: "inherit",
