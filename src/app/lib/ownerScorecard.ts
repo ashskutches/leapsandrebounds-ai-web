@@ -30,6 +30,8 @@ export interface ScoredMetric {
   detail?: string[];
   untrackedReason?: string;
   approx?: boolean;
+  /** Traffic only: % of all site sessions and purchase revenue, now and in the baseline. */
+  share?: { sessions: number; revenue: number; baselineSessions: number | null; baselineRevenue: number | null };
   space: string;
   section: string;
 }
@@ -121,4 +123,19 @@ export function analysisFocus(section: ScoredSection, w: Scorecard["window"]): s
   const lines = (flagged.length ? flagged : section.metrics.filter(m => m.status !== "untracked"))
     .map(m => `${m.label} ${formatValue(m)} (${STATUS_LABEL[m.status].toLowerCase()}${m.changePct != null ? `, ${formatChange(m.changePct)} ${baselineLabel(w)}` : ""}${m.benchmark ? `, benchmark ${m.benchmark.label}` : ""})`);
   return `Command Center scorecard, ${section.label}, last ${w.days} days: ${lines.join("; ")}.`;
+}
+
+/** "26% of visits · 25% of sales", so a $/day figure reads against the whole site. */
+export function formatShare(share: ScoredMetric["share"]): string | null {
+  if (!share) return null;
+  const pct = (n: number) => n > 0 && n < 1 ? "<1%" : `${Math.round(n)}%`;
+  return `${pct(share.sessions)} of visits · ${pct(share.revenue)} of sales`;
+}
+
+/** The expanded line: this period's share against the baseline's, in points. */
+export function formatShareHistory(share: ScoredMetric["share"], baselineName: string): string | null {
+  if (!share || share.baselineSessions == null || share.baselineRevenue == null) return null;
+  const pct = (n: number) => `${n.toFixed(1)}%`;
+  return `Share of visits ${pct(share.sessions)} (${baselineName} ${pct(share.baselineSessions)}) · `
+    + `share of sales ${pct(share.revenue)} (${baselineName} ${pct(share.baselineRevenue)})`;
 }

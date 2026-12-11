@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { analysisFocus, changeTone, formatChange, formatValue, type ScoredSection } from "./ownerScorecard.ts";
+import { analysisFocus, changeTone, formatChange, formatShare, formatShareHistory, formatValue, type ScoredSection } from "./ownerScorecard.ts";
 
 test("traffic money reads per day; website money does not", () => {
   assert.equal(formatValue({ value: 686.44, unit: "usd", section: "traffic", key: "google_ads" }), "$686/day");
@@ -33,4 +33,14 @@ test("the Analyse focus leads with the red tiles", () => {
   assert.ok(focus.indexOf("Partnerships") < focus.indexOf("Google Ads"));
   assert.ok(!focus.includes("Social media"));
   assert.match(focus, /same period last year/);
+});
+
+test("traffic share reads as % of visits and of sales", () => {
+  const share = { sessions: 26.4, revenue: 24.8, baselineSessions: 31.2, baselineRevenue: 28.05 };
+  assert.equal(formatShare(share), "26% of visits · 25% of sales");
+  assert.equal(formatShare({ ...share, sessions: 0.4, revenue: 0 }), "<1% of visits · 0% of sales");
+  assert.equal(formatShare(undefined), null);
+  assert.equal(formatShareHistory(share, "last year"),
+    "Share of visits 26.4% (last year 31.2%) · share of sales 24.8% (last year 28.1%)");
+  assert.equal(formatShareHistory({ ...share, baselineSessions: null }, "last year"), null);
 });

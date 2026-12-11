@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Minus, RefreshCw, Sparkles } from "lucide-react";
 import {
-  STATUS_COLOR, STATUS_LABEL, analysisFocus, baselineLabel, changeTone, formatChange, formatValue,
+  STATUS_COLOR, STATUS_LABEL, analysisFocus, baselineLabel, changeTone, formatChange, formatShare, formatShareHistory, formatValue,
   type ScoredMetric, type ScoredSection, type Scorecard,
 } from "@/app/lib/ownerScorecard";
 
@@ -42,11 +42,13 @@ function ScoreBadge({ score, status, size = 34 }: { score: number | null; status
   );
 }
 
-function MetricRow({ m }: { m: ScoredMetric }) {
+function MetricRow({ m, baselineName }: { m: ScoredMetric; baselineName: string }) {
   const [open, setOpen] = useState(false);
   const c = STATUS_COLOR[m.status];
   const tone = changeTone(m);
   const untracked = m.status === "untracked";
+  const share = untracked ? null : formatShare(m.share);
+  const shareHistory = untracked ? null : formatShareHistory(m.share, baselineName);
   const Arrow = m.changePct == null || tone === "flat" ? Minus : m.changePct > 0 ? ArrowUpRight : ArrowDownRight;
 
   return (
@@ -62,7 +64,9 @@ function MetricRow({ m }: { m: ScoredMetric }) {
             {m.label}{m.approx && <span style={{ color: "var(--text-dim)", fontWeight: 600 }}> ≈</span>}
           </span>
           <span style={{ display: "block", fontSize: 11, color: "var(--text-dim)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {untracked ? (m.untrackedReason ?? "Not tracked") : m.benchmark ? `Benchmark ${m.benchmark.label}` : "Scored against your history"}
+            {untracked ? (m.untrackedReason ?? "Not tracked")
+              : share ? (m.benchmark ? `${share} · Benchmark ${m.benchmark.label}` : share)
+              : m.benchmark ? `Benchmark ${m.benchmark.label}` : "Scored against your history"}
           </span>
         </span>
         <span style={{ textAlign: "right" }}>
@@ -82,6 +86,7 @@ function MetricRow({ m }: { m: ScoredMetric }) {
         <div style={{ padding: "0 .2rem .7rem 1.1rem", fontSize: 11.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
           {untracked && <div>{m.untrackedReason}</div>}
           {m.detail?.map((d, i) => <div key={i}>{d}</div>)}
+          {shareHistory && <div>{shareHistory}</div>}
           {!untracked && (
             <div style={{ color: "var(--text-dim)", marginTop: 4 }}>
               {m.baseline != null && <>Baseline {formatValue({ ...m, value: m.baseline })} · </>}
@@ -168,7 +173,7 @@ function SectionCard({ s, window }: { s: ScoredSection; window: Scorecard["windo
         </div>
         <AnalyseButton section={s} window={window} />
       </header>
-      {s.metrics.map(m => <MetricRow key={m.key} m={m} />)}
+      {s.metrics.map(m => <MetricRow key={m.key} m={m} baselineName={window.baseline === "yoy" ? "last year" : `prior ${window.baselineDays}d`} />)}
     </section>
   );
 }
