@@ -1535,7 +1535,8 @@ export default function InsightsBoard({ section, accent: accentProp, emptyHint }
 
       {/* Lateness and assignee — the two filters asked for alongside the colours. */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.6rem" }}>
-        <div style={{ display: "flex", gap: 3, background: "rgba(255,255,255,0.03)", padding: 3, borderRadius: 9, border: "1px solid rgba(255,255,255,0.05)" }}>
+        {/* Wraps rather than running off a phone: five tabs plus counts is ~380px. */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 3, background: "rgba(255,255,255,0.03)", padding: 3, borderRadius: 9, border: "1px solid rgba(255,255,255,0.05)" }}>
           {DUE_TABS.map(t => {
             const count = t.key === "all" ? null
               : t.key === "late" ? (board?.due_summary?.overdue ?? 0) + (board?.due_summary?.due_soon ?? 0)
@@ -1567,7 +1568,7 @@ export default function InsightsBoard({ section, accent: accentProp, emptyHint }
           things, and putting them shoulder to shoulder is how you end up
           reading one as the other.
         */}
-        <div style={{ display: "flex", gap: 3, background: "rgba(255,255,255,0.03)", padding: 3, borderRadius: 9, border: "1px solid rgba(255,255,255,0.05)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 3, background: "rgba(255,255,255,0.03)", padding: 3, borderRadius: 9, border: "1px solid rgba(255,255,255,0.05)" }}>
           {SOURCE_TABS.map(t => {
             const count = sourceCounts[t.key];
             const on = source === t.key;
@@ -1675,7 +1676,7 @@ export default function InsightsBoard({ section, accent: accentProp, emptyHint }
           style={{
             background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)",
             borderRadius: 8, padding: "6px 9px", color: assignee === "all" ? "#64748b" : "#e2e8f0",
-            fontSize: "11.5px", outline: "none", cursor: "pointer", fontFamily: "inherit",
+            fontSize: "11.5px", outline: "none", cursor: "pointer", fontFamily: "inherit", maxWidth: "100%",
           }}>
           <option value="all">Anyone</option>
           {/* Only counted when the board holds every lane, or it under-reports. */}

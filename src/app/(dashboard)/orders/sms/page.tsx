@@ -72,7 +72,7 @@ export default function SmsTestPage() {
   const smsSegments = Math.ceil(charCount / 160) || 1;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "1.5rem", alignItems: "flex-start" }}>
+    <div className="mc-split" style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "1.5rem", alignItems: "flex-start" }}>
 
       {/* Left: Composer */}
       <div>

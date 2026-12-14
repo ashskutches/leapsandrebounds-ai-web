@@ -422,7 +422,9 @@ function SectionCard({ section, onToggle, onEdit, onDelete, onRefresh, onVariati
         onClick={() => setExpanded(!expanded)}
         onKeyDown={e => (e.key === "Enter" || e.key === " ") && setExpanded(!expanded)}
         style={{
-          display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0,
+          // Wraps on a phone: the stats and actions drop to a second line instead of
+          // pushing the row ~900px wide. One line wherever it fits, as before.
+          display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0, flexWrap: "wrap",
           cursor: "pointer",
           padding: "0.55rem 0.75rem",
           background: expanded ? "rgba(56,189,248,0.04)" : "transparent",
@@ -488,7 +490,7 @@ function SectionCard({ section, onToggle, onEdit, onDelete, onRefresh, onVariati
         </div>
 
         {/* Aggregate stats — 4 metrics */}
-        <div style={{ display: "flex", gap: "0.5rem", flexShrink: 0, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", minWidth: 0, alignItems: "center" }}>
           <span title="Total impressions" style={{
             fontSize: 10, fontWeight: 700,
             color: totalImpressions > 0 ? "#38bdf8" : "#334155",

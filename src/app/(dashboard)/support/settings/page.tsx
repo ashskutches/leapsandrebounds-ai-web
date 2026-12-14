@@ -98,7 +98,7 @@ export default function SupportSettings() {
       )}
 
       <div style={{ display: "grid", gap: "0.9rem",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", alignItems: "start" }}>
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))", alignItems: "start" }}>
 
         <Panel title="Email" subtitle="Which inbox we watch, and how often">
           <div style={{

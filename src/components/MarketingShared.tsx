@@ -132,7 +132,7 @@ export function Panel({ title, note, right, children, style }: {
 }) {
   return (
     <div style={{ ...CARD, marginBottom: "1.25rem", ...style }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", marginBottom: note ? "0.35rem" : "1rem" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem 1rem", flexWrap: "wrap", marginBottom: note ? "0.35rem" : "1rem" }}>
         <p style={LABEL}>{title}</p>
         {right}
       </div>

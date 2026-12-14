@@ -346,3 +346,14 @@ body {
   .section-tabs::-webkit-scrollbar { display: none; }
   .section-tabs > a { flex-shrink: 0; white-space: nowrap; }
 }
+
+/* ── Phone/tablet layout (≤900px) ─────────────────────────────────────────────
+   .mc-split: a page shell whose columns are set inline (`1fr 380px`, `220px 1fr`…)
+   stacks into one column; !important beats the inline gridTemplateColumns.
+   .mc-fill-height + .mc-split--rows: a viewport-height panel layout can't fit its
+   panels stacked in one screen, so the shell grows and each panel gets its own row. */
+@media screen and (max-width: 900px) {
+  .mc-split { grid-template-columns: minmax(0, 1fr) !important; }
+  .mc-split--rows { grid-auto-rows: minmax(420px, 70vh); }
+  .mc-fill-height { height: auto !important; }
+}

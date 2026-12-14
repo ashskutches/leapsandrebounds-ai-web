@@ -994,7 +994,7 @@ export default function ProductRefsPage() {
   const pinnedUrls = new Set(refs.map(r => r.image_url));
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 180px)", gap: "0.75rem" }}>
+    <div className="mc-fill-height" style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 180px)", gap: "0.75rem" }}>
 
       {/* Page header */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexShrink: 0 }}>
@@ -1026,8 +1026,8 @@ export default function ProductRefsPage() {
         </button>
       </div>
 
-      {/* Three-panel layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "240px 1fr 300px", gap: "0.75rem", flex: 1, minHeight: 0 }}>
+      {/* Three-panel layout — stacks on a phone, each panel a scrollable 70vh row (globals.css) */}
+      <div className="mc-split mc-split--rows" style={{ display: "grid", gridTemplateColumns: "240px 1fr 300px", gap: "0.75rem", flex: 1, minHeight: 0 }}>
 
         {/* Panel 1: Product list */}
         <ProductList

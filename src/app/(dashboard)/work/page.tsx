@@ -1148,11 +1148,12 @@ export default function WorkPage() {
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: "1.5rem" }}>
+      <div className="mc-split" style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: "1.5rem" }}>
 
         {/* ── Agent Work ── */}
         <div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
+          {/* Title, status tabs and view toggle wrap onto two lines on a phone */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.75rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
               {/* Live pulse */}
               {summary && summary.agent_work.active > 0 && (
@@ -1165,8 +1166,8 @@ export default function WorkPage() {
               <Cpu size={14} color="#38bdf8" />
               <span style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: "#38bdf8" }}>Agent Work</span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <div style={{ display: "flex", gap: 3 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                 {agentWorkTabs.map(tab => (
                   <button
                     key={tab.id}

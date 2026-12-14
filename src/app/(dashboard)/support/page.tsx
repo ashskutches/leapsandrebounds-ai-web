@@ -122,7 +122,7 @@ export default function SupportDashboard() {
       </div>
 
       {/* Row 2 — volume + money */}
-      <div style={{ display: "grid", gap: "0.9rem", marginBottom: "0.9rem",
+      <div className="mc-split" style={{ display: "grid", gap: "0.9rem", marginBottom: "0.9rem",
                     gridTemplateColumns: "minmax(260px, 1fr) minmax(340px, 1.4fr)" }}>
         <Panel title="Volume" subtitle={`Tickets per day · ${rangeLabel.toLowerCase()}`}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
@@ -173,7 +173,7 @@ export default function SupportDashboard() {
 
       {/* Row 3 — top issues + top insights */}
       <div style={{ display: "grid", gap: "0.9rem",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))" }}>
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))" }}>
         <Panel title="Top issues" subtitle="From the fixed category taxonomy" pad={false}>
           {!m.topIssues?.length ? (
             <Empty icon={Inbox} title="No tickets yet"

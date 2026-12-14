@@ -59,7 +59,7 @@ function AssetCard({ asset, onDelete }: { asset: Asset; onDelete: () => void }) 
           )}
           {asset.url && (
             <a href={asset.url} target="_blank" rel="noreferrer"
-              style={{ fontSize: 10, color: "#334155", display: "flex", alignItems: "center", gap: 3, textDecoration: "none" }}>
+              style={{ fontSize: 10, color: "#334155", display: "flex", alignItems: "center", gap: 3, textDecoration: "none", overflowWrap: "anywhere" }}>
               <Link size={9} /> {asset.url.slice(0, 55)}{asset.url.length > 55 ? "…" : ""}
             </a>
           )}

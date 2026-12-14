@@ -47,7 +47,7 @@ export default function LandingPagesPage() {
       </section>
 
       {/* Tabs */}
-      <div style={{ display: "flex", gap: 6 }}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {tabs.map(t => {
           const Icon = t.icon;
           const isActive = activeTab === t.key;
@@ -67,7 +67,7 @@ export default function LandingPagesPage() {
       </div>
 
       {/* Content */}
-      <div style={{ display: "grid", gridTemplateColumns: activeTab === "factory" ? "1fr 360px" : "1fr",
+      <div className="mc-split" style={{ display: "grid", gridTemplateColumns: activeTab === "factory" ? "1fr 360px" : "1fr",
         gap: "1.5rem", alignItems: "start" }}>
         {activeTab === "factory" ? (
           <>

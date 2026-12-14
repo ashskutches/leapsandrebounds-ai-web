@@ -526,7 +526,7 @@ export default function PromotionsPage() {
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "340px 1fr", gap: "1.25rem", alignItems: "start" }}>
+      <div className="mc-split" style={{ display: "grid", gridTemplateColumns: "340px 1fr", gap: "1.25rem", alignItems: "start" }}>
 
         {/* ── Left rail: brief, queue, history ─────────────────────────────── */}
         <div>
@@ -739,7 +739,7 @@ export default function PromotionsPage() {
                     </div>
                   )}
                   {previewSrc
-                    ? <img src={previewSrc} alt="Hero preview" style={{ width: viewport === "mobile" ? 390 : "100%", display: "block" }} />
+                    ? <img src={previewSrc} alt="Hero preview" style={{ width: viewport === "mobile" ? 390 : "100%", maxWidth: "100%", display: "block" }} />
                     : <p style={{ fontSize: 12, color: "#475569", padding: "2rem" }}>Pick a plate below.</p>}
                 </div>
 

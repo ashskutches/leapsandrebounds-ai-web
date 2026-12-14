@@ -41,6 +41,10 @@ const BOT_URL  = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3000";
 // different section on the way in, and the rest were refused outright. Those cards
 // showed "No insights yet" at a healthy-looking 70%, permanently.
 // ── Sub-components ────────────────────────────────────────────────────────────
+// auto-fit, not repeat(N): eight fixed columns ran 776px wide on a phone. One row
+// on desktop, wrapping to rows of three or four on a narrow screen.
+const KPI_COLUMNS = "repeat(auto-fit, minmax(96px, 1fr))";
+
 /**
  * `money: true` marks a figure a guest must not see. The guest tier is open to anyone
  * who completes a Discord sign-in, so revenue, AOV, forecast and spend are dropped
@@ -64,11 +68,11 @@ function KpiStrip({ data, hideMoney = false }: { data: any; hideMoney?: boolean 
   ];
   const items = hideMoney ? all.filter(i => !i.money) : all;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${items.length}, 1fr)`, gap: 8 }}>
+    <div style={{ display: "grid", gridTemplateColumns: KPI_COLUMNS, gap: 8 }}>
       {items.map(({ label, value, color }) => (
         <div key={label} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 10, padding: "10px 12px", textAlign: "center" }}>
           <p style={{ fontSize: 9, color: "#555", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", margin: 0 }}>{label}</p>
-          <p style={{ fontSize: 20, fontWeight: 900, color, margin: "4px 0 0", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{value}</p>
+          <p style={{ fontSize: 20, fontWeight: 900, color, margin: "4px 0 0", lineHeight: 1, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{value}</p>
         </div>
       ))}
     </div>
@@ -496,7 +500,7 @@ function OverviewTab() {
         {loading ? (
           // Skeleton count tracks the real strip: guests see only the two non-money
           // tiles, so an 8-column shimmer would collapse to 2 and jump the layout.
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${kpiCount}, 1fr)`, gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: KPI_COLUMNS, gap: 8 }}>
             {Array(kpiCount).fill(0).map((_, i) => (
               <div key={i} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: 10, height: 60 }} />
             ))}

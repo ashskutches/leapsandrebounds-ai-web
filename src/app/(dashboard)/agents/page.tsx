@@ -63,9 +63,13 @@ type TabId = typeof TABS[number]["id"];
 
 function TabBar({ active, onChange }: { active: TabId; onChange: (t: TabId) => void }) {
   return (
+    // Scrolls sideways on a phone rather than pushing the page wider. The rule is an
+    // inset shadow, not a border, so the active tab's underline still sits on it
+    // without the -1px margin overflow would clip.
     <div style={{
       display: "flex", gap: 0,
-      borderBottom: "1px solid rgba(255,255,255,0.07)",
+      boxShadow: "inset 0 -1px 0 rgba(255,255,255,0.07)",
+      overflowX: "auto", scrollbarWidth: "none",
       marginBottom: "1.5rem", flexShrink: 0,
     }}>
       {TABS.map(tab => {
@@ -77,7 +81,7 @@ function TabBar({ active, onChange }: { active: TabId; onChange: (t: TabId) => v
             padding: "0.6rem 1.1rem",
             background: "none", border: "none",
             borderBottom: isActive ? "2px solid #e98d20" : "2px solid transparent",
-            marginBottom: -1,
+            flexShrink: 0, whiteSpace: "nowrap",
             color: isActive ? "#e98d20" : "#475569",
             fontWeight: isActive ? 800 : 500,
             fontSize: 12, textTransform: "uppercase", letterSpacing: "0.06em",

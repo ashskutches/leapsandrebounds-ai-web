@@ -666,10 +666,10 @@ export default function BatchTaggerPage() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-          {/* Preset sizes */}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          {/* Preset sizes — wraps on a phone, where label + five presets + input run ~500px */}
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
             <span style={{ fontSize: 12, color: "#64748b", whiteSpace: "nowrap" }}>Files per run</span>
-            <div style={{ display: "flex", gap: "0.3rem" }}>
+            <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
               {[50, 100, 250, 500, 1000].map(n => (
                 <button
                   key={n}

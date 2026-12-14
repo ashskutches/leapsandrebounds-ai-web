@@ -299,7 +299,7 @@ export default function DocsPage() {
           })}
         </Panel>
       ) : (
-      <div style={{ display: "grid", gap: "0.9rem",
+      <div className="mc-split" style={{ display: "grid", gap: "0.9rem",
                     gridTemplateColumns: "minmax(280px, 0.85fr) minmax(400px, 1.6fr)",
                     alignItems: "start" }}>
 

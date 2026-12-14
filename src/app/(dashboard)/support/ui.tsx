@@ -23,7 +23,7 @@ export function Panel({
       {title && (
         <div style={{
           display: "flex", alignItems: "center", justifyContent: "space-between",
-          gap: "1rem", padding: "0.85rem 1.1rem",
+          gap: "0.5rem 1rem", flexWrap: "wrap", padding: "0.85rem 1.1rem",
           borderBottom: "1px solid rgba(255,255,255,0.05)",
         }}>
           <div>

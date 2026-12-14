@@ -163,7 +163,7 @@ export default function AudienceDashboardPage() {
   const accentColor = (assignedAgent as any)?.color ?? "#38bdf8";
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "1.5rem", alignItems: "start" }}>
+    <div className="mc-split" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "1.5rem", alignItems: "start" }}>
 
       {/* ── Left: metrics ── */}
       <div>

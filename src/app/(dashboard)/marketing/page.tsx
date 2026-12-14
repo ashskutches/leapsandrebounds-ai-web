@@ -176,7 +176,7 @@ export default function MarketingDashboardPage() {
   const accentColor = assignedAgent?.color ?? "#e98d20";
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "1.5rem", alignItems: "start" }}>
+    <div className="mc-split" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "1.5rem", alignItems: "start" }}>
 
       {/* ── Left column ── */}
       <div>
@@ -340,7 +340,7 @@ export default function MarketingDashboardPage() {
         </Panel>
 
         {/* ── Earned + owned ── */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.25rem", marginBottom: "1.25rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: "1.25rem", marginBottom: "1.25rem" }}>
 
           {/* Organic search */}
           <div style={CARD}>

@@ -179,7 +179,7 @@ export default function SalesDashboardPage() {
   const accentColor = assignedAgent?.color ?? ACCENT;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "1.5rem", alignItems: "start" }}>
+    <div className="mc-split" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "1.5rem", alignItems: "start" }}>
 
       {/* ── Left column ── */}
       <div>
