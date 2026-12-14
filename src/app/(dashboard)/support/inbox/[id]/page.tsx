@@ -295,7 +295,7 @@ export default function ApprovalInterface() {
         </div>
       )}
 
-      <div style={{ display: "grid", gap: "0.9rem",
+      <div className="mc-split" style={{ display: "grid", gap: "0.9rem",
                     gridTemplateColumns: "minmax(280px, 1fr) minmax(400px, 1.5fr) minmax(230px, 0.85fr)",
                     alignItems: "start" }}>
 
