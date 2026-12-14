@@ -1,6 +1,10 @@
 "use client";
 
 /**
+ * Ideas: ranked, researched content ideas. Opens as a gallery of pictures
+ * (IdeaGallery.tsx), the way the social manager browses them; the list below is
+ * one toggle away for sorting through text.
+ *
  * Ideas: ranked, researched content ideas. What the old Google Sheet held, but
  * live, with the evidence one click away and two actions that turn an idea
  * into work (Draft post, Make images).
@@ -14,14 +18,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
     Lightbulb, PenLine, Image as ImageIcon, Bookmark, BookmarkCheck, XCircle, ChevronDown,
     ExternalLink, RotateCcw, AlertTriangle, RefreshCw, Play, MessageSquare, Clock,
-    ChevronsDownUp, ChevronsUpDown, Search,
+    ChevronsDownUp, ChevronsUpDown, Search, LayoutGrid, List, Wand2,
 } from "lucide-react";
+import { IdeaGallery, IdeaDetail } from "./IdeaGallery";
 import * as api from "./api";
 import { aspectChipLabel, aspectLabel, defaultMakeAspect } from "./aspect";
 import type { ResearchState } from "./StatusStrip";
 import {
     Btn, CARD, Callout, Chip, Empty, INPUT, LABEL, Loading, MONO, Modal, Pill, TONE,
-    fmtDate, platformLabel, PUBLISHABLE, type Tone, type ToastFn,
+    fmtDate, platformLabel, PUBLISHABLE, useVisibleInterval, type Tone, type ToastFn,
 } from "./ui";
 
 type Filter = "new" | "saved" | "used" | "dismissed" | "archived";
@@ -66,6 +71,15 @@ export default function IdeasTab({
     const [open, setOpen] = useState<Set<string>>(() => new Set());
     const [query, setQuery] = useState("");
     const [sort, setSort] = useState<Sort>("best");
+    const [view, setViewState] = useState<"gallery" | "list">(() => {
+        try { return localStorage.getItem("social.ideas.view") === "list" ? "list" : "gallery"; } catch { return "gallery"; }
+    });
+    const setView = (v: "gallery" | "list") => {
+        setViewState(v);
+        try { localStorage.setItem("social.ideas.view", v); } catch { /* per-viewer convenience only */ }
+    };
+    const [detailId, setDetailId] = useState<string | null>(null);
+    const [preparing, setPreparing] = useState(false);
 
     const load = useCallback(async () => {
         setError(null);
@@ -80,6 +94,41 @@ export default function IdeasTab({
     }, []);
 
     useEffect(() => { void load(); }, [load, refreshKey]);
+
+    // Pictures and captions are made on the server after research lands an idea;
+    // keep the gallery in step while any are still on their way.
+    const [now] = useState(() => Date.now());
+    const inFlight = ideas.some((i) => (i.status === "new" || i.status === "saved") &&
+        (i.image_status === "pending" ||
+         // a caption being written for an idea that just landed
+         (!i.caption && !i.copy_error && now - new Date(i.created_at).getTime() < 10 * 60_000)));
+    useVisibleInterval(() => { void load(); }, 10000, inFlight);
+
+    /**
+     * New or saved ideas missing a picture or a caption: from before research made
+     * them, or where making one failed. A caption is written in seconds, so one
+     * still absent with no image on its way is not coming on its own.
+     */
+    const unprepared = ideas.filter((i) => {
+        if (i.status !== "new" && i.status !== "saved") return false;
+        const noImage = i.image_status === "none" || i.image_status === "failed";
+        const noCopy = !i.caption && (!!i.copy_error || i.image_status !== "pending");
+        return noImage || noCopy;
+    });
+    const prepareAll = async () => {
+        setPreparing(true);
+        try {
+            const { started } = await api.prepareMissing(me);
+            toast(started ? `Making pictures and captions for ${started} idea${started === 1 ? "" : "s"}` : "Every idea already has both",
+                started ? "Each takes about a minute. They fill in as they finish." : undefined);
+            void load();
+        } catch (e) {
+            toast("Couldn't start that", api.errMsg(e), true);
+        } finally { setPreparing(false); }
+    };
+
+    const merge = useCallback((fresh: Partial<api.Idea> & { id: string }) =>
+        setIdeas((list) => list.map((i) => (i.id === fresh.id ? { ...i, ...fresh } as api.Idea : i))), []);
 
     const counts = useMemo(() => {
         const c: Record<Filter, number> = { new: 0, saved: 0, used: 0, dismissed: 0, archived: 0 };
@@ -195,11 +244,33 @@ export default function IdeasTab({
                     </select>
                     <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--text-muted)" }}>
                         {query ? `${shown.length} of ${inFilter.length}` : `${inFilter.length} idea${inFilter.length === 1 ? "" : "s"}`}
-                        {" · ↑ ↓ to move, Enter to open"}
+                        {view === "list" ? " · ↑ ↓ to move, Enter to open" : ""}
                     </span>
-                    <Btn small icon={allOpen ? ChevronsDownUp : ChevronsUpDown} disabled={!shown.length} onClick={toggleAll}>
-                        {allOpen ? "Collapse all" : "Expand all"}
-                    </Btn>
+                    {view === "list" && (
+                        <Btn small icon={allOpen ? ChevronsDownUp : ChevronsUpDown} disabled={!shown.length} onClick={toggleAll}>
+                            {allOpen ? "Collapse all" : "Expand all"}
+                        </Btn>
+                    )}
+                    <div role="group" aria-label="View" style={{ display: "inline-flex", gap: 2, background: "rgba(0,0,0,.25)", borderRadius: 8, padding: 2 }}>
+                        {([["gallery", LayoutGrid, "Pictures"], ["list", List, "List"]] as const).map(([k, Icon, label]) => (
+                            <button key={k} onClick={() => setView(k)} aria-pressed={view === k} title={label}
+                                style={{
+                                    appearance: "none", border: 0, cursor: "pointer", borderRadius: 6, padding: "5px 9px",
+                                    display: "inline-flex", alignItems: "center", gap: 5, fontFamily: "inherit", fontSize: 11.5, fontWeight: 700,
+                                    background: view === k ? "rgba(233,141,32,.18)" : "transparent",
+                                    color: view === k ? "var(--accent-amber)" : "var(--text-muted)",
+                                }}><Icon size={13} />{label}</button>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {unprepared.length > 0 && (filter === "new" || filter === "saved") && (
+                <div style={{ marginBottom: 14 }}>
+                    <Callout tone="info" title={`${unprepared.length} idea${unprepared.length === 1 ? " is" : "s are"} missing a picture or caption`}
+                        action={<Btn small kind="primary" icon={Wand2} busy={preparing} onClick={() => void prepareAll()}>Make them</Btn>}>
+                        New ideas get both automatically. These came in before that, or their image didn&apos;t come out.
+                    </Callout>
                 </div>
             )}
 
@@ -235,6 +306,8 @@ export default function IdeasTab({
                         {filter === "archived" && "Concepts imported from the old trend spreadsheet land here, with their images. Research avoids repeating them."}
                     </Empty>
                 )
+            ) : view === "gallery" ? (
+                <IdeaGallery ideas={shown} onOpen={(i) => setDetailId(i.id)} />
             ) : (
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
                     <AnimatePresence initial={false}>
@@ -262,6 +335,27 @@ export default function IdeasTab({
                 </div>
             )}
 
+            {(() => {
+                const idx = shown.findIndex((i) => i.id === detailId);
+                const idea = idx >= 0 ? shown[idx]! : null;
+                return (
+                    <IdeaDetail
+                        idea={idea} me={me} toast={toast}
+                        onClose={() => setDetailId(null)}
+                        onPrev={idx > 0 ? () => setDetailId(shown[idx - 1]!.id) : undefined}
+                        onNext={idx >= 0 && idx < shown.length - 1 ? () => setDetailId(shown[idx + 1]!.id) : undefined}
+                        onChanged={merge}
+                        onSave={() => idea && void setStatus(idea, { status: idea.status === "saved" ? "new" : "saved" },
+                            idea.status === "saved" ? "Moved back to New" : "Saved for later")}
+                        onDismiss={() => idea && setDismissing(idea)}
+                        onRestore={() => idea && void setStatus(idea, { status: "new" }, "Moved back to New")}
+                        onFeedback={(feedback) => (idea ? setStatus(idea, { feedback }, "Thanks. Research will take that into account.") : Promise.resolve())}
+                        onDraft={() => { if (idea) { setDetailId(null); void draft(idea); } }}
+                        drafting={!!idea && busy[idea.id] === "draft"}
+                    />
+                );
+            })()}
+
             <DismissModal
                 key={dismissing?.id ?? "none"}
                 idea={dismissing}
@@ -269,6 +363,7 @@ export default function IdeasTab({
                 onConfirm={(reason) => {
                     const idea = dismissing!;
                     setDismissing(null);
+                    if (detailId === idea.id) setDetailId(null);
                     void setStatus(idea, { status: "dismissed", dismissed_reason: reason || null }, "Dismissed. Research will learn from your reason.");
                 }}
             />

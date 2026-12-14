@@ -77,7 +77,17 @@ export interface Idea {
     dismissed_reason: string | null;
     feedback: string | null;
     lint: LintSummary | null;
+    /** Ready-to-post copy, written when research lands the idea (gravity-claw social/prepare.ts). */
+    caption?: string | null;
+    hashtags?: string[];
+    alt_text?: string | null;
+    copy_error?: string | null;
+    /** The audience question or frustration the idea answers (ideas from 2026-12-14 on). */
+    pain_point?: string | null;
     // Computed by GET /ideas
+    /** The picture the gallery shows: favourite, else newest ready image. */
+    image_url?: string | null;
+    image_status?: "ready" | "pending" | "failed" | "none";
     post_count?: number;
     creative_count?: number;
     days_left?: number | null;
@@ -219,6 +229,15 @@ export const updateIdea = (id: string, b: Partial<Pick<Idea, "status" | "priorit
     patch<{ idea: Idea }>(`${S}/ideas/${id}`, b);
 
 // ── Posts ───────────────────────────────────────────────────────────────────
+
+/** Make whatever the idea lacks (one image, a caption); `copy: true` rewrites the caption. */
+export const prepareIdea = (id: string, b: { copy?: boolean; image?: boolean; requested_by?: string } = {}) =>
+    post<{ idea: Idea; image_started: boolean }>(`${S}/ideas/${id}/prepare`, b);
+/** Prepare every new or saved idea that has no picture or caption yet. */
+export const prepareMissing = (requested_by?: string) => post<{ started: number }>(`${S}/ideas/prepare-missing`, { requested_by });
+
+export const getGuidance = () => req<{ guidance: string }>(`${S}/guidance`);
+export const setGuidance = (guidance: string) => req<{ guidance: string }>(`${S}/guidance`, { method: "PUT", body: JSON.stringify({ guidance }) });
 
 export const getPosts = (o: { status?: PostStatus[]; limit?: number } = {}) =>
     req<{ posts: Post[] }>(`${S}/posts${qs({ status: o.status?.join(","), limit: o.limit })}`);

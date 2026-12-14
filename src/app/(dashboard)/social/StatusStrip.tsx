@@ -9,10 +9,10 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Search, Image as ImageIcon, Send, Play, Loader, RefreshCw, CalendarClock } from "lucide-react";
+import { Search, Image as ImageIcon, Send, Play, Loader, RefreshCw, CalendarClock, Compass } from "lucide-react";
 import { motion } from "framer-motion";
 import * as api from "./api";
-import { Btn, INPUT, MONO, TONE, relTime, useVisibleInterval, type ToastFn } from "./ui";
+import { Btn, INPUT, LABEL, MONO, Modal, TONE, relTime, useVisibleInterval, type ToastFn } from "./ui";
 
 export interface ResearchState {
     status: api.Status | null;
@@ -104,10 +104,11 @@ export function useResearch(me: string | undefined, toast: ToastFn, onFinished: 
     return { status, loading, error, running, latestRun, starting, start, reload };
 }
 
-export default function StatusStrip({ research }: { research: ResearchState }) {
+export default function StatusStrip({ research, toast }: { research: ResearchState; toast: ToastFn }) {
     const { status, loading, error, running, latestRun, starting, start, reload } = research;
     const [focus, setFocus] = useState("");
     const [showFocus, setShowFocus] = useState(false);
+    const [showGuidance, setShowGuidance] = useState(false);
 
     const lastLine = (() => {
         if (running) return latestRun?.focus ? `Researching "${latestRun.focus}"` : "Researching now";
@@ -171,8 +172,13 @@ export default function StatusStrip({ research }: { research: ResearchState }) {
                         style={{ ...INPUT, width: 240, padding: "7px 11px", fontSize: 12.5 }}
                     />
                 )}
+                <Btn small kind="subtle" icon={Compass} onClick={() => setShowGuidance(true)}
+                    title="Standing guidance research follows on every run, scheduled ones included">
+                    Guidance
+                </Btn>
                 {!running && !showFocus && (
-                    <Btn small kind="subtle" onClick={() => setShowFocus(true)} disabled={status ? !status.research.ready : false}>
+                    <Btn small kind="subtle" onClick={() => setShowFocus(true)} disabled={status ? !status.research.ready : false}
+                        title="Steers just the next run">
                         Add a focus
                     </Btn>
                 )}
@@ -185,7 +191,67 @@ export default function StatusStrip({ research }: { research: ResearchState }) {
                     {running ? "Researching" : "Run research now"}
                 </Btn>
             </div>
+            <GuidanceModal open={showGuidance} onClose={() => setShowGuidance(false)} toast={toast} />
         </div>
+    );
+}
+
+/**
+ * Standing guidance: what the social manager would otherwise retype as a focus
+ * every time. Saved on the server and given to every research run, scheduled
+ * ones included (gravity-claw social/guidance.ts).
+ */
+function GuidanceModal({ open, onClose, toast }: { open: boolean; onClose: () => void; toast: ToastFn }) {
+    const [text, setText] = useState("");
+    const [saved, setSaved] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [err, setErr] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        setErr(null);
+        api.getGuidance()
+            .then(({ guidance }) => { setText(guidance); setSaved(guidance); })
+            .catch((e) => setErr(api.errMsg(e)));
+    }, [open]);
+
+    const save = async () => {
+        setSaving(true);
+        try {
+            const { guidance } = await api.setGuidance(text);
+            setText(guidance); setSaved(guidance);
+            toast("Guidance saved", "Research will follow it from the next run.");
+            onClose();
+        } catch (e) {
+            toast("Couldn't save guidance", api.errMsg(e), true);
+        } finally { setSaving(false); }
+    };
+
+    return (
+        <Modal open={open} onClose={onClose} title="Guidance for research" width={560}>
+            <p style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "0 0 12px", lineHeight: 1.55 }}>
+                Tell research what you want more of and what to stop doing. It follows this on every run, including the
+                automatic ones. Use <strong>Add a focus</strong> for a one-off, like a holiday.
+            </p>
+            <label style={LABEL}>Your guidance</label>
+            {saved === null && !err ? (
+                <div style={{ fontSize: 12.5, color: "var(--text-muted)", display: "flex", gap: 8, alignItems: "center", padding: "10px 0" }}>
+                    <Loader size={13} className="spin" /> Loading
+                </div>
+            ) : (
+                <textarea
+                    value={text} onChange={(e) => setText(e.target.value)} rows={8} maxLength={2000}
+                    placeholder={"e.g.\nMore humour and relatable everyday moments.\nFewer gym-style workout shots.\nShow women who look like our customers, 50s and 60s, not models.\nLean on Facebook-friendly ideas my audience would share with a friend."}
+                    style={{ ...INPUT, fontSize: 13, lineHeight: 1.5 }}
+                />
+            )}
+            {err && <div style={{ fontSize: 12, color: TONE.crit.fg, marginTop: 8 }}>Couldn&apos;t load your guidance: {err}</div>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14, alignItems: "center" }}>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", marginRight: "auto", fontFamily: MONO }}>{text.length} / 2000</span>
+                <Btn onClick={onClose}>Cancel</Btn>
+                <Btn kind="primary" busy={saving} disabled={!!err || text === (saved ?? "")} onClick={() => void save()}>Save guidance</Btn>
+            </div>
+        </Modal>
     );
 }
 

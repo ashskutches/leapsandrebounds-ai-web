@@ -103,7 +103,7 @@ export default function SocialLayout({ children }: { children: React.ReactNode }
 
 function Shell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
-    const { research, posts, feeds, toasts, dismissToast } = useStudio();
+    const { research, posts, feeds, toasts, dismissToast, toast } = useStudio();
     const current = activeGroup(pathname);
     const activeTab = current.tabs.find((t) => pathname === t.href || pathname.startsWith(t.href + "/"));
     const showSecondRow = current.tabs.length > 1;
@@ -142,7 +142,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                 </div>
             </div>
 
-            {showStrip && <StatusStrip research={research} />}
+            {showStrip && <StatusStrip research={research} toast={toast} />}
 
             {/* ── Group strip ────────────────────────────────────────────── */}
             <SectionTabs
