@@ -88,7 +88,7 @@ const GROUPS: Group[] = [
         id: "youtube", label: "YouTube", icon: Youtube, color: "#ef4444", href: "/social/youtube/performance",
         tabs: [
             { href: "/social/youtube/performance", label: "Performance", icon: TrendingUp, hint: "The channel, what was published, and what YouTube sends to the website, against last year" },
-            { href: "/social/youtube/ideas",       label: "Ideas",       icon: Sparkles,   hint: "Video ideas from YouTube signals, each built on real moments in the footage library" },
+            { href: "/social/youtube/ideas",       label: "Ideas",       icon: Sparkles,   hint: "What is breaking out on YouTube in our niche and next door, and video ideas built from it" },
             { href: "/social/youtube/create",      label: "Create",      icon: Clapperboard, hint: "Review and approve edit plans, render to Drive, find a moment. Nothing publishes" },
             { href: "/social/youtube/settings",    label: "Settings",    icon: Settings,   hint: "What YouTube is connected to, the footage library, and the competitor watchlist" },
         ],

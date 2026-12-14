@@ -180,7 +180,7 @@ function MarketCard({ v }: { v: MarketVideo }) {
                 <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.3, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{v.title}</div>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.channel}</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11 }}>
-                    <Pill tone="ok">{v.outlier}x usual</Pill>
+                    <Pill tone="ok">{(v.outlier ?? 0) >= 100 ? "100x+" : `${v.outlier}x`} usual</Pill>
                     <span style={{ fontFamily: MONO }}>{k(v.views)} views</span>
                     {short && <Pill tone="info">Short</Pill>}
                 </div>
