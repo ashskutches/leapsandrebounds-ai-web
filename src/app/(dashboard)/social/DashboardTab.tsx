@@ -265,7 +265,7 @@ function PlatformTable({ posts, sent28, upcoming, feeds }: {
                         const feed = feeds.read.find((f) => f.name === READ_FEED[id]);
                         const ok = feedOk(feed);
                         const last = lastSent(id);
-                        // YouTube is not a Studio publishing target; its cuts render to Drive from Content → Video.
+                        // YouTube is not a Studio publishing target; it has its own section (Social → YouTube).
                         const publishes = id !== "youtube";
                         return (
                             <tr key={id}>
@@ -273,7 +273,7 @@ function PlatformTable({ posts, sent28, upcoming, feeds }: {
                                 <td style={num}>{publishes ? count(sent28, id) : dash}</td>
                                 <td style={num}>{publishes ? count(upcoming, id) : dash}</td>
                                 <td style={{ ...td, color: "var(--text-muted)" }}>
-                                    {publishes ? (last ? relTime(last.reviewed_at ?? last.updated_at) : "never") : "renders to Drive"}
+                                    {publishes ? (last ? relTime(last.reviewed_at ?? last.updated_at) : "never") : <Link href="/social/youtube/performance" style={{ color: "var(--text-muted)" }}>see YouTube</Link>}
                                 </td>
                                 <td style={td}>
                                     {feeds.loading ? dash : feeds.error ? <Pill tone="crit">Unread</Pill>

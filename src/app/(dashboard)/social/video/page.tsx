@@ -1,9 +1,6 @@
 import { redirect } from "next/navigation";
 
-/**
- * Video moved to Content → Create → Video (/content/video) on 2026-12-14. This
- * stays so bookmarks and old links land there instead of a 404.
- */
+/** The Video tab became Social → YouTube on 2026-12-14. Old links land on its Create tab. */
 export default function SocialVideoRedirect() {
-    redirect("/content/video");
+    redirect("/social/youtube/create");
 }

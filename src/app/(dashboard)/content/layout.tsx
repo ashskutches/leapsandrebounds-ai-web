@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import SectionTabs, { tabSlug } from "@/components/SectionTabs";
-import { BarChart3, Tag, Layers, Copy, Film, Pin, Wand2, Lightbulb, Database, Bot, Sparkles, CheckSquare, FolderOpen, GraduationCap, Clapperboard } from "lucide-react";
+import { BarChart3, Tag, Layers, Copy, Film, Pin, Wand2, Lightbulb, Database, Bot, Sparkles, CheckSquare, FolderOpen, GraduationCap } from "lucide-react";
 
 /**
  * Content navigation — five groups, two levels.
@@ -67,7 +67,6 @@ const GROUPS: Group[] = [
     tabs: [
       { href: "/content/generate", label: "Image Studio", icon: Wand2, hint: "Make one image, with the product references chosen for you" },
       { href: "/content/copy",     label: "Copy Studio",  icon: Copy,  hint: "Draft ad and email copy against the brand voice" },
-      { href: "/content/video",    label: "Video",        icon: Clapperboard, hint: "Cut YouTube videos and Shorts from the footage library. Nothing publishes; renders land in Drive" },
     ],
   },
   {

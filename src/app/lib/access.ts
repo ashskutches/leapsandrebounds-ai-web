@@ -195,7 +195,7 @@ export const LEGACY_SOCIAL_TABS: Record<string, string> = {
     ideas: "/social/ideas",
     posts: "/social/posts",
     creative: "/social/creative",
-    video: "/content/video",   // moved to Content on 2026-12-14
+    video: "/social/youtube/create",   // the Video tab became Social → YouTube on 2026-12-14
     insights: "/social/insights",
     conn: "/social/connections",
     perf: "/social/dashboard/performance",

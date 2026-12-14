@@ -32,15 +32,15 @@ type M = api.PerfMetrics;
 
 // ── Formatting ─────────────────────────────────────────────────────────────
 
-const int = (n: number) => Math.round(n).toLocaleString("en-US");
-const money = (n: number) => n >= 10000 ? `$${(n / 1000).toFixed(1)}k` : `$${Math.round(n).toLocaleString("en-US")}`;
-const pct = (n: number | null, dp = 1) => (n === null ? "—" : `${n.toFixed(dp)}%`);
-const fmtDay = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const fmtRange = (w: api.PerfWindow, year = false) =>
+export const int = (n: number) => Math.round(n).toLocaleString("en-US");
+export const money = (n: number) => n >= 10000 ? `$${(n / 1000).toFixed(1)}k` : `$${Math.round(n).toLocaleString("en-US")}`;
+export const pct = (n: number | null, dp = 1) => (n === null ? "—" : `${n.toFixed(dp)}%`);
+export const fmtDay = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+export const fmtRange = (w: api.PerfWindow, year = false) =>
     `${fmtDay(w.start)} to ${fmtDay(w.end)}${year ? `, ${w.end.slice(0, 4)}` : ""}`;
 
 const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
-const convRate = (m: M) => { const r = ratio(m.purchases, m.sessions); return r === null ? null : r * 100; };
+export const convRate = (m: M) => { const r = ratio(m.purchases, m.sessions); return r === null ? null : r * 100; };
 const perVisit = (m: M) => ratio(m.revenue, m.sessions);
 
 /** Relative change, or null when the base is zero (a percentage of nothing is not a number). */
@@ -162,13 +162,15 @@ export default function PerformanceTab() {
 
 // ── KPI tile ───────────────────────────────────────────────────────────────
 
-const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 12 };
+export const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 12 };
 
-function Kpi({ k, now, ly, prior, fmt, points }: {
+export function Kpi({ k, now, ly, prior, fmt, points, lyNote }: {
     k: string; now: number | null; ly: number | null; prior: number | null;
     fmt: (n: number) => string;
     /** A rate: show the change in percentage points, not percent of a percent. */
     points?: boolean;
+    /** Show last year's value with this note instead of a change, when the two are not like for like. */
+    lyNote?: string;
 }) {
     return (
         <div style={{ ...CARD, padding: "13px 15px" }}>
@@ -176,7 +178,11 @@ function Kpi({ k, now, ly, prior, fmt, points }: {
             <div style={{ fontFamily: MONO, fontSize: 23, fontWeight: 600, letterSpacing: "-0.025em", margin: "4px 0 6px", fontVariantNumeric: "tabular-nums" }}>
                 {now === null ? "—" : fmt(now)}
             </div>
-            <Delta label="vs last year" now={now} then={ly} points={points} fmt={fmt} />
+            {lyNote
+                ? <div style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.6 }} title={lyNote}>
+                      Last year <span style={{ fontFamily: MONO, color: "var(--text-secondary)" }}>{ly === null ? "—" : fmt(ly)}</span> · {lyNote}
+                  </div>
+                : <Delta label="vs last year" now={now} then={ly} points={points} fmt={fmt} />}
             <Delta label="vs prior period" now={now} then={prior} points={points} fmt={fmt} />
         </div>
     );
@@ -204,7 +210,7 @@ function Delta({ label, now, then, points, fmt }: { label: string; now: number |
 
 const H = 220, PAD = { l: 44, r: 64, t: 12, b: 26 };
 
-function TrendChart({ daily, series }: { daily: api.Performance["daily"]; series: "sessions" | "revenue" }) {
+export function TrendChart({ daily, series, label = "Organic social" }: { daily: api.Performance["daily"]; series: "sessions" | "revenue"; label?: string }) {
     const ref = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(800);
     const [hover, setHover] = useState<number | null>(null);
@@ -268,7 +274,7 @@ function TrendChart({ daily, series }: { daily: api.Performance["daily"]; series
                 </div>
             ) : (
                 <div style={{ position: "relative" }}>
-                    <svg width={width} height={H} role="img" aria-label={`Organic social ${series} by day, this period against the same weeks last year`} style={{ display: "block" }}>
+                    <svg width={width} height={H} role="img" aria-label={`${label} ${series} by day, this period against the same weeks last year`} style={{ display: "block" }}>
                         {ticks.map((t) => (
                             <g key={t}>
                                 <line x1={PAD.l} x2={width - PAD.r} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,.06)" />

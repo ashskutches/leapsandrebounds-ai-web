@@ -295,7 +295,7 @@ export default function IdeasTab({
                         }
                     >
                         Research looks for fresh trends and timely moments
-                        {research.status?.schedule ? ` on its own (${research.status.schedule})` : " on its own every Monday and Thursday morning"}
+                        {research.status?.schedule ? ` on its own (${research.status.schedule})` : " on its own every morning"}
                         , and adds up to five ideas each time. You can also run it now.
                     </Empty>
                 ) : (

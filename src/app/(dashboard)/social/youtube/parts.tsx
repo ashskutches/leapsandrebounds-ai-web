@@ -1,37 +1,36 @@
 "use client";
 
 /**
- * Video: cut new YouTube videos and Shorts from footage L&R already owns.
+ * The pieces of Social → YouTube: making new YouTube videos and Shorts from
+ * footage L&R already owns. Each tab page composes the ones it needs:
  *
- * Flow, top to bottom on the page:
- *   1. Library: index Drive footage into searchable moments (budget capped).
- *   2. Ideas: video ideas from YouTube signals, each built on real moments.
- *   3. Plan: an edit plan (clips, captions, title, description) to review,
- *      trim, approve or send back. Every clip previews in the browser.
- *   4. Render: an approved plan renders to an MP4 in Drive.
+ *   Ideas:    video ideas from YouTube signals, each built on real moments
+ *   Create:   edit plans (clips, captions, title, description) to review,
+ *             trim, approve or send back; renders; find a moment
+ *   Settings: the footage library index (budget capped) and the competitor
+ *             watchlist
  *
  * Nothing here publishes. Renders land in Drive for a person to watch and
  * upload by hand. Server: gravity-claw /admin/social/video (docs/VIDEO.md).
- *
- * Lives under Content → Create since 2026-12-14 (it was a Social Studio tab).
- * It still shares Social's api.ts and ui.tsx: the server routes are unchanged,
- * and the look matches the tools it sat beside.
+ * This was one long Video page, in Social and then briefly in Content; it was
+ * split into the YouTube tabs on 2026-12-14.
  */
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Film, Search, Sparkles, Play, Check, Undo2, Clapperboard, Trash2, RefreshCw, X } from "lucide-react";
-import { CARD, SECT, INPUT, LABEL, Pill, Callout, Btn, Empty, Loading, Modal, useVisibleInterval, relTime, type ToastFn } from "../../social/ui";
+import { CARD, INPUT, LABEL, Pill, Callout, Btn, Loading, Modal, useVisibleInterval, relTime, type ToastFn } from "../ui";
 import {
-    videoStatus, videoIndex, videoSearch, videoIdeas, videoGenerateIdeas, videoUpdateIdea, videoPlanIdea,
+    videoStatus, videoIndex, videoSearch, videoIdeas,
     videoPlans, videoSavePlan, videoApprovePlan, videoRejectPlan, videoRender, videoWatchlist, videoAddWatch,
     videoRemoveWatch, driveVideoUrl, errMsg,
     type VideoStatus, type VideoIdea, type VideoPlan, type VideoSegmentHit, type VideoEdl,
-} from "../../social/api";
+} from "../api";
 
 const money = (cents: number | null | undefined) => (cents == null ? "?" : `$${(cents / 100).toFixed(2)}`);
 const ts = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
-function ClipPreview({ fileId, from, to, vertical }: { fileId: string; from: number; to: number; vertical?: boolean }) {
+export function ClipPreview({ fileId, from, to, vertical }: { fileId: string; from: number; to: number; vertical?: boolean }) {
     return (
         <video
             src={driveVideoUrl(fileId, from, to)} controls preload="none" playsInline
@@ -42,7 +41,7 @@ function ClipPreview({ fileId, from, to, vertical }: { fileId: string; from: num
 
 // ── Library ─────────────────────────────────────────────────────────────────
 
-function Library({ status, reload, toast }: { status: VideoStatus | null; reload: () => void; toast: ToastFn }) {
+export function Library({ status, reload, toast }: { status: VideoStatus | null; reload: () => void; toast: ToastFn }) {
     const [busy, setBusy] = useState(false);
     const [budget, setBudget] = useState(20);
     if (!status) return <Loading>Reading the library…</Loading>;
@@ -105,7 +104,7 @@ function Stat({ n, label }: { n: React.ReactNode; label: string }) {
 
 // ── Search ──────────────────────────────────────────────────────────────────
 
-function MomentSearch({ toast }: { toast: ToastFn }) {
+export function MomentSearch({ toast }: { toast: ToastFn }) {
     const [q, setQ] = useState("");
     const [hits, setHits] = useState<VideoSegmentHit[] | null>(null);
     const [busy, setBusy] = useState(false);
@@ -144,7 +143,7 @@ function MomentSearch({ toast }: { toast: ToastFn }) {
 
 // ── Plan editor ─────────────────────────────────────────────────────────────
 
-function PlanCard({ plan, onChange, toast }: { plan: VideoPlan; onChange: (p: VideoPlan) => void; toast: ToastFn }) {
+export function PlanCard({ plan, onChange, toast }: { plan: VideoPlan; onChange: (p: VideoPlan) => void; toast: ToastFn }) {
     const [edl, setEdl] = useState<VideoEdl>(plan.edl);
     const [dirty, setDirty] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
@@ -261,12 +260,11 @@ function PlanCard({ plan, onChange, toast }: { plan: VideoPlan; onChange: (p: Vi
 
 // ── Ideas ───────────────────────────────────────────────────────────────────
 
-function IdeaRow({ idea, plans, onPlan, onDismiss, onPlanChange, toast, busy }: {
-    idea: VideoIdea; plans: VideoPlan[]; onPlan: () => void; onDismiss: () => void;
-    onPlanChange: (p: VideoPlan) => void; toast: ToastFn; busy: boolean;
+export function IdeaRow({ idea, plans, onPlan, onDismiss, busy }: {
+    idea: VideoIdea; plans: VideoPlan[]; onPlan: () => void; onDismiss: () => void; busy: boolean;
 }) {
-    const [open, setOpen] = useState(false);
     const live = plans.filter(p => p.status !== "superseded");
+    const latest = live[0];
     return (
         <div style={{ ...CARD, marginTop: 10 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
@@ -275,6 +273,7 @@ function IdeaRow({ idea, plans, onPlan, onDismiss, onPlanChange, toast, busy }: 
                         <Pill tone={idea.format === "short" ? "info" : "warn"}>{idea.format === "short" ? "Short" : "Long video"}</Pill>
                         {idea.series && <Pill tone="idle">{idea.series}</Pill>}
                         <Pill tone="idle">{idea.segment_ids.length} moments</Pill>
+                        {latest && <Pill tone={latest.status === "approved" ? "ok" : latest.status === "rejected" ? "crit" : "info"}>plan {latest.status}</Pill>}
                     </div>
                     <strong style={{ fontSize: 14 }}>{idea.title}</strong>
                     <p style={{ fontSize: 12.5, color: "var(--text-secondary)", margin: "4px 0", lineHeight: 1.5 }}>{idea.angle}</p>
@@ -289,22 +288,21 @@ function IdeaRow({ idea, plans, onPlan, onDismiss, onPlanChange, toast, busy }: 
                         </div>
                     )}
                 </div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {live.length > 0 && <Btn small icon={Play} onClick={() => setOpen(!open)}>{open ? "Hide plan" : "Open plan"}</Btn>}
-                    <Btn small kind={live.length ? "ghost" : "primary"} icon={Sparkles} busy={busy} onClick={() => { onPlan(); setOpen(true); }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    {latest && <Link href={`/social/youtube/create#plan-${latest.id}`} style={{ fontSize: 12, fontWeight: 700, color: "var(--accent-amber)" }}><Play size={11} /> Open plan in Create</Link>}
+                    <Btn small kind={live.length ? "ghost" : "primary"} icon={Sparkles} busy={busy} onClick={onPlan}>
                         {live.length ? "New plan" : "Write edit plan"}
                     </Btn>
                     {idea.status !== "dismissed" && <Btn small kind="subtle" icon={X} onClick={onDismiss}>Dismiss</Btn>}
                 </div>
             </div>
-            {open && live.slice(0, 1).map(p => <PlanCard key={p.id} plan={p} onChange={onPlanChange} toast={toast} />)}
         </div>
     );
 }
 
 // ── Watchlist ───────────────────────────────────────────────────────────────
 
-function Watchlist({ toast }: { toast: ToastFn }) {
+export function Watchlist({ toast }: { toast: ToastFn }) {
     const [list, setList] = useState<{ handle: string }[]>([]);
     const [h, setH] = useState("");
     useEffect(() => { videoWatchlist().then(setList).catch(() => {}); }, []);
@@ -334,80 +332,31 @@ function Watchlist({ toast }: { toast: ToastFn }) {
     );
 }
 
-// ── Tab ─────────────────────────────────────────────────────────────────────
+// ── Data ────────────────────────────────────────────────────────────────────
 
-export default function VideoTab({ toast }: { toast: ToastFn }) {
+/**
+ * Library status, ideas and plans, polled while the server is busy (indexing or
+ * rendering). Every YouTube tab that shows video work reads through this.
+ */
+export function useVideo(toast: ToastFn) {
     const [status, setStatus] = useState<VideoStatus | null>(null);
     const [ideas, setIdeas] = useState<VideoIdea[] | null>(null);
     const [plans, setPlans] = useState<VideoPlan[]>([]);
-    const [focus, setFocus] = useState("");
-    const [generating, setGenerating] = useState(false);
-    const [planning, setPlanning] = useState<string | null>(null);
-    const [showDismissed, setShowDismissed] = useState(false);
 
     const load = useCallback(() =>
         Promise.all([videoStatus(), videoIdeas(), videoPlans()])
             .then(([s, i, p]) => { setStatus(s); setIdeas(i); setPlans(p); })
-            .catch(e => toast("Could not load Video", errMsg(e), true)), [toast]);
+            .catch(e => toast("Could not load YouTube work", errMsg(e), true)), [toast]);
     useEffect(() => { void load(); }, [load]);
     const busyServer = !!status?.active_run || !!status?.render.active || plans.some(p => p.render_status === "rendering");
     useVisibleInterval(load, 15_000, busyServer);
 
-    const generate = async () => {
-        setGenerating(true);
-        try {
-            const r = await videoGenerateIdeas({ focus: focus || undefined });
-            toast(`${r.ideas.length} video ideas added`, r.problems.length ? `Some signals were missing: ${r.problems.join("; ")}` : undefined);
-            setFocus(""); await load();
-        } catch (e) { toast("Could not get ideas", errMsg(e), true); }
-        setGenerating(false);
-    };
-    const plan = async (id: string) => {
-        setPlanning(id);
-        try { const r = await videoPlanIdea(id); toast("Edit plan ready", r.warnings.join(". ") || undefined); await load(); }
-        catch (e) { toast("Could not write a plan", errMsg(e), true); }
-        setPlanning(null);
-    };
-    const replacePlan = (p: VideoPlan) => setPlans(ps => ps.map(x => (x.id === p.id ? p : x)));
-
-    const enough = (status?.segments ?? 0) >= 10;
-    const shown = (ideas ?? []).filter(i => showDismissed || i.status !== "dismissed");
-
-    return (
-        <div>
-            <Callout tone="info" title="Nothing here publishes">
-                Approved plans render to an MP4 in Drive ({`"Social Studio renders"`}). Watch it there and upload to YouTube by hand for now.
-            </Callout>
-
-            <div style={SECT}>1. Footage library</div>
-            <Library status={status} reload={load} toast={toast} />
-
-            <div style={SECT}>Find a moment</div>
-            <MomentSearch toast={toast} />
-
-            <div style={SECT}>2. Video ideas</div>
-            <div style={{ ...CARD, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <input value={focus} onChange={e => setFocus(e.target.value)} placeholder="Optional focus, e.g. balance for seniors, holiday Shorts" style={{ ...INPUT, flex: "1 1 240px" }} />
-                <Btn kind="primary" icon={Sparkles} busy={generating} disabled={!enough}
-                    title={enough ? undefined : "Index some footage first"} onClick={generate}>Get video ideas</Btn>
-            </div>
-            {ideas === null ? <Loading>Loading ideas…</Loading>
-                : !shown.length ? <Empty icon={Film} title={enough ? "No video ideas yet" : "Index footage first"}>
-                    {enough ? "Get video ideas to see what to make from the footage you have." : "Ideas are built from real moments in the library, so index a sample first."}
-                </Empty>
-                : shown.map(i => (
-                    <IdeaRow key={i.id} idea={i} plans={plans.filter(p => p.idea_id === i.id)} busy={planning === i.id}
-                        onPlan={() => plan(i.id)} onPlanChange={replacePlan} toast={toast}
-                        onDismiss={async () => { await videoUpdateIdea(i.id, { status: "dismissed" }); load(); }} />
-                ))}
-            {(ideas ?? []).some(i => i.status === "dismissed") && (
-                <Btn kind="subtle" small style={{ marginTop: 8 }} onClick={() => setShowDismissed(!showDismissed)}>
-                    {showDismissed ? "Hide dismissed" : "Show dismissed"}
-                </Btn>
-            )}
-
-            <div style={SECT}>Competitor watchlist</div>
-            <Watchlist toast={toast} />
-        </div>
-    );
+    const replacePlan = useCallback((p: VideoPlan) => setPlans(ps => ps.map(x => (x.id === p.id ? p : x))), []);
+    return { status, ideas, plans, load, replacePlan };
 }
+
+export const NOTHING_PUBLISHES = (
+    <Callout tone="info" title="Nothing here publishes">
+        Approved plans render to an MP4 in Drive ({`"Social Studio renders"`}). Watch it there and upload to YouTube by hand for now.
+    </Callout>
+);

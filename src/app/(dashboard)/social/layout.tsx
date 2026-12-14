@@ -24,9 +24,11 @@
  *   researched idea into an approved post. Ideas is the group's landing page.
  *   Approval goes through the EXISTING `/admin/tasks/:id/approve|reject`, via
  *   the `/api/bot` proxy that stamps who approved.
- * - Video moved to Content → Create → Video on 2026-12-14 (/social/video
- *   redirects there). /content is open to every tier, so the social manager
- *   still reaches it.
+ * - **YouTube** (`/social/youtube/*`, 2026-12-14): Performance (channel,
+ *   uploads, website traffic from YouTube; YouTubePerformance.tsx), Ideas,
+ *   Create (edit plans and renders) and Settings (connections, footage
+ *   library, watchlist). The video tool's pieces are youtube/parts.tsx.
+ *   /social/video and /content/video redirect to YouTube → Create.
  * - **Connections**: reads the LIVE registry at GET /admin/integrations.
  * - **Insights**: the same InsightsBoard every space renders.
  *
@@ -45,7 +47,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-    Share2, BarChart3, Link2, Lightbulb, PenLine, Image as ImageIcon, Sparkles, Wand2, LayoutDashboard, TrendingUp,
+    Share2, BarChart3, Link2, Lightbulb, PenLine, Image as ImageIcon, Sparkles, Wand2, LayoutDashboard, TrendingUp, Youtube, Clapperboard, Settings,
 } from "lucide-react";
 import SectionTabs, { tabSlug } from "@/components/SectionTabs";
 import SectionOwner from "@/components/SectionOwner";
@@ -80,6 +82,15 @@ const GROUPS: Group[] = [
             { href: "/social/ideas",    label: "Ideas",    icon: Sparkles,  hint: "Researched ideas, ranked. Draft a post or make images from any of them" },
             { href: "/social/posts",    label: "Posts",    icon: PenLine,   hint: "Write, edit and send for approval. Nothing goes out until someone presses Approve" },
             { href: "/social/creative", label: "Creative", icon: ImageIcon, hint: "Images made from an idea's visual brief, cropped for each platform" },
+        ],
+    },
+    {
+        id: "youtube", label: "YouTube", icon: Youtube, color: "#ef4444", href: "/social/youtube/performance",
+        tabs: [
+            { href: "/social/youtube/performance", label: "Performance", icon: TrendingUp, hint: "The channel, what was published, and what YouTube sends to the website, against last year" },
+            { href: "/social/youtube/ideas",       label: "Ideas",       icon: Sparkles,   hint: "Video ideas from YouTube signals, each built on real moments in the footage library" },
+            { href: "/social/youtube/create",      label: "Create",      icon: Clapperboard, hint: "Review and approve edit plans, render to Drive, find a moment. Nothing publishes" },
+            { href: "/social/youtube/settings",    label: "Settings",    icon: Settings,   hint: "What YouTube is connected to, the footage library, and the competitor watchlist" },
         ],
     },
     { id: "connections", label: "Connections", icon: Link2, color: "#10b981", href: "/social/connections", tabs: [] },

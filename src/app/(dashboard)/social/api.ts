@@ -254,6 +254,37 @@ export interface Performance {
 export const getPerformance = (days: number, fresh = false) =>
     req<Performance>(`${S}/performance${qs({ days, fresh: fresh ? 1 : undefined })}`);
 
+// ── YouTube (gravity-claw social/youtube-performance.ts and /admin/youtube) ─
+
+export interface YtVideo {
+    id: string; title: string; published_at: string; duration_s: number; short: boolean;
+    views: number; likes: number; comments: number; thumbnail: string | null;
+}
+export interface YtUploadStats {
+    published: number; shorts: number; long: number; views: number; median_views: number;
+    likes: number; comments: number; engagement_pct: number | null;
+}
+export interface YouTubePerformance {
+    windows: Performance["windows"];
+    channel: { title: string; subscribers: number; total_views: number; videos: number; thumbnail: string | null };
+    snapshots: Array<{ day: string; subscribers: number; total_views: number; videos: number }>;
+    uploads: PerfTrio<YtUploadStats>;
+    top: YtVideo[];
+    recent: YtVideo[];
+    traffic: PerfTrio<PerfMetrics>;
+    daily: Array<{ date: string; sessions: number; ly_date: string; ly_sessions: number }>;
+    generated_at: string;
+}
+export const getYouTubePerformance = (days: number, fresh = false) =>
+    req<YouTubePerformance>(`${S}/youtube/performance${qs({ days, fresh: fresh ? 1 : undefined })}`);
+
+export interface YouTubeChannel {
+    id: string; title: string; custom_url?: string; subscribers: number; total_views: number; videos: number;
+    quota_status?: { used: number; budget: number; remaining: number };
+}
+export const getYouTubeChannel = () =>
+    req<{ success: boolean; data: YouTubeChannel }>(`/admin/youtube/stats`).then((r) => r.data);
+
 export const getGuidance = () => req<{ guidance: string }>(`${S}/guidance`);
 export const setGuidance = (guidance: string) => req<{ guidance: string }>(`${S}/guidance`, { method: "PUT", body: JSON.stringify({ guidance }) });
 
