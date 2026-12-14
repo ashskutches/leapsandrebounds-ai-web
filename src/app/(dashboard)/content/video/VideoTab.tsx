@@ -12,17 +12,21 @@
  *
  * Nothing here publishes. Renders land in Drive for a person to watch and
  * upload by hand. Server: gravity-claw /admin/social/video (docs/VIDEO.md).
+ *
+ * Lives under Content → Create since 2026-12-14 (it was a Social Studio tab).
+ * It still shares Social's api.ts and ui.tsx: the server routes are unchanged,
+ * and the look matches the tools it sat beside.
  */
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Film, Search, Sparkles, Play, Check, Undo2, Clapperboard, Trash2, RefreshCw, X } from "lucide-react";
-import { CARD, SECT, INPUT, LABEL, Pill, Callout, Btn, Empty, Loading, Modal, useVisibleInterval, relTime, type ToastFn } from "./ui";
+import { CARD, SECT, INPUT, LABEL, Pill, Callout, Btn, Empty, Loading, Modal, useVisibleInterval, relTime, type ToastFn } from "../../social/ui";
 import {
     videoStatus, videoIndex, videoSearch, videoIdeas, videoGenerateIdeas, videoUpdateIdea, videoPlanIdea,
     videoPlans, videoSavePlan, videoApprovePlan, videoRejectPlan, videoRender, videoWatchlist, videoAddWatch,
     videoRemoveWatch, driveVideoUrl, errMsg,
     type VideoStatus, type VideoIdea, type VideoPlan, type VideoSegmentHit, type VideoEdl,
-} from "./api";
+} from "../../social/api";
 
 const money = (cents: number | null | undefined) => (cents == null ? "?" : `$${(cents / 100).toFixed(2)}`);
 const ts = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;

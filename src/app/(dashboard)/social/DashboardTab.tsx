@@ -6,18 +6,19 @@
  * This replaced the Performance tab, which was an illustrative mock: one
  * platform row carried invented follower and engagement numbers, labelled as
  * such. Everything here is read live from the Studio's own tables (posts, ideas,
- * video) and the integrations registry. What nothing can measure yet, follower
+ * ideas) and the integrations registry. What nothing can measure yet, follower
  * counts, reach and engagement, is drawn as a dash and says why, because a dash
  * and a zero are indistinguishable in a tool response and only one of them is
  * true.
  *
  * Top to bottom it answers: what is waiting on me, what has gone out, what is
- * coming up, and how each platform and the video pipeline stand.
+ * coming up, and how each platform stands. Video moved to Content on
+ * 2026-12-14, and its tiles with it.
  */
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Clock, Send, Sparkles, Film, AlertTriangle, PenLine } from "lucide-react";
+import { ArrowRight, Clock, Send, Sparkles, AlertTriangle, PenLine } from "lucide-react";
 import * as api from "./api";
 import { CARD, SECT, MONO, Pill, Callout, Loading, platformLabel, fmtDateTime, relTime } from "./ui";
 import { FEED_ROLE, feedOk, useStudio } from "./studio";
@@ -35,37 +36,18 @@ const READ_FEED: Record<string, string> = {
 const sentAt = (p: api.Post) => new Date(p.reviewed_at ?? p.updated_at).getTime();
 const isSent = (p: api.Post) => p.status === "scheduled" || p.status === "published";
 
-interface VideoSide {
-    status: api.VideoStatus | null;
-    ideas: api.VideoIdea[];
-    plans: api.VideoPlan[];
-    error: string | null;
-}
-
 export default function DashboardTab() {
     const { posts: postsState, feeds } = useStudio();
     const posts = postsState.posts;
 
     const [ideas, setIdeas] = useState<api.Idea[] | null>(null);
     const [ideasErr, setIdeasErr] = useState<string | null>(null);
-    const [video, setVideo] = useState<VideoSide | null>(null);
 
     useEffect(() => {
         let live = true;
         api.getIdeas({ status: ["new", "saved"], limit: 200 })
             .then(({ ideas }) => { if (live) setIdeas(ideas ?? []); })
             .catch((e) => { if (live) setIdeasErr(api.errMsg(e)); });
-        // Three independent reads: one failing must not blank the other two.
-        Promise.allSettled([api.videoStatus(), api.videoIdeas(), api.videoPlans()]).then(([s, i, p]) => {
-            if (!live) return;
-            const failed = [s, i, p].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
-            setVideo({
-                status: s.status === "fulfilled" ? s.value : null,
-                ideas:  i.status === "fulfilled" ? i.value : [],
-                plans:  p.status === "fulfilled" ? p.value : [],
-                error:  failed ? api.errMsg(failed.reason) : null,
-            });
-        });
         return () => { live = false; };
     }, []);
 
@@ -98,15 +80,6 @@ export default function DashboardTab() {
         };
     }, [ideas]);
 
-    const videoN = useMemo(() => {
-        if (!video) return null;
-        return {
-            freshIdeas: video.ideas.filter((i) => i.status === "new").length,
-            toReview: video.plans.filter((p) => p.status === "draft").length,
-            rendering: video.plans.filter((p) => p.render_status && !["done", "failed"].includes(p.render_status)).length,
-            rendered: video.plans.filter((p) => p.render_status === "done" || !!p.render_url).length,
-        };
-    }, [video]);
 
     if (postsState.loading) return <Loading>Reading the Studio…</Loading>;
 
@@ -130,8 +103,6 @@ export default function DashboardTab() {
                       d={n.failed ? `${n.failed} failed to publish` : "drafts with requested changes"} hot={n.failed > 0} />
                 <Tile href="/social/ideas" icon={Sparkles} k="New ideas" v={ideaN?.fresh} err={ideasErr}
                       d={ideaN?.expiring ? `${ideaN.expiring} closing within 3 days` : "not yet looked at"} hot={!!ideaN?.expiring} />
-                <Tile href="/social/video" icon={Film} k="Video plans to review" v={video?.error ? undefined : videoN?.toReview} err={video?.error}
-                      d="edit plans waiting for a yes" />
             </div>
 
             {/* ── Output ────────────────────────────────────────────────── */}
@@ -183,17 +154,6 @@ export default function DashboardTab() {
             <h2 style={SECT}>By platform</h2>
             <PlatformTable posts={posts} sent28={n.sent28} upcoming={n.upcoming} feeds={feeds} />
 
-            {/* ── Video ─────────────────────────────────────────────────── */}
-            <h2 style={SECT}>Video</h2>
-            {!video ? <Loading>Reading the video library…</Loading> : (
-                <div style={GRID}>
-                    <Tile href="/social/video" k="Footage indexed" v={video.status ? `${video.status.library.hours_indexed.toFixed(1)}h` : undefined}
-                          err={video.status ? null : video.error} d={video.status ? `${video.status.segments.toLocaleString()} moments found` : ""} />
-                    <Tile href="/social/video" k="Video ideas" v={videoN?.freshIdeas} d="new, not yet planned" />
-                    <Tile href="/social/video" k="Rendering" v={videoN?.rendering} d="cuts in progress" />
-                    <Tile href="/social/video" k="Rendered" v={videoN?.rendered} d="finished cuts in Drive" />
-                </div>
-            )}
 
             <p style={{ marginTop: 26, paddingTop: 14, borderTop: "1px solid rgba(255,255,255,.07)", fontSize: 11.5, color: "rgba(184,180,174,.35)" }}>
                 Followers, reach and engagement need each platform&apos;s read token, set on the{" "}
@@ -305,7 +265,7 @@ function PlatformTable({ posts, sent28, upcoming, feeds }: {
                         const feed = feeds.read.find((f) => f.name === READ_FEED[id]);
                         const ok = feedOk(feed);
                         const last = lastSent(id);
-                        // YouTube is not a Studio publishing target; its cuts render to Drive from Video.
+                        // YouTube is not a Studio publishing target; its cuts render to Drive from Content → Video.
                         const publishes = id !== "youtube";
                         return (
                             <tr key={id}>

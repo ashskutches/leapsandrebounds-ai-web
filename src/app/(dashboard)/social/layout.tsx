@@ -22,11 +22,9 @@
  *   researched idea into an approved post. Ideas is the group's landing page.
  *   Approval goes through the EXISTING `/admin/tasks/:id/approve|reject`, via
  *   the `/api/bot` proxy that stamps who approved.
- * - **Video**: cut YouTube videos and Shorts from the Drive footage library.
- *   Never publishes. It stays in Social rather than Content because its daily
- *   user is the social media manager, a teammate, and Content's tools are not
- *   theirs; and what it produces is social output, not a library asset.
- *   See VideoTab.tsx and gravity-claw docs/VIDEO.md.
+ * - Video moved to Content → Create → Video on 2026-12-14 (/social/video
+ *   redirects there). /content is open to every tier, so the social manager
+ *   still reaches it.
  * - **Connections**: reads the LIVE registry at GET /admin/integrations.
  * - **Insights**: the same InsightsBoard every space renders.
  *
@@ -45,7 +43,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-    Share2, BarChart3, Link2, Lightbulb, PenLine, Image as ImageIcon, Sparkles, Film, Wand2,
+    Share2, BarChart3, Link2, Lightbulb, PenLine, Image as ImageIcon, Sparkles, Wand2,
 } from "lucide-react";
 import SectionTabs, { tabSlug } from "@/components/SectionTabs";
 import SectionOwner from "@/components/SectionOwner";
@@ -76,7 +74,6 @@ const GROUPS: Group[] = [
             { href: "/social/creative", label: "Creative", icon: ImageIcon, hint: "Images made from an idea's visual brief, cropped for each platform" },
         ],
     },
-    { id: "video", label: "Video", icon: Film, color: "#38bdf8", href: "/social/video", tabs: [] },
     { id: "connections", label: "Connections", icon: Link2, color: "#10b981", href: "/social/connections", tabs: [] },
     // Last, as in every space: the decision queue an agent files into, not a
     // tool you reach for while working.

@@ -23,11 +23,12 @@ test("every old ?tab= link has a route", () => {
   for (const href of Object.values(LEGACY_CC_TABS)) assert.ok(canAccess("admin", href));
 });
 
-test("old /social?tab= links all go to a Social page a teammate can open", () => {
+test("old /social?tab= links all go to a page a teammate can open", () => {
   assert.deepEqual(Object.keys(LEGACY_SOCIAL_TABS).sort(), ["conn", "creative", "ideas", "insights", "perf", "posts", "video"]);
   for (const href of Object.values(LEGACY_SOCIAL_TABS)) {
-    assert.ok(href === "/social" || href.startsWith("/social/"), href);
     assert.ok(canAccess("teammate", href), href);
-    assert.equal(canAccess("guest", href), false, href);
+    // Social stays closed to guests; Video moved to Content, which is open to every tier.
+    if (href.startsWith("/social")) assert.equal(canAccess("guest", href), false, href);
   }
+  assert.equal(LEGACY_SOCIAL_TABS.video, "/content/video");
 });
