@@ -382,7 +382,23 @@ export interface VideoIdea {
     series: string | null; target_s: number | null;
     signals: { kind: string; label: string; url?: string | null }[];
     segment_ids: string[]; status: "new" | "planned" | "dismissed"; feedback: string | null;
+    /** "film": shoot it from `outline`. "library": cut it from `segment_ids` (the only kind with an edit plan). */
+    production?: "film" | "library";
+    outline?: { hook: string; title_options: string[]; thumbnail: string; beats: string[]; length_min: number | null } | null;
 }
+/** What is breaking out on YouTube in our niche and next door (gravity-claw video/market.ts). */
+export interface MarketVideo {
+    id: string; title: string; channel: string; channel_id: string; published: string; url: string;
+    views: number; duration_s: number; subscribers: number | null; channel_median: number | null;
+    outlier: number | null; breakout: boolean; views_per_day: number; age_days: number;
+    query: string; niche: "rebounder" | "adjacent";
+}
+export interface VideoMarket {
+    fetched_at: string; lookback_days: number; videos: MarketVideo[];
+    competitors: { channel: string; channel_id: string; subscribers: number | null; outliers: { title: string; url: string; views: number; ratio: number }[] }[];
+    problems: string[];
+}
+export const videoMarket = (refresh = false) => req<VideoMarket>(`${V}/market${qs({ refresh: refresh ? 1 : undefined })}`);
 export interface VideoClip {
     segment_id: string; in_s: number; out_s: number; caption: string; note?: string;
     file_id: string | null; file_name: string | null;

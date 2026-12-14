@@ -99,7 +99,7 @@ export default function SectionTabs({
     : findActiveTab(items, pathname);
 
   return (
-    <div style={{
+    <div className="section-tabs" style={{
       display: "flex", gap: "0.4rem", flexWrap: "wrap",
       borderBottom: "1px solid rgba(255,255,255,0.05)",
       paddingBottom: "0.75rem", marginBottom: "1.5rem",

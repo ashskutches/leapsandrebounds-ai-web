@@ -260,11 +260,29 @@ export function PlanCard({ plan, onChange, toast }: { plan: VideoPlan; onChange:
 
 // ── Ideas ───────────────────────────────────────────────────────────────────
 
-export function IdeaRow({ idea, plans, onPlan, onDismiss, busy }: {
-    idea: VideoIdea; plans: VideoPlan[]; onPlan: () => void; onDismiss: () => void; busy: boolean;
+export function IdeaRow({ idea, plans, onPlan, onDismiss, busy, toast }: {
+    idea: VideoIdea; plans: VideoPlan[]; onPlan: () => void; onDismiss: () => void; busy: boolean; toast: ToastFn;
 }) {
     const live = plans.filter(p => p.status !== "superseded");
     const latest = live[0];
+    // A "film" idea has nothing to cut yet: it is a brief to shoot from, not a plan to approve.
+    const film = idea.production === "film" || !idea.segment_ids.length;
+    const o = idea.outline;
+    const [open, setOpen] = useState(false);
+    const copyBrief = async () => {
+        if (!o) return;
+        const text = [
+            idea.title, "",
+            `Format: ${idea.format === "short" ? "Short" : "Long video"}${o.length_min ? `, about ${o.length_min} min` : ""}`,
+            `Hook (first 5 seconds): ${o.hook}`,
+            o.title_options.length ? `Title options:\n${o.title_options.map(t => `  ${t}`).join("\n")}` : "",
+            o.thumbnail ? `Thumbnail: ${o.thumbnail}` : "",
+            `Beats:\n${o.beats.map((b, i) => `  ${i + 1}. ${b}`).join("\n")}`,
+            "", `Why: ${idea.why}`,
+        ].filter(Boolean).join("\n");
+        try { await navigator.clipboard.writeText(text); toast("Brief copied"); }
+        catch { toast("Couldn't copy", "Your browser blocked the clipboard.", true); }
+    };
     return (
         <div style={{ ...CARD, marginTop: 10 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
@@ -272,7 +290,8 @@ export function IdeaRow({ idea, plans, onPlan, onDismiss, busy }: {
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
                         <Pill tone={idea.format === "short" ? "info" : "warn"}>{idea.format === "short" ? "Short" : "Long video"}</Pill>
                         {idea.series && <Pill tone="idle">{idea.series}</Pill>}
-                        <Pill tone="idle">{idea.segment_ids.length} moments</Pill>
+                        {film ? <Pill tone="ok">Film this</Pill> : <Pill tone="idle">{idea.segment_ids.length} moments</Pill>}
+                        {o?.length_min ? <Pill tone="idle">{o.length_min} min</Pill> : null}
                         {latest && <Pill tone={latest.status === "approved" ? "ok" : latest.status === "rejected" ? "crit" : "info"}>plan {latest.status}</Pill>}
                     </div>
                     <strong style={{ fontSize: 14 }}>{idea.title}</strong>
@@ -289,13 +308,36 @@ export function IdeaRow({ idea, plans, onPlan, onDismiss, busy }: {
                     )}
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    {latest && <Link href={`/social/youtube/create#plan-${latest.id}`} style={{ fontSize: 12, fontWeight: 700, color: "var(--accent-amber)" }}><Play size={11} /> Open plan in Create</Link>}
-                    <Btn small kind={live.length ? "ghost" : "primary"} icon={Sparkles} busy={busy} onClick={onPlan}>
-                        {live.length ? "New plan" : "Write edit plan"}
-                    </Btn>
+                    {film ? (
+                        <>
+                            {o && <Btn small kind="primary" icon={Play} onClick={() => setOpen(!open)}>{open ? "Hide brief" : "Shooting brief"}</Btn>}
+                            {o && <Btn small icon={Check} onClick={() => void copyBrief()}>Copy brief</Btn>}
+                        </>
+                    ) : (
+                        <>
+                            {latest && <Link href={`/social/youtube/create#plan-${latest.id}`} style={{ fontSize: 12, fontWeight: 700, color: "var(--accent-amber)" }}><Play size={11} /> Open plan in Create</Link>}
+                            <Btn small kind={live.length ? "ghost" : "primary"} icon={Sparkles} busy={busy} onClick={onPlan}>
+                                {live.length ? "New plan" : "Write edit plan"}
+                            </Btn>
+                        </>
+                    )}
                     {idea.status !== "dismissed" && <Btn small kind="subtle" icon={X} onClick={onDismiss}>Dismiss</Btn>}
                 </div>
             </div>
+            {film && open && o && (
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,.06)", display: "grid", gap: 10, fontSize: 12.5, lineHeight: 1.55 }}>
+                    <div><span style={LABEL}>Hook, first 5 seconds</span>{o.hook}</div>
+                    {o.title_options.length > 0 && (
+                        <div><span style={LABEL}>Title options</span>
+                            <ul style={{ margin: 0, paddingLeft: 18 }}>{o.title_options.map(t => <li key={t}>{t}</li>)}</ul>
+                        </div>
+                    )}
+                    {o.thumbnail && <div><span style={LABEL}>Thumbnail</span>{o.thumbnail}</div>}
+                    <div><span style={LABEL}>Beats</span>
+                        <ol style={{ margin: 0, paddingLeft: 18 }}>{o.beats.map((b, n) => <li key={n}>{b}</li>)}</ol>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

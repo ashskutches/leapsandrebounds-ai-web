@@ -166,7 +166,7 @@ export default function DashboardTab() {
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
-const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 };
+const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, calc(50% - 7px)), 1fr))", gap: 14 };
 const KEY: React.CSSProperties = { fontSize: 9.5, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(184,180,174,.4)", fontWeight: 700 };
 const BIG: React.CSSProperties = { fontFamily: MONO, fontSize: 24, fontWeight: 600, letterSpacing: "-0.025em", margin: "5px 0 1px", fontVariantNumeric: "tabular-nums" };
 

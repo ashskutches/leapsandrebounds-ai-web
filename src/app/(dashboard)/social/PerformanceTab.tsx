@@ -162,7 +162,8 @@ export default function PerformanceTab() {
 
 // ── KPI tile ───────────────────────────────────────────────────────────────
 
-export const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 12 };
+/** 190px tiles on desktop; two a row on a phone rather than one long column. */
+export const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(190px, calc(50% - 6px)), 1fr))", gap: 12 };
 
 export function Kpi({ k, now, ly, prior, fmt, points, lyNote }: {
     k: string; now: number | null; ly: number | null; prior: number | null;
@@ -219,7 +220,7 @@ export function TrendChart({ daily, series, label = "Organic social" }: { daily:
     useEffect(() => {
         const el = ref.current;
         if (!el) return;
-        const ro = new ResizeObserver(([e]) => setWidth(Math.max(320, e!.contentRect.width)));
+        const ro = new ResizeObserver(([e]) => setWidth(Math.max(260, e!.contentRect.width)));
         ro.observe(el);
         return () => ro.disconnect();
     }, []);

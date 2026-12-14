@@ -126,7 +126,8 @@ export default function StatusStrip({ research, toast }: { research: ResearchSta
             background: "linear-gradient(100deg, rgba(233,141,32,.08), rgba(255,255,255,.015) 60%)",
             border: "1px solid var(--border)", borderRadius: 14, padding: "12px 16px", marginBottom: 20,
         }}>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {/* Setup detail, hidden on phones where the strip would otherwise be taller than the page's first screen. */}
+            <div className="is-hidden-mobile" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 {loading ? (
                     <span style={{ fontSize: 12, color: "var(--text-muted)", display: "inline-flex", gap: 7, alignItems: "center" }}>
                         <Loader size={13} className="spin" /> Checking setup

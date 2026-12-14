@@ -146,6 +146,14 @@ export function IdeaDetail({
                     maxHeight: "92vh", overflowY: "auto", padding: 0,
                 }}
             >
+                {/* Phones: the header's close button is below the image, so keep one pinned to the top. */}
+                <div className="is-hidden-tablet" style={{ position: "sticky", top: 0, height: 0, zIndex: 3 }}>
+                    <button onClick={onClose} aria-label="Close" style={{
+                        position: "absolute", right: 10, top: 10, width: 36, height: 36, borderRadius: "50%",
+                        border: "1px solid rgba(255,255,255,.15)", background: "rgba(10,10,12,.8)", color: "#fff",
+                        fontSize: 20, lineHeight: 1, cursor: "pointer",
+                    }}>×</button>
+                </div>
                 {/* key: a fresh body per idea, so its image list and copy state never leak to the next. */}
                 <DetailBody key={idea.id} idea={idea} me={me} toast={toast} onClose={onClose} onChanged={onChanged}
                     onSave={onSave} onDismiss={onDismiss} onRestore={onRestore} onFeedback={onFeedback}
@@ -157,8 +165,9 @@ export function IdeaDetail({
 
 function NavArrow({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
     const Icon = side === "left" ? ChevronLeft : ChevronRight;
+    // Desktop only: on a phone they sit on top of the content. There, close and pick the next card.
     return (
-        <button
+        <button className="is-hidden-mobile"
             aria-label={side === "left" ? "Previous idea" : "Next idea"}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
             style={{
@@ -269,7 +278,7 @@ function DetailBody({
     const closed = idea.status === "dismissed" || idea.status === "used";
 
     return (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))" }}>
             {/* ── Left: the picture ── */}
             <div style={{ padding: 18, background: "rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 12 }}>
                 <Picture url={current?.url ?? null} status={pending ? "pending" : (usable.length ? "ready" : idea.image_status)}

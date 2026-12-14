@@ -1462,10 +1462,12 @@ export default function InsightsBoard({ section, accent: accentProp, emptyHint }
     <div>
       {/* Controls */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.6rem" }}>
-        <div style={{ display: "flex", gap: 3, background: "rgba(255,255,255,0.03)", padding: 3, borderRadius: 9, border: "1px solid rgba(255,255,255,0.05)" }}>
+        {/* Scrolls sideways on a phone rather than pushing the page wider. */}
+        <div style={{ display: "flex", gap: 3, background: "rgba(255,255,255,0.03)", padding: 3, borderRadius: 9, border: "1px solid rgba(255,255,255,0.05)", maxWidth: "100%", overflowX: "auto" }}>
           {sortTabs.map(t => (
             <button key={t.key} onClick={() => setSort(t.key)} title={t.hint}
               style={{
+                flexShrink: 0, whiteSpace: "nowrap",
                 padding: "5px 11px", borderRadius: 7, border: "none", cursor: "pointer", fontSize: "11.5px",
                 fontWeight: sort === t.key ? 800 : 500,
                 background: sort === t.key ? `${accent}26` : "transparent",
