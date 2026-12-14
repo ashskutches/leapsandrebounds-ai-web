@@ -236,6 +236,24 @@ export const prepareIdea = (id: string, b: { copy?: boolean; image?: boolean; re
 /** Prepare every new or saved idea that has no picture or caption yet. */
 export const prepareMissing = (requested_by?: string) => post<{ started: number }>(`${S}/ideas/prepare-missing`, { requested_by });
 
+// ── Performance (GA4, gravity-claw social/performance.ts) ───────────────────
+
+export interface PerfWindow { start: string; end: string }
+export interface PerfMetrics { sessions: number; engaged_sessions: number; new_users: number; purchases: number; revenue: number }
+export interface PerfTrio<T> { current: T; prior: T; last_year: T }
+export interface Performance {
+    windows: { days: number; current: PerfWindow; prior: PerfWindow; last_year: PerfWindow };
+    site: PerfTrio<{ sessions: number; purchases: number; revenue: number }>;
+    organic: PerfTrio<PerfMetrics>;
+    paid: PerfTrio<PerfMetrics>;
+    platforms: Array<{ platform: string; organic: PerfTrio<PerfMetrics>; paid: PerfTrio<PerfMetrics> }>;
+    daily: Array<{ date: string; sessions: number; revenue: number; ly_date: string; ly_sessions: number; ly_revenue: number }>;
+    landing_pages: Array<{ page: string; sessions: number; purchases: number; revenue: number }>;
+    generated_at: string;
+}
+export const getPerformance = (days: number, fresh = false) =>
+    req<Performance>(`${S}/performance${qs({ days, fresh: fresh ? 1 : undefined })}`);
+
 export const getGuidance = () => req<{ guidance: string }>(`${S}/guidance`);
 export const setGuidance = (guidance: string) => req<{ guidance: string }>(`${S}/guidance`, { method: "PUT", body: JSON.stringify({ guidance }) });
 

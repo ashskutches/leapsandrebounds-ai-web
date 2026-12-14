@@ -1,8 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-/** Social → Dashboard. The layout holds the Studio's shared state and its navigation; see layout.tsx. */
-import DashboardTab from "./DashboardTab";
-
-export default function SocialDashboardPage() {
-    return <DashboardTab />;
+/** /social opens on the Dashboard, which has its own URL (/social/dashboard). */
+export default function SocialIndex() {
+    redirect("/social/dashboard");
 }

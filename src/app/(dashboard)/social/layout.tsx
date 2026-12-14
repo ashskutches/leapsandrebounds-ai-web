@@ -16,8 +16,10 @@
  * now follows Content's layout: Dashboard first, Insights last, and the pages
  * that are one workflow grouped under one name.
  *
- * - **Dashboard** (`/social`): what is waiting, what went out, what is coming,
- *   by platform and for video. Replaced the Performance mock. DashboardTab.tsx.
+ * - **Dashboard** (`/social/dashboard`; `/social` redirects there):
+ *   Overview (what is waiting, what went out, what is coming; DashboardTab.tsx)
+ *   and Performance (GA4, against last year and the prior period;
+ *   PerformanceTab.tsx).
  * - **Create**: Ideas → Posts → Creative, the one workflow of turning a
  *   researched idea into an approved post. Ideas is the group's landing page.
  *   Approval goes through the EXISTING `/admin/tasks/:id/approve|reject`, via
@@ -43,7 +45,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-    Share2, BarChart3, Link2, Lightbulb, PenLine, Image as ImageIcon, Sparkles, Wand2,
+    Share2, BarChart3, Link2, Lightbulb, PenLine, Image as ImageIcon, Sparkles, Wand2, LayoutDashboard, TrendingUp,
 } from "lucide-react";
 import SectionTabs, { tabSlug } from "@/components/SectionTabs";
 import SectionOwner from "@/components/SectionOwner";
@@ -65,7 +67,13 @@ interface Group {
 }
 
 const GROUPS: Group[] = [
-    { id: "dashboard", label: "Dashboard", icon: BarChart3, color: "#f5a840", href: "/social", tabs: [] },
+    {
+        id: "dashboard", label: "Dashboard", icon: BarChart3, color: "#f5a840", href: "/social/dashboard",
+        tabs: [
+            { href: "/social/dashboard",             label: "Overview",    icon: LayoutDashboard, hint: "What is waiting on you, what went out, and what is coming up" },
+            { href: "/social/dashboard/performance", label: "Performance", icon: TrendingUp,      hint: "What social sends to the website, against the same weeks last year and the period before" },
+        ],
+    },
     {
         id: "create", label: "Create", icon: Wand2, color: "#a78bfa", href: "/social/ideas",
         tabs: [
@@ -102,7 +110,10 @@ function Shell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const { research, posts, feeds, toasts, dismissToast, toast } = useStudio();
     const current = activeGroup(pathname);
-    const activeTab = current.tabs.find((t) => pathname === t.href || pathname.startsWith(t.href + "/"));
+    // Longest match: /social/dashboard is a prefix of /social/dashboard/performance.
+    const activeTab = current.tabs
+        .filter((t) => pathname === t.href || pathname.startsWith(t.href + "/"))
+        .sort((a, b) => b.href.length - a.href.length)[0];
     const showSecondRow = current.tabs.length > 1;
 
     const waiting = posts.posts.filter((p) => p.status === "in_review").length;
@@ -168,7 +179,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                         return (
                             <React.Fragment key={t.href}>
                                 {/* The arrows say these are steps of one job, in order. */}
-                                {i > 0 && <span aria-hidden style={{ color: "rgba(184,180,174,.25)", fontSize: 11, marginLeft: -6, marginRight: -6 }}>→</span>}
+                                {i > 0 && current.id === "create" && <span aria-hidden style={{ color: "rgba(184,180,174,.25)", fontSize: 11, marginLeft: -6, marginRight: -6 }}>→</span>}
                                 <Link
                                     href={t.href}
                                     id={`social-nav-${tabSlug(t.label)}`}

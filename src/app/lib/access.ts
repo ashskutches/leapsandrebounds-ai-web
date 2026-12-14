@@ -189,7 +189,7 @@ export const LEGACY_CC_TABS: Record<string, string> = {
 /**
  * Social Studio's tabs before they were routes, as `/social?tab=<id>`. Agents and
  * insightsHrefFor() wrote these links; middleware.ts redirects each to its page.
- * Performance became the Dashboard, so `perf` lands on /social.
+ * Performance is a tab under the Dashboard again (2026-12-14).
  */
 export const LEGACY_SOCIAL_TABS: Record<string, string> = {
     ideas: "/social/ideas",
@@ -198,7 +198,7 @@ export const LEGACY_SOCIAL_TABS: Record<string, string> = {
     video: "/content/video",   // moved to Content on 2026-12-14
     insights: "/social/insights",
     conn: "/social/connections",
-    perf: "/social",
+    perf: "/social/dashboard/performance",
 };
 
 /**
