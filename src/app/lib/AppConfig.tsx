@@ -23,6 +23,7 @@ import {
     Warehouse,
     Users2,
     Activity,
+    Facebook,
 } from 'lucide-react';
 
 export const APP_CONFIG = {
@@ -79,6 +80,10 @@ export const APP_CONFIG = {
         // view of /admin/profitability/ads — Sales → Profit's Campaigns tab reads the
         // same endpoint through the P&L lens. Same data, two questions; don't merge them.
         { id: 'marketing',     group: 'commerce', href: '/marketing',          icon: Megaphone,       label: 'Marketing',  color: '#e98d20' },
+        // The agency's only entry. `agencyOnly` hides it from everyone else, who reach
+        // the same page as Marketing → Facebook; for the agency it is the whole menu,
+        // because canAccess() rejects /marketing itself (lib/access.ts AGENCY_PATHS).
+        { id: 'facebook-ads',  group: 'commerce', href: '/marketing/facebook', icon: Facebook,        label: 'Facebook Ads', color: '#1877f2', agencyOnly: true },
         { id: 'content',       group: 'commerce', href: '/content',            icon: Film,            label: 'Content',    color: '#e98d20' },
         // Social sits next to Content because it publishes what Content produces.
         // Social Studio: Ideas, Posts and Creative are live against

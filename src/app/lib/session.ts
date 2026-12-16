@@ -22,11 +22,13 @@ export const COOKIE_NAME = "gc_session";
 export const THIRTY_DAYS = 60 * 60 * 24 * 30;
 
 /**
- * Three tiers. "viewer" is the retired name for "teammate" — it is still accepted
+ * Three nested tiers, plus "agency" (outside the nesting: a password session for the
+ * Facebook ad agency that reaches Facebook Ads and nothing else, see lib/access.ts).
+ * "viewer" is the retired name for "teammate" — it is still accepted
  * when reading a token so sessions issued before the guest tier existed keep working,
  * but it is never written. See sessionFromToken.
  */
-export type Role = "guest" | "teammate" | "admin";
+export type Role = "guest" | "teammate" | "admin" | "agency";
 
 /** Who the session belongs to. Absent on v1 tokens and on break-glass logins. */
 export interface SessionUser {
@@ -141,7 +143,7 @@ export async function sessionFromToken(
             // which is exactly what teammate means now — so it maps forward rather
             // than being rejected, and nobody is signed out by this deploy.
             const raw_r = c.r === "viewer" ? "teammate" : c.r;
-            if (raw_r !== "guest" && raw_r !== "teammate" && raw_r !== "admin") return null;
+            if (raw_r !== "guest" && raw_r !== "teammate" && raw_r !== "admin" && raw_r !== "agency") return null;
             const user: SessionUser | null =
                 typeof c.id === "string" && typeof c.u === "string"
                     ? { id: c.id, username: c.u, avatar: typeof c.a === "string" ? c.a : null }

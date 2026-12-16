@@ -23,9 +23,12 @@ const MONO = "'Montserrat', sans-serif";
 export function LoginForm({
     discordConfigured,
     passwordConfigured,
+    agencyConfigured = false,
 }: {
     discordConfigured: boolean;
     passwordConfigured: boolean;
+    /** AGENCY_PASSWORD is set: offer the door to /login/agency. */
+    agencyConfigured?: boolean;
 }) {
     const searchParams = useSearchParams();
     const router = useRouter();
@@ -217,6 +220,24 @@ export function LoginForm({
                 >
                     {breakGlass ? "← Back to Discord sign-in" : "Use break-glass password"}
                 </a>
+            )}
+
+            {/* The Facebook ad agency signs in with a name and a shared password, not
+                Discord. Shown only when AGENCY_PASSWORD is set. */}
+            {agencyConfigured && !breakGlass && (
+                <div>
+                    <a
+                        href="/login/agency"
+                        style={{
+                            display: "inline-block", marginTop: 12,
+                            fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em",
+                            color: "var(--accent-orange)", textDecoration: "none", opacity: 0.85,
+                            fontFamily: MONO,
+                        }}
+                    >
+                        Agency sign in
+                    </a>
+                </div>
             )}
 
             {/* Brand badge */}

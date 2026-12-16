@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 export default function LoginPage() {
     const discordConfigured = discordConfig() !== null;
     const passwordConfigured = Boolean(process.env.DASHBOARD_PASSWORD || process.env.ADMIN_PASSWORD);
+    const agencyConfigured = Boolean(process.env.AGENCY_PASSWORD);
 
     return (
         <div style={{
@@ -50,6 +51,7 @@ export default function LoginPage() {
                 <LoginForm
                     discordConfigured={discordConfigured}
                     passwordConfigured={passwordConfigured}
+                    agencyConfigured={agencyConfigured}
                 />
             </Suspense>
         </div>

@@ -33,6 +33,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { COOKIE_NAME, roleFromToken, sessionFromToken } from "@/app/lib/session";
+import { isAgencyUpstream } from "@/app/lib/access";
 
 /**
  * The real bot origin. Server-side only — never the relative proxy path.
@@ -268,6 +269,12 @@ const IDENTITY_STAMPED: { pattern: RegExp; fields: { id: string; name: string };
     // Authorising an agent to contact somebody, and ending that conversation.
     { pattern: /^admin\/outreach\/insight\/[^/]+\/mandate$/, fields: { id: "set_by_id", name: "set_by" } },
     { pattern: /^admin\/outreach\/threads\/[^/]+\/close$/, fields: { id: "closed_by_id", name: "closed_by" } },
+    // Facebook Ad Studio: who started a batch, and who gave an image its thumbs up
+    // or down. The agency signs in with a shared password, so the name signed into
+    // its session is the only thing that tells its people apart. Optional so a
+    // break-glass admin can still use the studio, recorded as nobody.
+    { pattern: /^admin\/fb-ads\/batches$/, fields: { id: "created_by_id", name: "created_by" }, optional: true },
+    { pattern: /^admin\/fb-ads\/images\/[^/]+\/verdict$/, fields: { id: "verdict_by_id", name: "verdict_by" }, optional: true },
 ];
 
 async function proxy(req: NextRequest, path: string[]) {
@@ -284,13 +291,23 @@ async function proxy(req: NextRequest, path: string[]) {
         );
     }
 
+    // The agency tier is an allowlist here too, not a list of exceptions: it is
+    // people outside the company, and everything else behind this proxy (orders,
+    // support tickets, revenue) is ours. Facebook Ads only.
+    const upstreamPath = path.join("/");
+    if (role === "agency" && !isAgencyUpstream(upstreamPath)) {
+        return NextResponse.json(
+            { error: "Forbidden", detail: "Agency access covers Facebook Ads only." },
+            { status: 403 },
+        );
+    }
+
     // Some upstream routes are admin-only regardless of what the bot itself enforces.
     //
     // This proxy admits ANY signed-in session, which is correct for almost everything
     // (a guest legitimately reads /admin/agents). Granting an access tier is the
     // exception: without this check a guest could PATCH themselves to admin using the
     // credential this proxy holds — turning the thing built to close a hole into one.
-    const upstreamPath = path.join("/");
     if (role !== "admin" && ADMIN_ONLY.some((r) => r.test(upstreamPath))) {
         return NextResponse.json(
             { error: "Forbidden", detail: "Admin access is required to change permissions." },

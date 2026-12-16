@@ -129,6 +129,12 @@ export async function middleware(req: NextRequest) {
     // Signed in, just not high enough. Where we send them depends on what would
     // actually help: a guest needs a role from an admin, whereas a teammate short of
     // an admin page can still get there with the break-glass password.
+    //
+    // The agency is neither: nothing outside Facebook Ads is ever for them, and the
+    // /admin password prompt would be an invitation to guess. Back to their page.
+    if (role === "agency") {
+        return NextResponse.redirect(new URL(landingFor(role), req.url));
+    }
     if (role === "guest") {
         const denied = new URL("/no-access", req.url);
         denied.searchParams.set("reason", "need_role");

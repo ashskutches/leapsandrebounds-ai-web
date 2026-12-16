@@ -28,7 +28,23 @@
  * NOT "/ordersomething". "/" is special-cased to exact, or it would match everything.
  */
 
-export type Tier = "guest" | "teammate" | "admin";
+export type Tier = "guest" | "teammate" | "admin" | "agency";
+
+/**
+ * The Facebook ad agency. A password session (api/auth/agency), not a Discord one,
+ * for people outside the company who make our Facebook image ads.
+ *
+ * NOT part of the nesting below. An agency session inherits nothing, not even the
+ * guest lobby: the lobby assumes membership of our Discord, which is what makes
+ * /agents and /quick-run acceptable there, and the agency has no such membership.
+ * It gets this list and only this list. The bot proxy holds the matching rule for
+ * API calls (only admin/fb-ads/*), because a page gate alone does not stop fetch().
+ *
+ * Teammates and admins reach the same pages through "/marketing" in TEAMMATE_PATHS.
+ */
+export const AGENCY_PATHS = [
+    "/marketing/facebook",        // Facebook Ads: performance dashboard + Ad Studio
+] as const;
 
 /**
  * The guest lobby. Reachable by anyone in the Discord who has no role yet.
@@ -109,6 +125,14 @@ export const TEAMMATE_PATHS = [
     "/settings",                  // Settings
 ] as const;
 
+/**
+ * The API side of AGENCY_PATHS: the only upstream paths the bot proxy forwards for an
+ * agency session (api/bot/[...path]). A page gate alone does not stop fetch().
+ */
+export function isAgencyUpstream(upstreamPath: string): boolean {
+    return /^admin\/fb-ads\/./.test(upstreamPath) && !upstreamPath.includes("..");
+}
+
 const matches = (p: string, pathname: string) =>
     p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p + "/");
 
@@ -161,6 +185,9 @@ export function isAdminPath(pathname: string | undefined | null): boolean {
  * independent branches; that is exactly how a higher tier ends up losing a page.
  */
 export function canAccess(tier: Tier, pathname: string): boolean {
+    // Outside the nesting, and checked first so it can never fall through to the
+    // guest lobby below.
+    if (tier === "agency") return AGENCY_PATHS.some((p) => matches(p, pathname));
     if (tier === "admin") return true;
     if (isGuestPath(pathname)) return true;
     if (tier === "teammate") return isTeammatePath(pathname);
@@ -173,6 +200,7 @@ export function canAccess(tier: Tier, pathname: string): boolean {
  * to /no-access and makes a working sign-in look broken — that shipped once.
  */
 export function landingFor(tier: Tier): string {
+    if (tier === "agency") return "/marketing/facebook";
     return tier === "guest" ? "/content" : tier === "teammate" ? "/dashboard/overview" : "/dashboard";
 }
 

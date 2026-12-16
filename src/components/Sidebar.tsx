@@ -28,16 +28,23 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   // Filtered by the same canAccess the middleware gates with, so the nav can never
   // offer a page that immediately bounces. Until /api/auth/me answers we render as a
   // guest — hide first, reveal after.
+  // `agencyOnly` entries exist for the agency tier alone; the team reaches the same
+  // page through Marketing, and a second entry for it would be noise.
   const navItems = useMemo(
-    () => APP_CONFIG.navigation.filter((item) => canAccess(role ?? "guest", item.href)),
+    () => APP_CONFIG.navigation.filter((item) =>
+      "agencyOnly" in item && item.agencyOnly ? role === "agency" : canAccess(role ?? "guest", item.href)),
     [role],
   );
+  const isAgency = role === "agency";
 
   const [pipelineBadge, setPipelineBadge] = useState<number>(0);   // inbox: new insights + pending approvals
   const [blockagesBadge, setBlockagesBadge] = useState<number>(0); // stuck agents → Blockages
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    // The badges read the bot directly. An agency session has neither entry, and has
+    // no business being pointed at our backend's address, so it never polls.
+    if (!loaded || !role || role === "agency") return;
     const fetchSummary = async () => {
       try {
         const [plRes, blockRes] = await Promise.all([
@@ -58,7 +65,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     fetchSummary();
     intervalRef.current = setInterval(fetchSummary, 60_000);
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, []);
+  }, [loaded, role]);
 
   // Best-match active item — prefer longer href matches
   const activeId = (() => {
@@ -240,7 +247,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 {user?.username ?? "Break-glass session"}
               </div>
               <div style={{ fontSize: 9, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 700 }}>
-                {role === "admin" ? "Admin" : role === "teammate" ? "Teammate" : "Guest"}
+                {role === "admin" ? "Admin" : role === "teammate" ? "Teammate" : role === "agency" ? "Agency" : "Guest"}
               </div>
             </div>
           </div>
@@ -255,7 +262,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             admin comes from the Discord role, and pointing them at a form they
             cannot fill would be a dead end. The break-glass form is still at
             /admin by URL for the case where Discord itself is the problem. */}
-        {loaded && (isAdmin ? (
+        {loaded && !isAgency && (isAdmin ? (
           <button
             onClick={async () => { await fetch("/api/auth/admin", { method: "DELETE" }); window.location.href = "/"; }}
             className="button is-ghost is-fullwidth is-flex is-justify-content-start px-4"

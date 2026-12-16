@@ -51,6 +51,8 @@ export interface DirectoryLookup {
 
 const GUEST: DirectoryLookup = { tier: "guest", resolved: false, unset: true };
 
+// "agency" is deliberately not accepted: it is a password-only tier for an outside
+// agency (api/auth/agency), never something a Discord sign-in can be granted.
 function isRole(v: unknown): v is Role {
     return v === "guest" || v === "teammate" || v === "admin";
 }

@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
                 ? { ...session.user, avatarUrl: avatarUrl(session.user) }
                 : null,
             adminConfigured: Boolean(process.env.ADMIN_PASSWORD),
+            agencyConfigured: Boolean(process.env.AGENCY_PASSWORD),
             discordConfigured: discordConfig() !== null,
         },
         { headers: { "Cache-Control": "no-store" } },

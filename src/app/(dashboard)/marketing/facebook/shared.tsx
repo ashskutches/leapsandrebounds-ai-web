@@ -1,0 +1,219 @@
+"use client";
+/**
+ * Facebook Ads: the API client, types and small pieces shared by the Dashboard,
+ * Ad Studio and the batch page.
+ *
+ * ⚠️ Every call goes through the `/api/bot` proxy, never NEXT_PUBLIC_BOT_URL.
+ * These pages are open to the Facebook ad agency (lib/access.ts AGENCY_PATHS),
+ * and the proxy is what limits an agency session to admin/fb-ads/* and stamps
+ * who made a batch or gave a thumbs up. A direct call would reach neither rule.
+ *
+ * User-facing copy here is read by people outside the company: no em or en
+ * dashes (they read as machine-written), and null figures show "n/a" rather
+ * than the em dash MarketingShared's formatters use.
+ */
+import React from "react";
+
+export const API = "/api/bot/admin/fb-ads";
+
+export const FB_BLUE = "#1877f2";
+
+// ── Types (the gravity-claw /admin/fb-ads contract) ──────────────────────────
+
+export type FbPeriod = "7d" | "30d" | "90d";
+export type Aspect = "1:1" | "4:5" | "9:16";
+
+export interface PerfTotals {
+  spend: number | null; impressions: number | null; clicks: number | null;
+  conversions: number | null; revenue: number | null;
+  ctr: number | null; cpc: number | null; cpm: number | null;
+  roas: number | null; cpa: number | null;
+}
+export interface DailyRow { day: string; spend: number; revenue: number; impressions: number; clicks: number; conversions: number }
+export interface AdRow {
+  entityId: string; entityName: string; campaignName: string | null;
+  spend: number; impressions: number; clicks: number;
+  ctr: number | null; cpc: number | null; conversions: number; revenue: number; roas: number | null;
+  thumbnailUrl?: string | null;
+}
+export interface StudioSummary { batches: number; images: number; approved: number; rejected: number; agentPassRate: number | null }
+export interface Performance {
+  period: { label: string; start: string; end: string };
+  configured: boolean;
+  lastDay: string | null;
+  totals: PerfTotals | null;
+  daily: DailyRow[];
+  topAds: AdRow[];
+  campaigns: AdRow[];
+  studio: StudioSummary | null;
+}
+
+export type BatchStatus = "analyzing" | "generating" | "done" | "failed";
+export interface Concept { title: string; scene: string; why: string }
+export interface Batch {
+  id: string;
+  created_at: string;
+  created_by: string | null;
+  guidance: string;
+  headline: string | null;
+  aspect: Aspect;
+  count: number;
+  examples: string[];
+  status: BatchStatus;
+  analysis: { summary: string; concepts: Concept[] } | null;
+  error: string | null;
+  ready_count?: number;
+  failed_count?: number;
+  approved_count?: number;
+  flagged_count?: number;
+  cover_url?: string | null;
+}
+
+export type ImageStatus = "pending" | "generating" | "reviewing" | "ready" | "failed";
+export interface AgentCheck { name: string; ok: boolean; note?: string | null }
+export interface AgentReview { verdict: "pass" | "fail"; score: number | null; checks: AgentCheck[]; summary: string }
+export interface AdImage {
+  id: string;
+  batch_id: string;
+  concept_index: number;
+  concept_title: string | null;
+  scene: string | null;
+  status: ImageStatus;
+  url: string | null;
+  asset_id: string | null;
+  attempts: number;
+  agent_review: AgentReview | null;
+  verdict: "approved" | "rejected" | null;
+  verdict_by: string | null;
+  verdict_note: string | null;
+  error: string | null;
+}
+
+// ── Fetch ────────────────────────────────────────────────────────────────────
+
+/** JSON or a thrown Error carrying the server's own message. */
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    ...init,
+    headers: init?.body ? { "Content-Type": "application/json", ...(init?.headers ?? {}) } : init?.headers,
+    cache: "no-store",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.detail || data?.error || `Request failed (${res.status})`);
+  return data as T;
+}
+
+export const postJson = <T,>(path: string, body: unknown) =>
+  api<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+// ── Formatting ───────────────────────────────────────────────────────────────
+
+const NA = "n/a";
+const ok = (n: number | null | undefined): n is number => n != null && isFinite(n);
+
+export const fmtMoney = (n: number | null | undefined, dp = 0) =>
+  ok(n) ? `$${n.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}` : NA;
+export const fmtNum = (n: number | null | undefined) => (ok(n) ? Math.round(n).toLocaleString("en-US") : NA);
+export const fmtPct = (n: number | null | undefined, dp = 2) => (ok(n) ? `${n.toFixed(dp)}%` : NA);
+export const fmtMult = (n: number | null | undefined, dp = 2) => (ok(n) ? `${n.toFixed(dp)}x` : NA);
+
+export function timeAgo(iso: string): string {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  const d = Math.floor(s / 86400);
+  return d < 14 ? `${d}d ago` : new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** CSS aspect-ratio for a format. */
+export const ASPECT_CSS: Record<Aspect, string> = { "1:1": "1 / 1", "4:5": "4 / 5", "9:16": "9 / 16" };
+
+export const ASPECT_LABEL: Record<Aspect, string> = {
+  "1:1": "Feed square 1:1",
+  "4:5": "Feed portrait 4:5",
+  "9:16": "Story 9:16",
+};
+
+// ── Small UI ─────────────────────────────────────────────────────────────────
+
+const STATUS_STYLE: Record<BatchStatus, { label: string; color: string }> = {
+  analyzing:  { label: "Reading examples", color: "#a78bfa" },
+  generating: { label: "Making images",    color: "#38bdf8" },
+  done:       { label: "Done",             color: "#22c55e" },
+  failed:     { label: "Failed",           color: "#f43f5e" },
+};
+
+export function BatchStatusPill({ status }: { status: BatchStatus }) {
+  const s = STATUS_STYLE[status] ?? { label: status, color: "#64748b" };
+  const live = status === "analyzing" || status === "generating";
+  return (
+    <span style={{
+      display: "inline-flex", alignItems: "center", gap: 6,
+      fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em",
+      color: s.color, background: `${s.color}14`, border: `1px solid ${s.color}33`,
+      borderRadius: 999, padding: "2px 9px", whiteSpace: "nowrap",
+    }}>
+      {live && <span style={{ width: 6, height: 6, borderRadius: "50%", background: s.color, animation: "pulse-orange 1.6s ease-in-out infinite" }} />}
+      {s.label}
+    </span>
+  );
+}
+
+/** Segmented choice, in the PeriodPicker's visual language. */
+export function Segmented<T extends string>({ options, value, onChange }: {
+  options: { key: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+      {options.map(({ key, label }) => {
+        const active = key === value;
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onChange(key)}
+            style={{
+              background: active ? "rgba(233,141,32,0.14)" : "rgba(255,255,255,0.04)",
+              color: active ? "#e98d20" : "#64748b",
+              border: active ? "1px solid rgba(233,141,32,0.3)" : "1px solid rgba(255,255,255,0.06)",
+              borderRadius: 8, padding: "0.3rem 0.8rem", cursor: "pointer",
+              fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em",
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export const BTN: React.CSSProperties = {
+  display: "inline-flex", alignItems: "center", gap: 6,
+  background: "rgba(255,255,255,0.04)", color: "#cbd5e1",
+  border: "1px solid rgba(255,255,255,0.08)", borderRadius: 8,
+  padding: "0.35rem 0.7rem", cursor: "pointer",
+  fontSize: 11, fontWeight: 700,
+};
+
+export const PRIMARY_BTN: React.CSSProperties = {
+  ...BTN,
+  background: "var(--brand-orange, #e98d20)", color: "white", border: "none",
+  padding: "0.6rem 1.1rem", fontSize: 12, letterSpacing: "0.05em", textTransform: "uppercase",
+  boxShadow: "0 4px 16px rgba(233,141,32,0.3)",
+};
+
+export const INPUT: React.CSSProperties = {
+  width: "100%",
+  background: "rgba(0,0,0,0.25)",
+  border: "1px solid rgba(255,255,255,0.08)",
+  borderRadius: 8,
+  color: "#e2e8f0",
+  padding: "0.6rem 0.75rem",
+  fontSize: 13,
+  outline: "none",
+  fontFamily: "inherit",
+};

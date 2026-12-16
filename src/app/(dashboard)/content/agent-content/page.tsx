@@ -27,7 +27,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ThumbsUp, ThumbsDown, Loader2, RefreshCw, AlertTriangle, CheckCircle2,
+  ThumbsUp, ThumbsDown, Loader2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck, ShieldAlert,
   Clock, ImageOff, MessageSquare, Bot, History, ExternalLink, X,
 } from "lucide-react";
 
@@ -57,6 +57,11 @@ interface Asset {
   verdict_note: string | null;
   spec_version_id: string | null;
   routine_id: string | null;
+  /** The reviewer agent's verdict (product-identity reviewer). Null = not reviewed by it. */
+  agent_verdict?: "pass" | "fail" | null;
+  agent_score?: number | null;
+  agent_review?: { summary?: string | null; checks?: { name: string; ok: boolean; note?: string | null }[] } | null;
+  agent_reviewed_at?: string | null;
 }
 
 type Status = "pending" | "approved" | "rejected" | "reviewed" | "all";
@@ -67,6 +72,24 @@ interface Stats {
   reviewed: number;
   approved: number;
   scorerAgreement: { n: number; agreed: number; meanScoreApproved: number | null; meanScoreRejected: number | null } | null;
+  /**
+   * How often the reviewer agent's pass/fail matches the human verdict. The
+   * backend's exact key and shape were still settling when this was written, so it
+   * is read defensively by agentAgreement() below.
+   */
+  agentAgreement?: unknown;
+  reviewerAgreement?: unknown;
+}
+
+/** { n, agreed } or { n, rate } under either key; null when absent or empty. */
+function agentAgreement(stats: Stats): { n: number; pct: number } | null {
+  const raw = (stats.agentAgreement ?? stats.reviewerAgreement) as Record<string, unknown> | null | undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const n = Number(raw.n ?? raw.total ?? 0);
+  if (!n) return null;
+  if (typeof raw.agreed === "number") return { n, pct: Math.round((raw.agreed / n) * 100) };
+  if (typeof raw.rate === "number") return { n, pct: Math.round(raw.rate <= 1 ? raw.rate * 100 : raw.rate) };
+  return null;
 }
 
 interface SpecVersion {
@@ -238,6 +261,19 @@ export default function AgentContentPage() {
               icon={<AlertTriangle size={12} />}
             />
           )}
+          {/* The reviewer agent replaces the harsh auto-score as the first look. Its
+              agreement with people is what says whether it can be trusted further. */}
+          {(() => {
+            const ag = agentAgreement(stats);
+            return ag ? (
+              <Stat
+                label={`Reviewer agrees with people (n=${ag.n})`}
+                value={`${ag.pct}%`}
+                color={ag.pct < 60 ? "#ef4444" : ag.pct < 80 ? "#f59e0b" : "#10b981"}
+                icon={<ShieldCheck size={12} />}
+              />
+            ) : null;
+          })()}
         </div>
       )}
 
@@ -330,6 +366,23 @@ export default function AgentContentPage() {
                       </span>
                     )}
                   </div>
+
+                  {a.agent_verdict && (
+                    <div
+                      title={(a.agent_review?.checks ?? []).map(c => `${c.ok ? "✓" : "✗"} ${c.name}${c.note ? `: ${c.note}` : ""}`).join("\n") || undefined}
+                      style={{
+                        display: "flex", alignItems: "flex-start", gap: "0.35rem", fontSize: 10.5, lineHeight: 1.4,
+                        color: a.agent_verdict === "pass" ? "#86efac" : "#fbbf24",
+                      }}
+                    >
+                      {a.agent_verdict === "pass" ? <ShieldCheck size={12} style={{ flexShrink: 0 }} /> : <ShieldAlert size={12} style={{ flexShrink: 0 }} />}
+                      <span>
+                        Reviewer {a.agent_verdict === "pass" ? "passed" : "flagged"}
+                        {typeof a.agent_score === "number" ? ` (${a.agent_score})` : ""}
+                        {a.agent_review?.summary ? `: ${a.agent_review.summary.slice(0, 90)}` : ""}
+                      </span>
+                    </div>
+                  )}
 
                   {a.verdict ? (
                     <div style={{

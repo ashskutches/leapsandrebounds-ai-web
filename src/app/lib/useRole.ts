@@ -16,6 +16,8 @@ export interface RoleState {
     user: SessionUserView | null;
     /** False when ADMIN_PASSWORD is unset — don't offer a break-glass login that cannot work. */
     adminConfigured: boolean;
+    /** False when AGENCY_PASSWORD is unset: there is no agency sign-in to offer. */
+    agencyConfigured: boolean;
     /** False when the DISCORD_* vars are incomplete — don't offer a Discord button that 500s. */
     discordConfigured: boolean;
     /** Until this is true, treat the session as non-admin: hide first, reveal after. */
@@ -33,6 +35,7 @@ export function useRole(): RoleState {
         role: null,
         user: null,
         adminConfigured: false,
+        agencyConfigured: false,
         discordConfigured: false,
         loaded: false,
     });
@@ -47,6 +50,7 @@ export function useRole(): RoleState {
                     role: d.role ?? null,
                     user: d.user ?? null,
                     adminConfigured: Boolean(d.adminConfigured),
+                    agencyConfigured: Boolean(d.agencyConfigured),
                     discordConfigured: Boolean(d.discordConfigured),
                     loaded: true,
                 });
