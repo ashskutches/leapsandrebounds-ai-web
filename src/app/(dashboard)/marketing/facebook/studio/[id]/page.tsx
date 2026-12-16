@@ -329,15 +329,33 @@ function BaselineCard({ batch, onStart }: { batch: Batch; onStart: () => void })
     setBusy(false);
   }
 
-  if (!b || failed) {
+  // Made automatically for every batch: opening one without a comparison starts
+  // it. A failure is retried by the server; only one that has run out of tries
+  // offers a button.
+  const outOfTries = failed && (b?.attempts ?? 1) >= 3;
+  if (!b) {
+    return (
+      <div style={{ ...CARD, marginBottom: "1.25rem", padding: "0.7rem 0.85rem", fontSize: 12, color: "#94a3b8", display: "flex", gap: 8, alignItems: "center" }}>
+        <Loader2 size={13} className="spin" /> ChatGPT is drawing its version of this brief, for comparison.
+      </div>
+    );
+  }
+  if (failed && !outOfTries) {
+    return (
+      <div style={{ ...CARD, marginBottom: "1.25rem", padding: "0.7rem 0.85rem", fontSize: 12, color: "#94a3b8" }}>
+        ChatGPT&apos;s comparison failed{b?.error ? ` (${b.error})` : ""}. It will try again in a few minutes.
+      </div>
+    );
+  }
+  if (failed) {
     return (
       <div style={{ ...CARD, marginBottom: "1.25rem", padding: "0.7rem 0.85rem", display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
         <span style={{ fontSize: 12, color: "#94a3b8", flex: "1 1 260px" }}>
           <b style={{ color: "#cbd5e1" }}>Compare with ChatGPT.</b>{" "}
-          {failed ? (stuck ? "ChatGPT's attempt stopped part-way." : `ChatGPT's attempt failed${b?.error ? `: ${b.error}` : "."}`) : "See what ChatGPT makes from the same brief, without our product photos."}
+          ChatGPT&apos;s comparison failed three times{b?.error ? `: ${b.error}` : "."}
         </span>
         <button type="button" style={BTN} disabled={busy} onClick={start}>
-          {busy ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} {b ? "Try again" : "Make ChatGPT's version"}
+          {busy ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} Try again
         </button>
         {err && <span style={{ fontSize: 11, color: "#f43f5e", flexBasis: "100%" }}>{err}</span>}
       </div>
@@ -380,11 +398,6 @@ function BaselineCard({ batch, onStart }: { batch: Batch; onStart: () => void })
               </button>
               {showPrompt && <p style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5, marginTop: 6 }}>{b.prompt}{batch.examples.length ? ` (with ${batch.examples.length} example ad${batch.examples.length === 1 ? "" : "s"} attached)` : ""}</p>}
             </div>
-          )}
-          {(!b || failed) && (
-            <button type="button" style={{ ...BTN, alignSelf: "flex-start" }} disabled={busy} onClick={start}>
-              {busy ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} {b ? "Try again" : "Make ChatGPT's version"}
-            </button>
           )}
           {err && <p style={{ fontSize: 11, color: "#f43f5e", margin: 0 }}>{err}</p>}
         </div>

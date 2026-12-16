@@ -86,6 +86,7 @@ export interface Baseline {
   error: string | null;
   started_at: string;
   finished_at: string | null;
+  attempts?: number;
 }
 export interface Concept { title: string; scene: string; why: string }
 export interface Batch {
