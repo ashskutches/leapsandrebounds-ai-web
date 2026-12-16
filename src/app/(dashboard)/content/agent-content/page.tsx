@@ -28,8 +28,9 @@ import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ThumbsUp, ThumbsDown, Loader2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck, ShieldAlert,
-  Clock, ImageOff, MessageSquare, Bot, History, ExternalLink, X,
+  Clock, ImageOff, MessageSquare, Bot, History, ExternalLink, X, ListChecks,
 } from "lucide-react";
+import ReviewRounds from "./ReviewRounds";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
 
@@ -136,6 +137,8 @@ export default function AgentContentPage() {
   const [noteText, setNoteText] = useState("");
   const [stats, setStats]     = useState<Stats | null>(null);
   const [specVersion, setSpecVersion] = useState<string>("");
+  // The queue is everything generated; a review round is a batch made to be judged.
+  const [view, setView] = useState<"queue" | "rounds">("queue");
   const [versions, setVersions] = useState<SpecVersion[]>([]);
 
   const load = useCallback(async () => {
@@ -217,8 +220,29 @@ export default function AgentContentPage() {
 
   const pendingCount = stats ? (stats.total ?? 0) - (stats.reviewed ?? 0) : null;
 
+  const viewTabs = (
+    <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.9rem" }}>
+      <button onClick={() => setView("queue")} style={chip("#38bdf8", view === "queue")}>
+        <Bot size={11} style={{ verticalAlign: "-1px" }} /> Queue
+      </button>
+      <button onClick={() => setView("rounds")} style={chip("#a78bfa", view === "rounds")}>
+        <ListChecks size={11} style={{ verticalAlign: "-1px" }} /> Review rounds
+      </button>
+    </div>
+  );
+
+  if (view === "rounds") {
+    return (
+      <div>
+        {viewTabs}
+        <ReviewRounds />
+      </div>
+    );
+  }
+
   return (
     <div>
+      {viewTabs}
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.5rem", flexWrap: "wrap", gap: "0.75rem" }}>
         <div>
