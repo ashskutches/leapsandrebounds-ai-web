@@ -99,6 +99,8 @@ function BatchView({ id }: { id: string }) {
   if (!batch) return <div><BackLink /><p style={{ fontSize: 13, color: "#64748b" }}>Loading...</p></div>;
 
   const ready = images.filter((i) => i.status === "ready" && i.url);
+  // When the reviewer flagged everything, the flagged images are all there is to look at.
+  const flaggedOpen = showFlagged || main.length === 0;
   const approvedCount = images.filter((i) => i.verdict === "approved").length;
 
   return (
@@ -129,8 +131,6 @@ function BatchView({ id }: { id: string }) {
             </div>
           )}
 
-          {batch.analysis && <BaselineCard batch={batch} onStart={load} />}
-
           {flagged.length > 0 && (
             <div style={{ marginBottom: "1.25rem" }}>
               <button
@@ -138,10 +138,10 @@ function BatchView({ id }: { id: string }) {
                 onClick={() => setShowFlagged((s) => !s)}
                 style={{ ...BTN, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", color: "#fbbf24", marginBottom: "0.75rem" }}
               >
-                {showFlagged ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                {flaggedOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 Flagged by the reviewer ({flagged.length})
               </button>
-              {showFlagged && (
+              {flaggedOpen && (
                 <>
                   <p style={{ fontSize: 11, color: "#64748b", marginBottom: "0.75rem", lineHeight: 1.5 }}>
                     The reviewer thinks the product in these does not match the real one. It can be wrong: if one looks right to you, give it a thumbs up and it learns from that.
@@ -155,6 +155,8 @@ function BatchView({ id }: { id: string }) {
           )}
         </>
       )}
+
+      {tab === "images" && batch.analysis && <BaselineCard batch={batch} onStart={load} />}
 
       {tab === "deliverables" && <Deliverables batch={batch} images={images} onReview={() => setTab("images")} />}
 
@@ -325,6 +327,21 @@ function BaselineCard({ batch, onStart }: { batch: Batch; onStart: () => void })
     try { await postJson(`/batches/${batch.id}/baseline`, {}); onStart(); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
+  }
+
+  if (!b || failed) {
+    return (
+      <div style={{ ...CARD, marginBottom: "1.25rem", padding: "0.7rem 0.85rem", display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ fontSize: 12, color: "#94a3b8", flex: "1 1 260px" }}>
+          <b style={{ color: "#cbd5e1" }}>Compare with ChatGPT.</b>{" "}
+          {failed ? (stuck ? "ChatGPT's attempt stopped part-way." : `ChatGPT's attempt failed${b?.error ? `: ${b.error}` : "."}`) : "See what ChatGPT makes from the same brief, without our product photos."}
+        </span>
+        <button type="button" style={BTN} disabled={busy} onClick={start}>
+          {busy ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} {b ? "Try again" : "Make ChatGPT's version"}
+        </button>
+        {err && <span style={{ fontSize: 11, color: "#f43f5e", flexBasis: "100%" }}>{err}</span>}
+      </div>
+    );
   }
 
   return (
