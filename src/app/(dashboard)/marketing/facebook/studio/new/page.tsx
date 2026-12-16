@@ -18,7 +18,7 @@ import { useSearchParams } from "next/navigation";
 import { Link2, Loader2, Minus, Plus, Sparkles, Upload, X } from "lucide-react";
 import { Panel } from "@/components/MarketingShared";
 import {
-  api, postJson, Segmented, BackLink, BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL,
+  api, postJson, useTiming, estimateSeconds, fmtDuration, Segmented, BackLink, BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL,
   type Aspect, type Batch, type CatalogProduct,
 } from "../../shared";
 import ProductPicker from "./ProductPicker";
@@ -59,6 +59,7 @@ function Studio() {
   const [productsError, setProductsError] = useState<string | null>(null);
   const [product, setProduct] = useState<CatalogProduct | null>(null);
   const [color, setColor] = useState<string | null>(null);
+  const timing = useTiming();
   const [guidance, setGuidance] = useState("");
   const [headline, setHeadline] = useState("");
   const [aspect, setAspect] = useState<Aspect>("4:5");
@@ -311,11 +312,14 @@ function Studio() {
               <button type="button" style={BTN} onClick={() => setCount((c) => Math.min(MAX_COUNT, c + 1))} aria-label="More"><Plus size={12} /></button>
             </div>
           </div>
-          <div style={{ marginLeft: "auto" }}>
+          <div style={{ marginLeft: "auto", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 5 }}>
             <button type="button" style={{ ...PRIMARY_BTN, opacity: canSubmit ? 1 : 0.5, cursor: canSubmit ? "pointer" : "default" }} disabled={!canSubmit} onClick={submit}>
               {submitting ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
               {submitting ? "Starting..." : `Start batch of ${count}`}
             </button>
+            <span style={{ fontSize: 11, color: "#64748b" }} title={`${timing.concurrency} images are made at a time, and each is checked before it is shown.`}>
+              Takes {fmtDuration(estimateSeconds(timing, count, product?.mode ?? "rebounder"))}
+            </span>
           </div>
         </div>
 

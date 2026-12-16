@@ -12,7 +12,7 @@
  * dashes (they read as machine-written), and null figures show "n/a" rather
  * than the em dash MarketingShared's formatters use.
  */
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -77,6 +77,16 @@ export interface BatchProduct {
 }
 
 export type BatchStatus = "analyzing" | "generating" | "done" | "failed";
+
+export interface Baseline {
+  status: "generating" | "ready" | "failed";
+  url: string | null;
+  prompt: string;
+  model: string | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
 export interface Concept { title: string; scene: string; why: string }
 export interface Batch {
   id: string;
@@ -87,6 +97,8 @@ export interface Batch {
   archived_at: string | null;
   /** Null on batches made before the picker: the standard rebounder. */
   product?: BatchProduct | null;
+  /** ChatGPT's own attempt at the brief, for comparison. Never a deliverable. */
+  baseline?: Baseline | null;
   created_by: string | null;
   guidance: string;
   headline: string | null;
@@ -137,11 +149,80 @@ export interface AdImage {
   url: string | null;
   asset_id: string | null;
   attempts: number;
+  started_at?: string | null;
+  rendered_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
   agent_review: AgentReview | null;
   verdict: "approved" | "rejected" | null;
   verdict_by: string | null;
   verdict_note: string | null;
   error: string | null;
+}
+
+// ── Time estimate (gravity-claw utils/fb-ads/estimate.ts) ────────────────────
+
+export interface Timing {
+  analysis_s: number;
+  image_s: Record<ProductMode, number>;
+  concurrency: number;
+  samples: Record<ProductMode, number>;
+}
+
+/** Used until /estimate answers, and if it never does. Same as the server's defaults. */
+const DEFAULT_TIMING: Timing = { analysis_s: 15, image_s: { rebounder: 300, photos: 70 }, concurrency: 3, samples: { rebounder: 0, photos: 0 } };
+
+let timingPromise: Promise<Timing> | null = null;
+
+/** Measured timings, fetched once per page load and shared by every component. */
+export function useTiming(): Timing {
+  const [t, setT] = useState<Timing>(DEFAULT_TIMING);
+  useEffect(() => {
+    timingPromise ??= api<Timing>("/estimate").catch(() => DEFAULT_TIMING);
+    let live = true;
+    timingPromise.then((x) => { if (live) setT(x); });
+    return () => { live = false; };
+  }, []);
+  return t;
+}
+
+const modeOf = (b: Pick<Batch, "product">): ProductMode => b.product?.mode ?? "rebounder";
+
+/** A whole batch: read the examples, then images `concurrency` at a time. Mirrors the server. */
+export function estimateSeconds(t: Timing, count: number, mode: ProductMode = "rebounder"): number {
+  return t.analysis_s + Math.ceil(Math.max(1, count) / Math.max(1, t.concurrency)) * t.image_s[mode];
+}
+
+/**
+ * Seconds left on a running batch. With its image rows, the ones in progress
+ * finish their own remaining time and the queued ones are fed into the free
+ * slots; without them (the library list), counts stand in.
+ */
+export function remainingSeconds(b: Batch, t: Timing, images?: AdImage[], now = Date.now()): number {
+  const per = t.image_s[modeOf(b)];
+  const c = Math.max(1, t.concurrency);
+  const since = (iso?: string | null) => (iso ? (now - new Date(iso).getTime()) / 1000 : 0);
+  if (b.status === "analyzing") {
+    return Math.max(t.analysis_s - since(b.created_at), 5) + Math.ceil(b.count / c) * per;
+  }
+  if (!images?.length) {
+    const left = Math.max(0, b.count - (b.ready_count ?? 0) - (b.failed_count ?? 0));
+    return Math.ceil(left / c) * per;
+  }
+  const slots = new Array<number>(c).fill(0);
+  const working = images.filter((i) => i.status === "generating" || i.status === "reviewing");
+  working.slice(0, c).forEach((i, k) => { slots[k] = Math.max(per - since(i.started_at ?? i.updated_at ?? i.created_at), 20); });
+  for (const _ of images.filter((i) => i.status === "pending")) {
+    const k = slots.indexOf(Math.min(...slots));
+    slots[k] += per;
+  }
+  return Math.max(...slots);
+}
+
+export function fmtDuration(s: number): string {
+  if (s < 60) return "under a minute";
+  const m = Math.round(s / 60);
+  return m <= 1 ? "about 1 min" : `about ${m} min`;
 }
 
 // ── Fetch ────────────────────────────────────────────────────────────────────

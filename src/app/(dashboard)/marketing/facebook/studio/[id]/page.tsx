@@ -21,14 +21,15 @@ import React, { Suspense, use, useCallback, useEffect, useMemo, useState } from 
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Archive, ArchiveRestore, Check, CheckSquare, ChevronDown, ChevronRight, ClipboardCopy, Download, FileText,
-  Images, Loader2, Package, Pencil, RotateCcw, ShieldAlert, ShieldCheck, Square, ThumbsDown, ThumbsUp, ImageOff, Trash2, X,
+  Clock, Images, Loader2, Package, Sparkles, Pencil, RotateCcw, ShieldAlert, ShieldCheck, Square, ThumbsDown, ThumbsUp, ImageOff, Trash2, X,
 } from "lucide-react";
 import { Panel, CARD } from "@/components/MarketingShared";
 import { useRole } from "@/app/lib/useRole";
 import {
-  api, postJson, patchJson, downloadImage, downloadZip, batchTitle, productLabel, isRunning, timeAgo, BackLink, BatchStatusPill,
+  api, postJson, patchJson, downloadImage, downloadZip, batchTitle, productLabel, isRunning,
+  useTiming, estimateSeconds, remainingSeconds, fmtDuration, timeAgo, BackLink, BatchStatusPill,
   Segmented, BTN, PRIMARY_BTN, INPUT, ASPECT_CSS, ASPECT_LABEL, FB_BLUE,
-  type AdImage, type Batch,
+  type AdImage, type Batch, type Baseline,
 } from "../../shared";
 
 const LIVE_IMAGE: AdImage["status"][] = ["pending", "generating", "reviewing"];
@@ -69,11 +70,15 @@ function BatchView({ id }: { id: string }) {
   useEffect(() => { load(); }, [load]);
 
   const working = !!batch && (isRunning(batch) || images.some((i) => LIVE_IMAGE.includes(i.status)));
+  // ChatGPT's comparison image can still be drawing after the batch is done.
+  const baselineDrawing = batch?.baseline?.status === "generating"
+    && Date.now() - new Date(batch.baseline.started_at).getTime() < 10 * 60_000;
+  const polling = working || baselineDrawing;
   useEffect(() => {
-    if (!working) return;
+    if (!polling) return;
     const t = setInterval(load, 4000);
     return () => clearInterval(t);
-  }, [working, load]);
+  }, [polling, load]);
 
   const replace = (img: AdImage) => setImages((xs) => xs.map((x) => (x.id === img.id ? img : x)));
 
@@ -100,7 +105,7 @@ function BatchView({ id }: { id: string }) {
     <div>
       <BackLink />
 
-      <BatchHeader batch={batch} approvedCount={approvedCount} onChange={(b) => setBatch((x) => (x ? { ...x, ...b } : x))} />
+      <BatchHeader batch={batch} images={images} working={working} approvedCount={approvedCount} onChange={(b) => setBatch((x) => (x ? { ...x, ...b } : x))} />
 
       <div role="tablist" style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "1rem" }}>
         <TabButton active={tab === "images"} onClick={() => setTab("images")} icon={Images} label="Images" count={`${ready.length}/${batch.count}`} />
@@ -123,6 +128,8 @@ function BatchView({ id }: { id: string }) {
               {main.map((img) => <ImageCard key={img.id} img={img} aspect={batch.aspect} onChange={replace} />)}
             </div>
           )}
+
+          {batch.analysis && <BaselineCard batch={batch} onStart={load} />}
 
           {flagged.length > 0 && (
             <div style={{ marginBottom: "1.25rem" }}>
@@ -184,8 +191,15 @@ function TabButton({ active, onClick, icon: Icon, label, count }: {
 
 // ── Header: title, rename, archive, delete ───────────────────────────────────
 
-function BatchHeader({ batch, approvedCount, onChange }: { batch: Batch; approvedCount: number; onChange: (b: Partial<Batch>) => void }) {
+function BatchHeader({ batch, images, working, approvedCount, onChange }: {
+  batch: Batch; images: AdImage[]; working: boolean; approvedCount: number; onChange: (b: Partial<Batch>) => void;
+}) {
   const router = useRouter();
+  const timing = useTiming();
+  const elapsed = (Date.now() - new Date(batch.created_at).getTime()) / 1000;
+  const left = remainingSeconds(batch, timing, images);
+  // Well past the whole-batch estimate: say so rather than count down to nothing.
+  const slow = elapsed > estimateSeconds(timing, batch.count, batch.product?.mode ?? "rebounder") * 1.5 && left <= 20;
   const { role } = useRole();
   const canDelete = role === "admin" || role === "teammate";
   const [renaming, setRenaming] = useState(false);
@@ -246,6 +260,12 @@ function BatchHeader({ batch, approvedCount, onChange }: { batch: Batch; approve
             {productLabel(batch)} · {ASPECT_LABEL[batch.aspect] ?? batch.aspect} · {batch.count} image{batch.count === 1 ? "" : "s"} · {batch.created_by ?? "Someone"} · {timeAgo(batch.created_at)}
             {batch.archived_at ? " · Archived" : ""}
           </p>
+          {working && (
+            <p style={{ fontSize: 12, color: "#38bdf8", marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
+              <Clock size={12} />
+              {slow ? "Taking longer than usual. Images appear below as they finish." : `${fmtDuration(left)} left. Images appear below as they finish; you can leave this page.`}
+            </p>
+          )}
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <BatchStatusPill status={batch.status} />
@@ -278,6 +298,81 @@ function BatchHeader({ batch, approvedCount, onChange }: { batch: Batch; approve
       {batch.status === "failed" && batch.error && <p style={{ fontSize: 12, color: "#f43f5e", marginTop: "0.75rem" }}>{batch.error}</p>}
       {err && <p style={{ fontSize: 12, color: "#f43f5e", marginTop: "0.6rem" }}>{err}</p>}
     </div>
+  );
+}
+
+// ── ChatGPT's attempt, for comparison ───────────────────────────────────────
+
+/**
+ * One image from GPT Image 2 (ChatGPT's image model) given the plain brief and
+ * the example ads, the way the agency used to work. Not a deliverable and takes
+ * no thumbs: it is a yardstick, and a verdict on it would teach the reviewer
+ * about an image that never went through our pipeline. See gravity-claw
+ * utils/fb-ads/baseline.ts.
+ */
+function BaselineCard({ batch, onStart }: { batch: Batch; onStart: () => void }) {
+  const b: Baseline | null | undefined = batch.baseline;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [showPrompt, setShowPrompt] = useState(false);
+  // A restart mid-generation leaves it "generating" forever; past ten minutes it is gone.
+  const stuck = b?.status === "generating" && Date.now() - new Date(b.started_at).getTime() > 10 * 60_000;
+  const failed = b?.status === "failed" || stuck;
+
+  async function start() {
+    setBusy(true);
+    setErr(null);
+    try { await postJson(`/batches/${batch.id}/baseline`, {}); onStart(); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    setBusy(false);
+  }
+
+  return (
+    <Panel
+      title="Compare: ChatGPT on its own"
+      note="The same brief and example ads given straight to ChatGPT's image model, with none of our product photos. A yardstick for ours, not something to use."
+    >
+      <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ width: 220, maxWidth: "100%", aspectRatio: ASPECT_CSS[batch.aspect] ?? "1 / 1", borderRadius: 10, overflow: "hidden", background: "rgba(0,0,0,0.3)", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", flexShrink: 0 }}>
+          {b?.status === "ready" && b.url ? (
+            <a href={b.url} target="_blank" rel="noreferrer" style={{ display: "block", width: "100%", height: "100%" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={b.url} alt="ChatGPT's version" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            </a>
+          ) : b?.status === "generating" && !stuck ? (
+            <div style={{ textAlign: "center", color: "#64748b" }}>
+              <Loader2 size={18} className="spin" />
+              <div style={{ fontSize: 11, marginTop: 6 }}>ChatGPT is drawing...</div>
+            </div>
+          ) : (
+            <div style={{ textAlign: "center", color: failed ? "#f43f5e" : "#64748b", padding: "0.75rem" }}>
+              <ImageOff size={20} />
+              <div style={{ fontSize: 11, marginTop: 6, lineHeight: 1.4 }}>{failed ? (stuck ? "This one stopped part-way." : b?.error || "ChatGPT's attempt failed.") : "No comparison for this batch yet."}</div>
+            </div>
+          )}
+          <span style={{ position: "absolute", top: 6, left: 6, fontSize: 9.5, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", background: "rgba(0,0,0,0.7)", color: "#e2e8f0", borderRadius: 6, padding: "2px 6px" }}>ChatGPT</span>
+        </div>
+        <div style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          <p style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.55, margin: 0 }}>
+            Look at the product: the legs, the frame, the mat and the logo. That is the part a general tool gets wrong, and the reason ours are drawn from real product photos.
+          </p>
+          {b?.prompt && (
+            <div>
+              <button type="button" onClick={() => setShowPrompt((x) => !x)} style={{ background: "none", border: "none", padding: 0, color: "#64748b", fontSize: 11, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                {showPrompt ? <ChevronDown size={11} /> : <ChevronRight size={11} />} What ChatGPT was asked
+              </button>
+              {showPrompt && <p style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5, marginTop: 6 }}>{b.prompt}{batch.examples.length ? ` (with ${batch.examples.length} example ad${batch.examples.length === 1 ? "" : "s"} attached)` : ""}</p>}
+            </div>
+          )}
+          {(!b || failed) && (
+            <button type="button" style={{ ...BTN, alignSelf: "flex-start" }} disabled={busy} onClick={start}>
+              {busy ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} {b ? "Try again" : "Make ChatGPT's version"}
+            </button>
+          )}
+          {err && <p style={{ fontSize: 11, color: "#f43f5e", margin: 0 }}>{err}</p>}
+        </div>
+      </div>
+    </Panel>
   );
 }
 

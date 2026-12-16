@@ -21,7 +21,7 @@ import {
 import { Panel, CARD } from "@/components/MarketingShared";
 import { useRole } from "@/app/lib/useRole";
 import {
-  api, patchJson, downloadZip, batchTitle, productLabel, isRunning, timeAgo, Segmented, BatchStatusPill,
+  api, patchJson, downloadZip, batchTitle, productLabel, isRunning, useTiming, remainingSeconds, fmtDuration, timeAgo, Segmented, BatchStatusPill,
   BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL, type Aspect, type Batch,
 } from "../shared";
 
@@ -251,6 +251,7 @@ function BatchRow({ b, canDelete, onUpdate, onRemove }: {
   onUpdate: (b: Batch) => void;
   onRemove: (id: string) => void;
 }) {
+  const timing = useTiming();
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -345,6 +346,7 @@ function BatchRow({ b, canDelete, onUpdate, onRemove }: {
             )}
             <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>
               {productLabel(b)} · {counts} · {ASPECT_LABEL[b.aspect] ?? b.aspect} · {b.created_by ?? "Someone"} · {timeAgo(b.created_at)}
+              {isRunning(b) && <span style={{ color: "#38bdf8" }}> · {fmtDuration(remainingSeconds(b, timing))} left</span>}
             </div>
           </Link>
         )}
