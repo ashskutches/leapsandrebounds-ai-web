@@ -274,6 +274,8 @@ const IDENTITY_STAMPED: { pattern: RegExp; fields: { id: string; name: string };
     // its session is the only thing that tells its people apart. Optional so a
     // break-glass admin can still use the studio, recorded as nobody.
     { pattern: /^admin\/fb-ads\/batches$/, fields: { id: "created_by_id", name: "created_by" }, optional: true },
+    // "Generate more" on a batch: who asked for the extra set.
+    { pattern: /^admin\/fb-ads\/batches\/[^/]+\/more$/, fields: { id: "created_by_id", name: "created_by" }, optional: true },
     { pattern: /^admin\/fb-ads\/images\/[^/]+\/verdict$/, fields: { id: "verdict_by_id", name: "verdict_by" }, optional: true },
 ];
 

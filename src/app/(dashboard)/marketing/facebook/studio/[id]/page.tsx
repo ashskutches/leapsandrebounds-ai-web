@@ -207,7 +207,11 @@ function BatchHeader({ batch, images, working, approvedCount, onChange }: {
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(batch.name ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState<null | "save" | "archive" | "delete" | "zip">(null);
+  const [busy, setBusy] = useState<null | "save" | "archive" | "delete" | "zip" | "more">(null);
+  // "Generate more": new concepts for this batch, told what it already has.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreCount, setMoreCount] = useState(4);
+  const [moreNote, setMoreNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
   async function run(kind: NonNullable<typeof busy>, fn: () => Promise<void>) {
@@ -225,6 +229,13 @@ function BatchHeader({ batch, images, working, approvedCount, onChange }: {
   const toggleArchive = () => run("archive", async () => {
     const d = await patchJson<{ batch: Batch }>(`/batches/${batch.id}`, { archived: !batch.archived_at });
     onChange({ archived_at: d.batch.archived_at });
+  });
+  const more = () => run("more", async () => {
+    await postJson(`/batches/${batch.id}/more`, { count: moreCount, guidance_extra: moreNote.trim() || undefined });
+    // Back to generating: the page's polling picks it up and the new cards appear as they render.
+    onChange({ status: "generating", error: null });
+    setMoreOpen(false);
+    setMoreNote("");
   });
   const del = () => run("delete", async () => {
     await api(`/batches/${batch.id}`, { method: "DELETE" });
@@ -271,6 +282,10 @@ function BatchHeader({ batch, images, working, approvedCount, onChange }: {
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <BatchStatusPill status={batch.status} />
+          <button type="button" style={PRIMARY_BTN} disabled={working || busy === "more"} onClick={() => setMoreOpen((o) => !o)}
+            title={working ? "Wait until this batch finishes" : "Make more images from the same brief"}>
+            <Sparkles size={13} /> Generate more
+          </button>
           {approvedCount > 0 && (
             <button type="button" style={BTN} disabled={busy === "zip"} onClick={() => run("zip", () => downloadZip(batch.id))} title="Download every approved image as a zip">
               {busy === "zip" ? <Loader2 size={13} className="spin" /> : <Download size={13} />} {approvedCount} approved
@@ -288,6 +303,30 @@ function BatchHeader({ batch, images, working, approvedCount, onChange }: {
           )}
         </div>
       </div>
+      {moreOpen && !working && (
+        <form onSubmit={(e) => { e.preventDefault(); more(); }}
+          style={{ marginTop: 10, padding: "0.6rem 0.75rem", borderRadius: 8, background: "rgba(24,119,242,0.08)", border: "1px solid rgba(24,119,242,0.25)", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, color: "#cbd5e1" }}>How many?</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <button type="button" style={BTN} onClick={() => setMoreCount((n) => Math.max(1, n - 1))} aria-label="Fewer">-</button>
+            <span style={{ minWidth: 22, textAlign: "center", fontWeight: 700, color: "#f1f5f9", fontVariantNumeric: "tabular-nums" }}>{moreCount}</span>
+            <button type="button" style={BTN} onClick={() => setMoreCount((n) => Math.min(12, n + 1))} aria-label="More">+</button>
+          </div>
+          <input
+            id="more-note"
+            style={{ ...INPUT, flex: "1 1 220px", minWidth: 0 }}
+            value={moreNote}
+            onChange={(e) => setMoreNote(e.target.value)}
+            placeholder="Anything to change? (optional, e.g. more outdoor scenes)"
+            maxLength={500}
+          />
+          <button type="submit" style={PRIMARY_BTN} disabled={busy === "more"}>
+            {busy === "more" ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} Make {moreCount}
+          </button>
+          <button type="button" style={BTN} onClick={() => setMoreOpen(false)} aria-label="Cancel"><X size={13} /></button>
+          <span style={{ fontSize: 11, color: "#64748b", flexBasis: "100%" }}>New ideas from the same brief, different from the images already here. Your current images stay.</span>
+        </form>
+      )}
       {confirmDelete && (
         <div style={{ marginTop: 10, padding: "0.6rem 0.75rem", borderRadius: 8, background: "rgba(244,63,94,0.08)", border: "1px solid rgba(244,63,94,0.25)", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontSize: 12, color: "#fecdd3", flex: "1 1 200px" }}>Delete this batch and its images from the library? This cannot be undone. Archive keeps it out of the way instead.</span>
@@ -297,7 +336,7 @@ function BatchHeader({ batch, images, working, approvedCount, onChange }: {
           <button type="button" style={BTN} onClick={() => setConfirmDelete(false)}>Keep</button>
         </div>
       )}
-      {batch.status === "failed" && batch.error && <p style={{ fontSize: 12, color: "#f43f5e", marginTop: "0.75rem" }}>{batch.error}</p>}
+      {batch.error && !working && <p style={{ fontSize: 12, color: "#f43f5e", marginTop: "0.75rem" }}>{batch.error}</p>}
       {err && <p style={{ fontSize: 12, color: "#f43f5e", marginTop: "0.6rem" }}>{err}</p>}
     </div>
   );
