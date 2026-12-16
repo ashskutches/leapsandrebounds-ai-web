@@ -29,7 +29,7 @@ import {
   api, postJson, patchJson, downloadImage, downloadZip, batchTitle, productLabel, isRunning,
   useTiming, estimateSeconds, remainingSeconds, fmtDuration, timeAgo, BackLink, BatchStatusPill,
   Segmented, BTN, PRIMARY_BTN, INPUT, ASPECT_CSS, ASPECT_LABEL, FB_BLUE,
-  type AdImage, type Batch, type Baseline,
+  PreviewImg, type AdImage, type Batch, type Baseline,
 } from "../../shared";
 
 const LIVE_IMAGE: AdImage["status"][] = ["pending", "generating", "reviewing"];
@@ -337,7 +337,7 @@ function BaselineCard({ batch, onStart }: { batch: Batch; onStart: () => void })
           {b?.status === "ready" && b.url ? (
             <a href={b.url} target="_blank" rel="noreferrer" style={{ display: "block", width: "100%", height: "100%" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={b.url} alt="ChatGPT's version" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              <PreviewImg src={b.url} alt="ChatGPT's version" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
             </a>
           ) : b?.status === "generating" && !stuck ? (
             <div style={{ textAlign: "center", color: "#64748b" }}>
@@ -470,7 +470,7 @@ function Deliverables({ batch, images, onReview }: { batch: Batch; images: AdIma
                   <button type="button" onClick={() => toggle(img.id)} aria-pressed={on} aria-label={`${on ? "Untick" : "Tick"} ${img.concept_title ?? "image"}`}
                     style={{ display: "block", width: "100%", padding: 0, border: "none", background: "rgba(0,0,0,0.3)", cursor: "pointer", position: "relative", aspectRatio: ASPECT_CSS[batch.aspect] ?? "1 / 1" }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img.url!} alt={img.concept_title ?? "Generated ad"} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: on ? 1 : 0.55, display: "block" }} />
+                    <PreviewImg src={img.url} width={360} alt={img.concept_title ?? "Generated ad"} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: on ? 1 : 0.55, display: "block" }} />
                     <span style={{
                       position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: 6,
                       background: on ? FB_BLUE : "rgba(0,0,0,0.55)", border: on ? "none" : "1px solid rgba(255,255,255,0.4)",
@@ -551,7 +551,7 @@ function Brief({ batch }: { batch: Batch }) {
             {batch.examples.map((u) => (
               <a key={u} href={u} target="_blank" rel="noreferrer" style={{ width: 96, height: 96, borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.1)" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={u} alt="Example" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <PreviewImg src={u} width={200} alt="Example" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               </a>
             ))}
           </div>
@@ -635,7 +635,7 @@ function ImageCard({ img, aspect, onChange }: { img: AdImage; aspect: Batch["asp
         {img.status === "ready" && img.url ? (
           <a href={img.url} target="_blank" rel="noreferrer" style={{ display: "block", width: "100%", height: "100%" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.url} alt={img.concept_title ?? "Generated ad"} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: img.verdict === "rejected" ? 0.45 : 1 }} />
+            <PreviewImg src={img.url} alt={img.concept_title ?? "Generated ad"} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: img.verdict === "rejected" ? 0.45 : 1 }} />
           </a>
         ) : img.status === "failed" ? (
           <div style={{ textAlign: "center", padding: "1rem" }}>

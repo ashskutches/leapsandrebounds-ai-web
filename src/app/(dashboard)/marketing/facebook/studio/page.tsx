@@ -22,7 +22,7 @@ import { Panel, CARD } from "@/components/MarketingShared";
 import { useRole } from "@/app/lib/useRole";
 import {
   api, patchJson, downloadZip, batchTitle, productLabel, isRunning, useTiming, remainingSeconds, fmtDuration, timeAgo, Segmented, BatchStatusPill,
-  BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL, type Aspect, type Batch,
+  BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL, PreviewImg, type Aspect, type Batch,
 } from "../shared";
 
 type StatusFilter = "all" | "running" | "done" | "failed";
@@ -312,8 +312,7 @@ function BatchRow({ b, canDelete, onUpdate, onRemove }: {
           </div>
         )}
         {thumbs.map((u, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={u + i} src={u} alt="" className={`fbl-thumb${i > 0 ? " fbl-extra" : ""}`} />
+          <PreviewImg key={u + i} src={u} width={160} alt="" className={`fbl-thumb${i > 0 ? " fbl-extra" : ""}`} />
         ))}
       </Link>
 

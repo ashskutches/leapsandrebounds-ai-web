@@ -327,6 +327,35 @@ export const ASPECT_LABEL: Record<Aspect, string> = {
 
 // ── Small UI ─────────────────────────────────────────────────────────────────
 
+/**
+ * A resized copy of a stored image for showing on a page. The generated ads are
+ * 2 to 3 MB PNGs, and a batch page shows twelve; Supabase's image renderer serves
+ * the same file at `width` (and as WebP to browsers that take it), around a fifth
+ * of the bytes. Anything not in our Supabase storage is returned as it is.
+ * Downloads and "open full size" links keep the original.
+ */
+export function previewUrl(url: string | null | undefined, width = 480): string {
+  if (!url) return "";
+  if (!/\.supabase\.co\/storage\/v1\/object\/public\//.test(url)) return url;
+  const base = url.replace("/storage/v1/object/public/", "/storage/v1/render/image/public/");
+  return `${base}${base.includes("?") ? "&" : "?"}width=${width}&quality=75`;
+}
+
+/** An <img> showing the preview, falling back to the original if the renderer refuses it. */
+export function PreviewImg({ src, width = 480, ...rest }: Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src"> & { src: string | null | undefined; width?: number }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+    <img
+      {...rest}
+      src={failed ? (src ?? "") : previewUrl(src, width)}
+      loading="lazy"
+      decoding="async"
+      onError={() => { if (!failed) setFailed(true); }}
+    />
+  );
+}
+
 export function BackLink() {
   return (
     <Link href="/marketing/facebook/studio" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#94a3b8", marginBottom: "1rem", textDecoration: "none" }}>
