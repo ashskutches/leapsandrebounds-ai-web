@@ -301,6 +301,15 @@ async function proxy(req: NextRequest, path: string[]) {
             { status: 403 },
         );
     }
+    // Within Facebook Ads the agency can make, pick, rename and archive, but not
+    // delete: a batch is L&R's record of what was made, and archive already
+    // clears it out of the agency's way.
+    if (role === "agency" && req.method === "DELETE") {
+        return NextResponse.json(
+            { error: "Forbidden", detail: "Archive the batch instead. Deleting is for the L&R team." },
+            { status: 403 },
+        );
+    }
 
     // Some upstream routes are admin-only regardless of what the bot itself enforces.
     //

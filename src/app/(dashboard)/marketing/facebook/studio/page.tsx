@@ -1,314 +1,241 @@
 "use client";
 /**
- * Marketing → Facebook → Ad Studio.
+ * Marketing → Facebook → Ad Studio: the library of every batch.
  *
- * The agency's loop: research competitors and other brands, collect ads that work,
- * drop them in here with a note on what to take from them, and get a batch of our
- * own image ads back.
+ * Search, filter and sort happen in the browser over the whole list (gravity-claw
+ * returns up to 500 at once), so typing filters instantly. The filters live in the
+ * URL, so the back button from a batch lands on the same view.
  *
- * The examples are never sent to the image model. gravity-claw reads them (layout,
- * light, setting, people, text placement), writes one scene per image in words, and
- * generates each through the product identity pipeline, so the rebounder is drawn
- * from our labelled product photos. Sending a competitor's ad as a reference image
- * is exactly how you get the competitor's trampoline back. Every image is then
- * checked by the reviewer agent; see the batch page.
+ * Each row can be renamed, archived or deleted. Archive is the everyday tidy-up and
+ * open to everyone, the agency included; delete is for the L&R team only, and the
+ * bot proxy refuses it for an agency session whatever this page shows.
+ *
+ * New batches are made on /studio/new.
  */
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Link2, Loader2, Minus, Plus, Sparkles, Upload, X, Images } from "lucide-react";
-import { Panel, CARD } from "@/components/MarketingShared";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  api, postJson, timeAgo, Segmented, BatchStatusPill, BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL,
-  type Aspect, type Batch,
+  Archive, ArchiveRestore, Check, Download, Images, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X,
+} from "lucide-react";
+import { Panel, CARD } from "@/components/MarketingShared";
+import { useRole } from "@/app/lib/useRole";
+import {
+  api, patchJson, downloadZip, batchTitle, isRunning, timeAgo, Segmented, BatchStatusPill,
+  BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL, type Aspect, type Batch,
 } from "../shared";
 
-const MAX_EXAMPLES = 8;
-const MAX_COUNT = 12;
-const MAX_EDGE = 1600;
+type StatusFilter = "all" | "running" | "done" | "failed";
+type SortKey = "newest" | "oldest" | "approved" | "images" | "name";
+type View = "active" | "archived";
 
-interface Example {
-  key: string;
-  /** Local preview (data URL or the remote URL) shown while uploading. */
-  preview: string;
-  /** Our stored copy, once uploaded. */
-  url: string | null;
-  error: string | null;
-}
+const STATUS_OPTIONS: { key: StatusFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "running", label: "Running" },
+  { key: "done", label: "Done" },
+  { key: "failed", label: "Failed" },
+];
 
-const FORMAT_OPTIONS: { key: Aspect; label: string }[] = (["1:1", "4:5", "9:16"] as Aspect[])
-  .map((key) => ({ key, label: ASPECT_LABEL[key] }));
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "newest", label: "Newest first" },
+  { key: "oldest", label: "Oldest first" },
+  { key: "approved", label: "Most approved" },
+  { key: "images", label: "Most images" },
+  { key: "name", label: "Name A to Z" },
+];
 
-export default function StudioPage() {
-  // useSearchParams needs a Suspense boundary in the App Router.
+const SELECT: React.CSSProperties = { ...INPUT, width: "auto", padding: "0.4rem 0.6rem", fontSize: 12, cursor: "pointer" };
+
+export default function LibraryPage() {
   return (
     <Suspense fallback={null}>
-      <Studio />
+      <Library />
     </Suspense>
   );
 }
 
-function Studio() {
+function Library() {
+  const router = useRouter();
   const params = useSearchParams();
-  const [examples, setExamples] = useState<Example[]>([]);
-  const [guidance, setGuidance] = useState("");
-  const [headline, setHeadline] = useState("");
-  const [aspect, setAspect] = useState<Aspect>("4:5");
-  const [count, setCount] = useState(4);
-  const [urlDraft, setUrlDraft] = useState("");
-  const [showUrl, setShowUrl] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const { role } = useRole();
+  const canDelete = role === "admin" || role === "teammate";
+
+  const q = params.get("q") ?? "";
+  const status = (params.get("status") as StatusFilter) || "all";
+  const format = (params.get("format") as Aspect | "all") || "all";
+  const by = params.get("by") ?? "all";
+  const sort = (params.get("sort") as SortKey) || "newest";
+  const view = (params.get("view") as View) || "active";
+
+  const [search, setSearch] = useState(q);
   const [batches, setBatches] = useState<Batch[] | null>(null);
-  const [batchesError, setBatchesError] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const seeded = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const loadBatches = useCallback(async () => {
+  const setParam = useCallback((key: string, value: string, fallback: string) => {
+    const next = new URLSearchParams(params.toString());
+    if (!value || value === fallback) next.delete(key); else next.set(key, value);
+    const qs = next.toString();
+    router.replace(`/marketing/facebook/studio${qs ? `?${qs}` : ""}`, { scroll: false });
+  }, [params, router]);
+
+  // The search box is local state so typing never waits on navigation; the URL
+  // catches up a moment later.
+  useEffect(() => {
+    if (search === q) return;
+    const t = setTimeout(() => setParam("q", search.trim(), ""), 250);
+    return () => clearTimeout(t);
+  }, [search, q, setParam]);
+
+  const load = useCallback(async () => {
     try {
-      const d = await api<{ batches: Batch[] }>("/batches?limit=30");
+      const d = await api<{ batches: Batch[] }>(`/batches?limit=500${view === "archived" ? "&archived=1" : ""}`);
       setBatches(d.batches ?? []);
-      setBatchesError(null);
+      setError(null);
     } catch (e) {
-      setBatchesError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [view]);
 
-  useEffect(() => { loadBatches(); }, [loadBatches]);
+  useEffect(() => { load(); }, [load]);
 
-  // Keep the list fresh while anything in it is still working.
   useEffect(() => {
-    if (!batches?.some((b) => b.status === "analyzing" || b.status === "generating")) return;
-    const t = setInterval(loadBatches, 6000);
+    if (!batches?.some(isRunning)) return;
+    const t = setInterval(load, 6000);
     return () => clearInterval(t);
-  }, [batches, loadBatches]);
+  }, [batches, load]);
 
-  const patch = (key: string, p: Partial<Example>) =>
-    setExamples((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
-
-  const addRemote = useCallback(async (raw: string) => {
-    const url = raw.trim();
-    if (!/^https?:\/\//i.test(url)) { setFormError("That does not look like an image link."); return; }
-    const key = `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setExamples((xs) => (xs.length >= MAX_EXAMPLES ? xs : [...xs, { key, preview: url, url: null, error: null }]));
-    try {
-      const d = await postJson<{ url: string }>("/uploads", { url });
-      patch(key, { url: d.url });
-    } catch (e) {
-      patch(key, { error: e instanceof Error ? e.message : "Upload failed" });
-    }
+  // "/" jumps to search, as on most library pages.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key === "/" && !(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const addFiles = useCallback(async (files: File[]) => {
-    const images = files.filter((f) => f.type.startsWith("image/"));
-    if (!images.length) return;
-    setFormError(null);
-    const room = MAX_EXAMPLES - examples.length;
-    if (room <= 0) { setFormError(`Up to ${MAX_EXAMPLES} examples per batch.`); return; }
-    for (const file of images.slice(0, room)) {
-      const key = `f-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      let dataUrl: string;
-      try {
-        dataUrl = await downscale(file);
-      } catch {
-        setFormError(`Could not read ${file.name}.`);
-        continue;
-      }
-      setExamples((xs) => [...xs, { key, preview: dataUrl, url: null, error: null }]);
-      postJson<{ url: string }>("/uploads", { data_url: dataUrl, name: file.name })
-        .then((d) => patch(key, { url: d.url }))
-        .catch((e) => patch(key, { error: e instanceof Error ? e.message : "Upload failed" }));
-    }
-    if (images.length > room) setFormError(`Only the first ${room} were added. Up to ${MAX_EXAMPLES} examples per batch.`);
-  }, [examples.length]);
+  const creators = useMemo(
+    () => [...new Set((batches ?? []).map((b) => b.created_by).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b)),
+    [batches],
+  );
 
-  // ?example=<url> from the Dashboard's "Use as example".
-  useEffect(() => {
-    const ex = params.get("example");
-    if (ex && !seeded.current) {
-      seeded.current = true;
-      addRemote(ex);
-    }
-  }, [params, addRemote]);
-
-  // Paste an image anywhere on the page (a screenshot from the Ad Library, say).
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
-      if (files.length) { e.preventDefault(); addFiles(files); }
+  const shown = useMemo(() => {
+    if (!batches) return [];
+    const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = batches.filter((b) => {
+      if (status === "running" && !isRunning(b)) return false;
+      if (status === "done" && b.status !== "done") return false;
+      if (status === "failed" && b.status !== "failed") return false;
+      if (format !== "all" && b.aspect !== format) return false;
+      if (by !== "all" && (b.created_by ?? "") !== by) return false;
+      if (!terms.length) return true;
+      const hay = [
+        b.name, b.guidance, b.headline, b.created_by, b.id,
+        b.analysis?.summary, ...(b.analysis?.concepts ?? []).map((c) => c.title),
+      ].filter(Boolean).join(" ").toLowerCase();
+      return terms.every((t) => hay.includes(t));
+    });
+    const time = (b: Batch) => new Date(b.created_at).getTime();
+    const cmp: Record<SortKey, (a: Batch, b: Batch) => number> = {
+      newest: (a, b) => time(b) - time(a),
+      oldest: (a, b) => time(a) - time(b),
+      approved: (a, b) => (b.approved_count ?? 0) - (a.approved_count ?? 0) || time(b) - time(a),
+      images: (a, b) => (b.ready_count ?? 0) - (a.ready_count ?? 0) || time(b) - time(a),
+      name: (a, b) => batchTitle(a).localeCompare(batchTitle(b), undefined, { sensitivity: "base" }),
     };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [addFiles]);
+    return rows.sort(cmp[sort] ?? cmp.newest);
+  }, [batches, search, status, format, by, sort]);
 
-  const uploading = examples.some((x) => !x.url && !x.error);
-  const ready = examples.filter((x) => x.url).map((x) => x.url!) as string[];
-  const canSubmit = !submitting && !uploading && (guidance.trim().length > 0 || ready.length > 0);
+  const filtered = !!search.trim() || status !== "all" || format !== "all" || by !== "all";
+  const approvedTotal = shown.reduce((n, b) => n + (b.approved_count ?? 0), 0);
 
-  async function submit() {
-    if (!canSubmit) return;
-    setSubmitting(true);
-    setFormError(null);
-    try {
-      const d = await postJson<{ batch: Batch }>("/batches", {
-        examples: ready,
-        guidance: guidance.trim(),
-        count,
-        aspect,
-        headline: headline.trim() || null,
-      });
-      window.location.href = `/marketing/facebook/studio/${d.batch.id}`;
-      return;
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : String(e));
-    }
-    setSubmitting(false);
-  }
+  const update = (b: Batch) => setBatches((xs) => xs?.map((x) => (x.id === b.id ? { ...x, ...b } : x)) ?? null);
+  const remove = (id: string) => setBatches((xs) => xs?.filter((x) => x.id !== id) ?? null);
 
   return (
     <div>
-      <Panel title="New batch" note="Your examples guide the look. They are never copied, and the product is always drawn from our real product photos.">
-        {/* Drop zone */}
-        <div
-          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            const files = Array.from(e.dataTransfer.files ?? []);
-            if (files.length) { addFiles(files); return; }
-            const uri = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
-            if (uri) addRemote(uri.split("\n")[0]!);
-          }}
-          onClick={() => fileInput.current?.click()}
-          style={{
-            border: `1.5px dashed ${dragging ? "#e98d20" : "rgba(255,255,255,0.12)"}`,
-            background: dragging ? "rgba(233,141,32,0.06)" : "rgba(0,0,0,0.15)",
-            borderRadius: 12, padding: "1.25rem", cursor: "pointer", textAlign: "center",
-            transition: "all 0.15s",
-          }}
-        >
-          <Upload size={20} color="#64748b" style={{ marginBottom: 6 }} />
-          <div style={{ fontSize: 13, color: "#cbd5e1", fontWeight: 600 }}>Drop example ads here, click to choose, or paste a screenshot</div>
-          <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>Competitor ads, other brands, our own winners. Up to {MAX_EXAMPLES}.</div>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }}
-          />
-        </div>
+      <style>{CSS}</style>
 
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginTop: "0.6rem", flexWrap: "wrap" }}>
-          {showUrl ? (
-            <>
-              <input
-                style={{ ...INPUT, flex: 1, minWidth: 220 }}
-                placeholder="https://... image link"
-                value={urlDraft}
-                onChange={(e) => setUrlDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (urlDraft) { addRemote(urlDraft); setUrlDraft(""); } } }}
-                autoFocus
-              />
-              <button style={BTN} type="button" onClick={() => { if (urlDraft) { addRemote(urlDraft); setUrlDraft(""); } }}>Add</button>
-              <button style={BTN} type="button" onClick={() => setShowUrl(false)}>Cancel</button>
-            </>
-          ) : (
-            <button style={BTN} type="button" onClick={() => setShowUrl(true)}><Link2 size={12} /> Add image URL</button>
+      <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap", marginBottom: "0.9rem" }}>
+        <div style={{ position: "relative", flex: "1 1 260px", minWidth: 0 }}>
+          <Search size={14} color="#64748b" style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
+          <input
+            ref={searchRef}
+            style={{ ...INPUT, paddingLeft: 32, paddingRight: search ? 30 : undefined }}
+            placeholder="Search name, guidance, concepts, who made it...   ( / )"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") setSearch(""); }}
+            aria-label="Search batches"
+          />
+          {search && (
+            <button type="button" onClick={() => setSearch("")} aria-label="Clear search"
+              style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "#64748b", cursor: "pointer", padding: 4, display: "flex" }}>
+              <X size={14} />
+            </button>
           )}
         </div>
+        <Link href="/marketing/facebook/studio/new" style={{ ...PRIMARY_BTN, textDecoration: "none" }}>
+          <Plus size={14} /> New batch
+        </Link>
+      </div>
 
-        {examples.length > 0 && (
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.85rem" }}>
-            {examples.map((x) => (
-              <div key={x.key} style={{ position: "relative", width: 92, height: 92, borderRadius: 8, overflow: "hidden", border: `1px solid ${x.error ? "#f43f5e" : "rgba(255,255,255,0.1)"}` }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={x.url ?? x.preview} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", opacity: x.url ? 1 : 0.5 }} />
-                {!x.url && !x.error && (
-                  <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Loader2 size={18} color="#e2e8f0" className="spin" />
-                  </div>
-                )}
-                {x.error && (
-                  <div title={x.error} style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "rgba(244,63,94,0.85)", color: "white", fontSize: 9, fontWeight: 700, padding: "2px 4px" }}>
-                    Upload failed
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setExamples((xs) => xs.filter((y) => y.key !== x.key))}
-                  aria-label="Remove example"
-                  style={{ position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: "50%", border: "none", background: "rgba(0,0,0,0.65)", color: "white", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
+      <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap", marginBottom: "1rem" }}>
+        <Segmented<StatusFilter> options={STATUS_OPTIONS} value={status} onChange={(v) => setParam("status", v, "all")} />
+        <select style={SELECT} value={format} onChange={(e) => setParam("format", e.target.value, "all")} aria-label="Format">
+          <option value="all">Any format</option>
+          {(Object.keys(ASPECT_LABEL) as Aspect[]).map((a) => <option key={a} value={a}>{ASPECT_LABEL[a]}</option>)}
+        </select>
+        {creators.length > 1 && (
+          <select style={SELECT} value={by} onChange={(e) => setParam("by", e.target.value, "all")} aria-label="Made by">
+            <option value="all">Anyone</option>
+            {creators.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
         )}
+        <select style={SELECT} value={sort} onChange={(e) => setParam("sort", e.target.value, "newest")} aria-label="Sort">
+          {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+        </select>
+        <button
+          type="button"
+          style={{ ...BTN, marginLeft: "auto", color: view === "archived" ? "#e98d20" : BTN.color }}
+          onClick={() => { setBatches(null); setParam("view", view === "archived" ? "active" : "archived", "active"); }}
+        >
+          {view === "archived" ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+          {view === "archived" ? "Back to active" : "Archived"}
+        </button>
+      </div>
 
-        <label style={{ display: "block", marginTop: "1.1rem" }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.06em" }}>Guidance</span>
-          <textarea
-            style={{ ...INPUT, minHeight: 96, marginTop: 6, resize: "vertical" }}
-            placeholder="What should we take from the examples? For example: the bright kitchen setting and the before/after split, a woman in her 50s, warm morning light, keep it clean and uncluttered."
-            value={guidance}
-            onChange={(e) => setGuidance(e.target.value)}
-            maxLength={2000}
-          />
-        </label>
-
-        <label style={{ display: "block", marginTop: "0.9rem" }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.06em" }}>Text on the image (optional)</span>
-          <input
-            style={{ ...INPUT, marginTop: 6 }}
-            placeholder="Leave blank for no text. Otherwise the exact words, e.g. Low impact. High results."
-            value={headline}
-            onChange={(e) => setHeadline(e.target.value)}
-            maxLength={120}
-          />
-        </label>
-
-        <div style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", marginTop: "1rem", alignItems: "flex-end" }}>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Format</div>
-            <Segmented<Aspect> options={FORMAT_OPTIONS} value={aspect} onChange={setAspect} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>How many</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <button type="button" style={BTN} onClick={() => setCount((c) => Math.max(1, c - 1))} aria-label="Fewer"><Minus size={12} /></button>
-              <span style={{ minWidth: 28, textAlign: "center", fontSize: 15, fontWeight: 800, color: "#e2e8f0" }}>{count}</span>
-              <button type="button" style={BTN} onClick={() => setCount((c) => Math.min(MAX_COUNT, c + 1))} aria-label="More"><Plus size={12} /></button>
-            </div>
-          </div>
-          <div style={{ marginLeft: "auto" }}>
-            <button type="button" style={{ ...PRIMARY_BTN, opacity: canSubmit ? 1 : 0.5, cursor: canSubmit ? "pointer" : "default" }} disabled={!canSubmit} onClick={submit}>
-              {submitting ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-              {submitting ? "Starting..." : `Start batch of ${count}`}
-            </button>
-          </div>
-        </div>
-
-        {uploading && <p style={{ fontSize: 11, color: "#64748b", marginTop: "0.6rem" }}>Waiting for examples to finish uploading...</p>}
-        {!guidance.trim() && ready.length === 0 && !uploading && (
-          <p style={{ fontSize: 11, color: "#64748b", marginTop: "0.6rem" }}>Add at least one example or some guidance.</p>
+      <Panel
+        title={view === "archived" ? "Archived batches" : "Batches"}
+        right={batches && (
+          <span style={{ fontSize: 11, color: "#64748b" }}>
+            {shown.length}{filtered ? ` of ${batches.length}` : ""} batch{shown.length === 1 ? "" : "es"} · {approvedTotal} approved image{approvedTotal === 1 ? "" : "s"}
+          </span>
         )}
-        {formError && <p style={{ fontSize: 12, color: "#f43f5e", marginTop: "0.6rem" }}>{formError}</p>}
-      </Panel>
-
-      <Panel title="Recent batches">
-        {batchesError && <p style={{ fontSize: 12, color: "#f43f5e" }}>Could not load batches: {batchesError}</p>}
-        {!batches && !batchesError && <p style={{ fontSize: 12, color: "#64748b" }}>Loading...</p>}
+      >
+        {error && <p style={{ fontSize: 12, color: "#f43f5e" }}>Could not load batches: {error}</p>}
+        {!batches && !error && <p style={{ fontSize: 12, color: "#64748b", display: "flex", alignItems: "center", gap: 8 }}><Loader2 size={13} className="spin" /> Loading...</p>}
         {batches && batches.length === 0 && (
-          <p style={{ fontSize: 12, color: "#64748b" }}>No batches yet. Start one above.</p>
+          <p style={{ fontSize: 12, color: "#64748b" }}>
+            {view === "archived" ? "Nothing archived." : <>No batches yet. <Link href="/marketing/facebook/studio/new" style={{ color: "#e98d20", fontWeight: 700 }}>Start one</Link>.</>}
+          </p>
         )}
-        {batches && batches.length > 0 && (
+        {batches && batches.length > 0 && shown.length === 0 && (
+          <p style={{ fontSize: 12, color: "#64748b" }}>
+            Nothing matches.{" "}
+            <button type="button" style={{ background: "none", border: "none", color: "#e98d20", fontWeight: 700, cursor: "pointer", padding: 0, fontSize: 12 }}
+              onClick={() => { setSearch(""); router.replace(`/marketing/facebook/studio${view === "archived" ? "?view=archived" : ""}`, { scroll: false }); }}>
+              Clear filters
+            </button>
+          </p>
+        )}
+        {shown.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            {batches.map((b) => <BatchRow key={b.id} b={b} />)}
+            {shown.map((b) => <BatchRow key={b.id} b={b} canDelete={canDelete} onUpdate={update} onRemove={remove} />)}
           </div>
         )}
       </Panel>
@@ -316,65 +243,202 @@ function Studio() {
   );
 }
 
-function BatchRow({ b }: { b: Batch }) {
+// ── One row ──────────────────────────────────────────────────────────────────
+
+function BatchRow({ b, canDelete, onUpdate, onRemove }: {
+  b: Batch;
+  canDelete: boolean;
+  onUpdate: (b: Batch) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [draft, setDraft] = useState(b.name ?? "");
+  const [busy, setBusy] = useState<null | "save" | "archive" | "delete" | "zip">(null);
+  const [err, setErr] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) { setMenu(false); setConfirmDelete(false); }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menu]);
+
+  async function run(kind: NonNullable<typeof busy>, fn: () => Promise<void>) {
+    setBusy(kind);
+    setErr(null);
+    try { await fn(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    setBusy(null);
+  }
+
+  const saveName = () => run("save", async () => {
+    const d = await patchJson<{ batch: Batch }>(`/batches/${b.id}`, { name: draft.trim() || null });
+    onUpdate({ ...b, name: d.batch.name });
+    setRenaming(false);
+  });
+
+  const toggleArchive = () => run("archive", async () => {
+    await patchJson(`/batches/${b.id}`, { archived: !b.archived_at });
+    onRemove(b.id); // it now belongs to the other view
+  });
+
+  const del = () => run("delete", async () => {
+    await api(`/batches/${b.id}`, { method: "DELETE" });
+    onRemove(b.id);
+  });
+
+  const zip = () => run("zip", () => downloadZip(b.id));
+
   const counts = [
     `${b.ready_count ?? 0} of ${b.count} ready`,
     b.approved_count ? `${b.approved_count} approved` : null,
     b.flagged_count ? `${b.flagged_count} flagged` : null,
     b.failed_count ? `${b.failed_count} failed` : null,
   ].filter(Boolean).join(" · ");
+  const thumbs = b.thumbs?.length ? b.thumbs : b.cover_url ? [b.cover_url] : [];
+  const href = `/marketing/facebook/studio/${b.id}`;
+
   return (
-    <Link
-      href={`/marketing/facebook/studio/${b.id}`}
-      style={{ ...CARD, padding: "0.6rem", display: "flex", gap: "0.75rem", alignItems: "center", textDecoration: "none" }}
-    >
-      <div style={{ width: 56, height: 56, borderRadius: 8, overflow: "hidden", flexShrink: 0, background: "rgba(0,0,0,0.3)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        {b.cover_url
-          /* eslint-disable-next-line @next/next/no-img-element */
-          ? <img src={b.cover_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-          : <Images size={18} color="#334155" />}
-      </div>
+    <div className="fbl-row" style={{ ...CARD, padding: "0.6rem", position: "relative" }}>
+      <Link href={href} className="fbl-thumbs" aria-label={`Open ${batchTitle(b)}`}>
+        {thumbs.length === 0 && (
+          <div className="fbl-thumb" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {isRunning(b) ? <Loader2 size={16} color="#475569" className="spin" /> : <Images size={18} color="#334155" />}
+          </div>
+        )}
+        {thumbs.map((u, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={u + i} src={u} alt="" className={`fbl-thumb${i > 0 ? " fbl-extra" : ""}`} />
+        ))}
+      </Link>
+
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: 13, color: "#e2e8f0", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {b.guidance?.trim() || (b.examples.length ? `${b.examples.length} example${b.examples.length === 1 ? "" : "s"}, no guidance` : "Untitled batch")}
-        </div>
-        <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>
-          {counts} · {ASPECT_LABEL[b.aspect] ?? b.aspect} · {b.created_by ?? "Someone"} · {timeAgo(b.created_at)}
+        {renaming ? (
+          <form onSubmit={(e) => { e.preventDefault(); saveName(); }} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              style={{ ...INPUT, padding: "0.35rem 0.55rem", fontSize: 13, flex: "1 1 180px", minWidth: 0 }}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") { setRenaming(false); setDraft(b.name ?? ""); } }}
+              placeholder={batchTitle({ ...b, name: null })}
+              maxLength={120}
+              autoFocus
+            />
+            <button type="submit" style={BTN} disabled={busy === "save"} aria-label="Save name">
+              {busy === "save" ? <Loader2 size={13} className="spin" /> : <Check size={13} />}
+            </button>
+            <button type="button" style={BTN} onClick={() => { setRenaming(false); setDraft(b.name ?? ""); }} aria-label="Cancel rename"><X size={13} /></button>
+          </form>
+        ) : (
+          <Link href={href} style={{ textDecoration: "none", display: "block" }}>
+            <div style={{ fontSize: 13, color: "#e2e8f0", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {batchTitle(b)}
+            </div>
+            {b.name && b.guidance?.trim() && (
+              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {b.guidance.trim()}
+              </div>
+            )}
+            <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>
+              {counts} · {ASPECT_LABEL[b.aspect] ?? b.aspect} · {b.created_by ?? "Someone"} · {timeAgo(b.created_at)}
+            </div>
+          </Link>
+        )}
+        {err && <div style={{ fontSize: 11, color: "#f43f5e", marginTop: 4 }}>{err}</div>}
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        <span className="fbl-pill"><BatchStatusPill status={b.status} /></span>
+        <div ref={menuRef} style={{ position: "relative" }}>
+          <button type="button" style={{ ...BTN, padding: "0.35rem 0.45rem" }} onClick={() => { setMenu((m) => !m); setConfirmDelete(false); }} aria-label="Batch actions" aria-expanded={menu}>
+            {busy && busy !== "save" ? <Loader2 size={14} className="spin" /> : <MoreHorizontal size={14} />}
+          </button>
+          {menu && (
+            <div role="menu" style={{
+              position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 20, minWidth: 200,
+              background: "#0f172a", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10,
+              boxShadow: "0 12px 32px rgba(0,0,0,0.45)", padding: 4,
+            }}>
+              {confirmDelete ? (
+                <div style={{ padding: "0.5rem" }}>
+                  <div style={{ fontSize: 12, color: "#e2e8f0", lineHeight: 1.45 }}>Delete this batch and its images from the library? This cannot be undone.</div>
+                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                    <button type="button" style={{ ...BTN, color: "#f43f5e", borderColor: "rgba(244,63,94,0.4)" }} onClick={() => { setMenu(false); del(); }}>Delete</button>
+                    <button type="button" style={BTN} onClick={() => setConfirmDelete(false)}>Keep</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <MenuItem icon={Pencil} label="Rename" onClick={() => { setMenu(false); setDraft(b.name ?? ""); setRenaming(true); }} />
+                  {(b.approved_count ?? 0) > 0 && (
+                    <MenuItem icon={Download} label={`Download ${b.approved_count} approved`} onClick={() => { setMenu(false); zip(); }} />
+                  )}
+                  <MenuItem
+                    icon={b.archived_at ? ArchiveRestore : Archive}
+                    label={b.archived_at ? "Restore" : "Archive"}
+                    onClick={() => { setMenu(false); toggleArchive(); }}
+                  />
+                  {canDelete && (
+                    <MenuItem
+                      icon={Trash2}
+                      label={isRunning(b) ? "Delete (wait until it finishes)" : "Delete"}
+                      danger
+                      disabled={isRunning(b)}
+                      onClick={() => setConfirmDelete(true)}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
-      <BatchStatusPill status={b.status} />
-    </Link>
+    </div>
   );
 }
 
-/**
- * Read an image file and shrink it to at most MAX_EDGE on its long side, as a JPEG
- * data URL. Screenshots from a retina display are routinely 5 to 10 MB, and the
- * examples are only ever read for their composition.
- */
-function downscale(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("not an image"));
-      img.onload = () => {
-        const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) { reject(new Error("no canvas")); return; }
-        ctx.fillStyle = "#ffffff"; // transparent PNGs would otherwise go black as JPEG
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.88));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
+function MenuItem({ icon: Icon, label, onClick, danger, disabled }: {
+  icon: React.ComponentType<{ size?: number }>;
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className="fbl-item"
+      style={{
+        display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
+        background: "none", border: "none", borderRadius: 7, padding: "0.45rem 0.6rem",
+        fontSize: 12, fontWeight: 600, cursor: disabled ? "default" : "pointer",
+        color: disabled ? "#475569" : danger ? "#f43f5e" : "#cbd5e1",
+      }}
+    >
+      <Icon size={13} /> {label}
+    </button>
+  );
 }
+
+// A strip of up to four on a wide screen, the cover alone on a phone, so a row
+// never pushes the page sideways at 390px.
+const CSS = `
+.fbl-row { display: flex; gap: 0.75rem; align-items: center; }
+.fbl-thumbs { display: flex; gap: 4px; flex-shrink: 0; text-decoration: none; }
+.fbl-thumb { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: rgba(0,0,0,0.3); display: block; }
+.fbl-item:hover:not(:disabled) { background: rgba(255,255,255,0.06) !important; }
+@media (max-width: 720px) {
+  .fbl-extra { display: none !important; }
+}
+@media (max-width: 480px) {
+  .fbl-row { flex-wrap: wrap; }
+  .fbl-pill { display: none; }
+}
+`;

@@ -13,6 +13,8 @@
  * than the em dash MarketingShared's formatters use.
  */
 import React from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 export const API = "/api/bot/admin/fb-ads";
 
@@ -53,6 +55,10 @@ export interface Concept { title: string; scene: string; why: string }
 export interface Batch {
   id: string;
   created_at: string;
+  updated_at?: string;
+  /** Set by a person. Null: titled from the guidance, see batchTitle. */
+  name: string | null;
+  archived_at: string | null;
   created_by: string | null;
   guidance: string;
   headline: string | null;
@@ -66,8 +72,22 @@ export interface Batch {
   failed_count?: number;
   approved_count?: number;
   flagged_count?: number;
+  rejected_count?: number;
+  passed_count?: number;
   cover_url?: string | null;
+  /** Up to four ready images for the library row: picks first, rejects never. */
+  thumbs?: string[];
 }
+
+/** What to call a batch: its name, else the start of its guidance. */
+export function batchTitle(b: Pick<Batch, "name" | "guidance" | "examples">): string {
+  if (b.name?.trim()) return b.name.trim();
+  const g = b.guidance?.trim();
+  if (g) return g.length > 90 ? `${g.slice(0, 88).trimEnd()}...` : g;
+  return b.examples.length ? `${b.examples.length} example${b.examples.length === 1 ? "" : "s"}, no guidance` : "Untitled batch";
+}
+
+export const isRunning = (b: Pick<Batch, "status">) => b.status === "analyzing" || b.status === "generating";
 
 export type ImageStatus = "pending" | "generating" | "reviewing" | "ready" | "failed";
 export interface AgentCheck { name: string; ok: boolean; note?: string | null }
@@ -106,6 +126,60 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export const postJson = <T,>(path: string, body: unknown) =>
   api<T>(path, { method: "POST", body: JSON.stringify(body) });
 
+export const patchJson = <T,>(path: string, body: unknown) =>
+  api<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+
+// ── Downloads ────────────────────────────────────────────────────────────────
+
+/** Same rule as gravity-claw's deliverableName, so a single file and the zip match. */
+export function slug(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50).replace(/-+$/, "") || "facebook-ad";
+}
+
+export function deliverableBase(img: Pick<AdImage, "concept_index" | "concept_title">, aspect: Aspect): string {
+  return `${String(img.concept_index + 1).padStart(2, "0")}-${slug(img.concept_title || "facebook-ad")}-${aspect.replace(":", "x")}`;
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/** One image, saved under its deliverable name. Falls back to opening it. */
+export async function downloadImage(img: AdImage, aspect: Aspect): Promise<void> {
+  if (!img.url) return;
+  try {
+    const res = await fetch(img.url);
+    if (!res.ok) throw new Error(String(res.status));
+    const blob = await res.blob();
+    const ext = blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
+    saveBlob(blob, `${deliverableBase(img, aspect)}.${ext}`);
+  } catch {
+    // Cross-origin without CORS: open it and let the person save it.
+    window.open(img.url, "_blank", "noopener");
+  }
+}
+
+/**
+ * A zip of these images, built by gravity-claw (it can fetch the storage URLs
+ * without CORS getting in the way). No ids: every approved image in the batch.
+ */
+export async function downloadZip(batchId: string, ids?: string[]): Promise<void> {
+  const q = ids?.length ? `?ids=${ids.map(encodeURIComponent).join(",")}` : "";
+  const res = await fetch(`${API}/batches/${encodeURIComponent(batchId)}/download${q}`, { cache: "no-store" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.detail || data?.error || `Download failed (${res.status})`);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "facebook-ads.zip";
+  saveBlob(await res.blob(), name);
+}
+
 // ── Formatting ───────────────────────────────────────────────────────────────
 
 const NA = "n/a";
@@ -136,6 +210,14 @@ export const ASPECT_LABEL: Record<Aspect, string> = {
 };
 
 // ── Small UI ─────────────────────────────────────────────────────────────────
+
+export function BackLink() {
+  return (
+    <Link href="/marketing/facebook/studio" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#94a3b8", marginBottom: "1rem", textDecoration: "none" }}>
+      <ArrowLeft size={13} /> All batches
+    </Link>
+  );
+}
 
 const STATUS_STYLE: Record<BatchStatus, { label: string; color: string }> = {
   analyzing:  { label: "Reading examples", color: "#a78bfa" },

@@ -51,7 +51,7 @@ export default function FacebookDashboard() {
 
   const t = data?.totals ?? null;
   const useAsExample = (url: string) =>
-    router.push(`/marketing/facebook/studio?example=${encodeURIComponent(url)}`);
+    router.push(`/marketing/facebook/studio/new?example=${encodeURIComponent(url)}`);
 
   return (
     <div>
