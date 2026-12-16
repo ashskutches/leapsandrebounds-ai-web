@@ -26,7 +26,7 @@ import {
 import { Panel, CARD } from "@/components/MarketingShared";
 import { useRole } from "@/app/lib/useRole";
 import {
-  api, postJson, patchJson, downloadImage, downloadZip, batchTitle, isRunning, timeAgo, BackLink, BatchStatusPill,
+  api, postJson, patchJson, downloadImage, downloadZip, batchTitle, productLabel, isRunning, timeAgo, BackLink, BatchStatusPill,
   Segmented, BTN, PRIMARY_BTN, INPUT, ASPECT_CSS, ASPECT_LABEL, FB_BLUE,
   type AdImage, type Batch,
 } from "../../shared";
@@ -243,7 +243,7 @@ function BatchHeader({ batch, approvedCount, onChange }: { batch: Batch; approve
             </div>
           )}
           <p style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>
-            {ASPECT_LABEL[batch.aspect] ?? batch.aspect} · {batch.count} image{batch.count === 1 ? "" : "s"} · {batch.created_by ?? "Someone"} · {timeAgo(batch.created_at)}
+            {productLabel(batch)} · {ASPECT_LABEL[batch.aspect] ?? batch.aspect} · {batch.count} image{batch.count === 1 ? "" : "s"} · {batch.created_by ?? "Someone"} · {timeAgo(batch.created_at)}
             {batch.archived_at ? " · Archived" : ""}
           </p>
         </div>
@@ -419,8 +419,26 @@ function Deliverables({ batch, images, onReview }: { batch: Batch; images: AdIma
 // ── Brief ────────────────────────────────────────────────────────────────────
 
 function Brief({ batch }: { batch: Batch }) {
+  const p = batch.product;
   return (
     <>
+      <Panel title="Product">
+        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+          {p?.thumbnail && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={p.thumbnail} alt="" style={{ width: 52, height: 52, borderRadius: 8, objectFit: "contain", background: "rgba(255,255,255,0.92)", flexShrink: 0 }} />
+          )}
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "#e2e8f0" }}>{productLabel(batch)}</div>
+            <div style={{ fontSize: 11, color: "#64748b", marginTop: 3, lineHeight: 1.45 }}>
+              {!p || p.mode === "rebounder"
+                ? "Drawn from our labelled product photos and checked by the reviewer."
+                : "Made from this product's photos in the store. The reviewer only checks rebounders, so look these over."}
+            </div>
+          </div>
+        </div>
+      </Panel>
+
       <Panel title="Guidance">
         <p style={{ fontSize: 14, color: "#e2e8f0", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
           {batch.guidance?.trim() || <span style={{ color: "#64748b" }}>No guidance given.</span>}

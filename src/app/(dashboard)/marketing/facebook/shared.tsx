@@ -50,6 +50,32 @@ export interface Performance {
   studio: StudioSummary | null;
 }
 
+// ── Products (gravity-claw utils/fb-ads/products.ts) ─────────────────────────
+
+/** rebounder: our labelled photos + the reviewer. photos: the product's own store photos. */
+export type ProductMode = "rebounder" | "photos";
+export interface CatalogProduct {
+  id: string;
+  title: string;
+  name: string;
+  thumbnail: string | null;
+  category: string;
+  mode: ProductMode;
+  has_refs: boolean;
+  colors: { value: string; image: string | null }[];
+  about: string;
+  default?: boolean;
+}
+export interface BatchProduct {
+  id: string;
+  title: string;
+  name: string;
+  thumbnail: string | null;
+  category: string;
+  mode: ProductMode;
+  color: string | null;
+}
+
 export type BatchStatus = "analyzing" | "generating" | "done" | "failed";
 export interface Concept { title: string; scene: string; why: string }
 export interface Batch {
@@ -59,6 +85,8 @@ export interface Batch {
   /** Set by a person. Null: titled from the guidance, see batchTitle. */
   name: string | null;
   archived_at: string | null;
+  /** Null on batches made before the picker: the standard rebounder. */
+  product?: BatchProduct | null;
   created_by: string | null;
   guidance: string;
   headline: string | null;
@@ -85,6 +113,13 @@ export function batchTitle(b: Pick<Batch, "name" | "guidance" | "examples">): st
   const g = b.guidance?.trim();
   if (g) return g.length > 90 ? `${g.slice(0, 88).trimEnd()}...` : g;
   return b.examples.length ? `${b.examples.length} example${b.examples.length === 1 ? "" : "s"}, no guidance` : "Untitled batch";
+}
+
+/** "Grip Socks, Pink": what a batch put in its images. Older batches made the standard rebounder. */
+export function productLabel(b: Pick<Batch, "product">): string {
+  const p = b.product;
+  if (!p) return "Rebounder";
+  return p.color ? `${p.name}, ${p.color}` : p.name;
 }
 
 export const isRunning = (b: Pick<Batch, "status">) => b.status === "analyzing" || b.status === "generating";

@@ -18,9 +18,13 @@ import { useSearchParams } from "next/navigation";
 import { Link2, Loader2, Minus, Plus, Sparkles, Upload, X } from "lucide-react";
 import { Panel } from "@/components/MarketingShared";
 import {
-  postJson, Segmented, BackLink, BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL,
-  type Aspect, type Batch,
+  api, postJson, Segmented, BackLink, BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL,
+  type Aspect, type Batch, type CatalogProduct,
 } from "../../shared";
+import ProductPicker from "./ProductPicker";
+
+/** Last product picked here, per browser, so a run of batches does not start over. */
+const LAST_PRODUCT_KEY = "fb-ads:last-product";
 
 const MAX_EXAMPLES = 8;
 const MAX_COUNT = 12;
@@ -51,6 +55,10 @@ function Studio() {
   const params = useSearchParams();
   const [examples, setExamples] = useState<Example[]>([]);
   const [name, setName] = useState("");
+  const [products, setProducts] = useState<CatalogProduct[] | null>(null);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [product, setProduct] = useState<CatalogProduct | null>(null);
+  const [color, setColor] = useState<string | null>(null);
   const [guidance, setGuidance] = useState("");
   const [headline, setHeadline] = useState("");
   const [aspect, setAspect] = useState<Aspect>("4:5");
@@ -62,6 +70,24 @@ function Studio() {
   const [formError, setFormError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const seeded = useRef(false);
+
+  useEffect(() => {
+    api<{ products: CatalogProduct[] }>("/products")
+      .then((d) => {
+        const list = d.products ?? [];
+        setProducts(list);
+        let last: string | null = null;
+        try { last = localStorage.getItem(LAST_PRODUCT_KEY); } catch { /* storage blocked */ }
+        setProduct(list.find((p) => p.id === last) ?? list.find((p) => p.default) ?? list[0] ?? null);
+      })
+      .catch((e) => setProductsError(e instanceof Error ? e.message : String(e)));
+  }, []);
+
+  const chooseProduct = (p: CatalogProduct) => {
+    setProduct(p);
+    setColor(null);
+    try { localStorage.setItem(LAST_PRODUCT_KEY, p.id); } catch { /* storage blocked */ }
+  };
 
   const patch = (key: string, p: Partial<Example>) =>
     setExamples((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
@@ -137,6 +163,8 @@ function Studio() {
         aspect,
         headline: headline.trim() || null,
         name: name.trim() || null,
+        product_id: product?.id ?? null,
+        color,
       });
       window.location.href = `/marketing/facebook/studio/${d.batch.id}`;
       return;
@@ -149,7 +177,13 @@ function Studio() {
   return (
     <div>
       <BackLink />
-      <Panel title="New batch" note="Your examples guide the look. They are never copied, and the product is always drawn from our real product photos.">
+      <Panel title="New batch" note="Pick the product, then drop in ads you like. Your examples guide the look and are never copied.">
+        <div style={{ marginBottom: "1.1rem" }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Product</div>
+          <ProductPicker products={products} error={productsError} value={product} color={color} onChange={chooseProduct} onColor={setColor} />
+        </div>
+
+        <div style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Examples</div>
         {/* Drop zone */}
         <div
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}

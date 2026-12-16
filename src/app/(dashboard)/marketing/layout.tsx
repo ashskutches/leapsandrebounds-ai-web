@@ -1,12 +1,11 @@
 "use client";
 import React from "react";
 import { usePathname } from "next/navigation";
-import { BarChart3, Megaphone, Radar, Lightbulb, Tag, CalendarDays, Facebook } from "lucide-react";
+import { Megaphone, Radar, Lightbulb, Tag, CalendarDays, Facebook } from "lucide-react";
 import SectionTabs, { type SectionTab } from "@/components/SectionTabs";
 import { useRole } from "@/app/lib/useRole";
 
 const NAV: SectionTab[] = [
-  { href: "/marketing",      label: "Dashboard", icon: BarChart3, color: "#e98d20", exact: true },
   { href: "/marketing/ads",  label: "Ads",       icon: Megaphone, color: "#f43f5e" },
   { href: "/marketing/facebook", label: "Facebook", icon: Facebook, color: "#1877f2" },
   { href: "/marketing/calendar", label: "Calendar", icon: CalendarDays, color: "#e98d20" },
@@ -39,8 +38,8 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       </div>
       <p style={{ color: "#64748b", fontSize: 13, marginBottom: "1.25rem" }}>
         {isAgency
-          ? "How our Facebook ads are performing, and a studio for making new image ads with the real product."
-          : "Every channel on one scoreboard — paid, organic, email — measured against spend and new customers."}
+          ? "Make new image ads with the real product, and keep every batch in one place."
+          : "Paid ads, Facebook Ad Studio, the calendar, promotions and insights."}
       </p>
 
       {/* Sub-nav */}

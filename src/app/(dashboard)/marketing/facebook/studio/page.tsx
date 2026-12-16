@@ -21,7 +21,7 @@ import {
 import { Panel, CARD } from "@/components/MarketingShared";
 import { useRole } from "@/app/lib/useRole";
 import {
-  api, patchJson, downloadZip, batchTitle, isRunning, timeAgo, Segmented, BatchStatusPill,
+  api, patchJson, downloadZip, batchTitle, productLabel, isRunning, timeAgo, Segmented, BatchStatusPill,
   BTN, PRIMARY_BTN, INPUT, ASPECT_LABEL, type Aspect, type Batch,
 } from "../shared";
 
@@ -134,7 +134,7 @@ function Library() {
       if (by !== "all" && (b.created_by ?? "") !== by) return false;
       if (!terms.length) return true;
       const hay = [
-        b.name, b.guidance, b.headline, b.created_by, b.id,
+        b.name, b.guidance, b.headline, b.created_by, b.id, productLabel(b), b.product?.category,
         b.analysis?.summary, ...(b.analysis?.concepts ?? []).map((c) => c.title),
       ].filter(Boolean).join(" ").toLowerCase();
       return terms.every((t) => hay.includes(t));
@@ -166,7 +166,7 @@ function Library() {
           <input
             ref={searchRef}
             style={{ ...INPUT, paddingLeft: 32, paddingRight: search ? 30 : undefined }}
-            placeholder="Search name, guidance, concepts, who made it...   ( / )"
+            placeholder="Search name, product, guidance, concepts, who made it...   ( / )"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") setSearch(""); }}
@@ -344,7 +344,7 @@ function BatchRow({ b, canDelete, onUpdate, onRemove }: {
               </div>
             )}
             <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>
-              {counts} · {ASPECT_LABEL[b.aspect] ?? b.aspect} · {b.created_by ?? "Someone"} · {timeAgo(b.created_at)}
+              {productLabel(b)} · {counts} · {ASPECT_LABEL[b.aspect] ?? b.aspect} · {b.created_by ?? "Someone"} · {timeAgo(b.created_at)}
             </div>
           </Link>
         )}
