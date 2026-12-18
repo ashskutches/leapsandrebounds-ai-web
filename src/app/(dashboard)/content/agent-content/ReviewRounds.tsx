@@ -26,6 +26,7 @@ import {
   ThumbsUp, ThumbsDown, Loader2, RefreshCw, Play, ShieldCheck, ShieldAlert, Eye, EyeOff,
   ArrowLeft, FlaskConical, X,
 } from "lucide-react";
+import { WEB_ACTOR } from "@/app/lib/apiIdentity";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
 const API = `${BOT_URL}/admin/agent-content`;
@@ -146,7 +147,7 @@ export default function ReviewRounds() {
       const d = await getJson<{ round: Round }>(`${API}/rounds`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count, sizes, note: note.trim() || null, created_by: "mission-control" }),
+        body: JSON.stringify({ count, sizes, note: note.trim() || null, created_by: WEB_ACTOR }),
       });
       setNote("");
       await loadRounds();
@@ -331,7 +332,7 @@ function RoundView({ id, onBack }: { id: string; onBack: () => void }) {
       const res = await fetch(`${API}/${item.id}/verdict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verdict, note: note ?? null, by: "mission-control (review round)" }),
+        body: JSON.stringify({ verdict, note: note ?? null, by: `${WEB_ACTOR} (review round)` }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch (e: unknown) {

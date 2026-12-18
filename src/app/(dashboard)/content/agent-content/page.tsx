@@ -31,6 +31,7 @@ import {
   Clock, ImageOff, MessageSquare, Bot, History, ExternalLink, X, ListChecks,
 } from "lucide-react";
 import ReviewRounds from "./ReviewRounds";
+import { agentNameLabel, WEB_ACTOR } from "@/app/lib/apiIdentity";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
 
@@ -198,7 +199,7 @@ export default function AgentContentPage() {
       const res = await fetch(`${BOT_URL}/admin/agent-content/${asset.id}/verdict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verdict, note: note ?? null, by: "mission-control" }),
+        body: JSON.stringify({ verdict, note: note ?? null, by: WEB_ACTOR }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setTotal(t => (status === "pending" ? Math.max(0, t - 1) : t));
@@ -368,7 +369,7 @@ export default function AgentContentPage() {
                 <div style={{ padding: "0.7rem 0.8rem", display: "flex", flexDirection: "column", gap: "0.5rem", flex: 1 }}>
                   <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", alignItems: "center" }}>
                     <Tag color={SURFACE_COLOR[a.surface ?? ""] ?? "#64748b"}>{a.surface ?? "unknown"}</Tag>
-                    {a.agent_name && <Tag color="#64748b">{a.agent_name.replace("mission-control/", "")}</Tag>}
+                    {a.agent_name && <Tag color="#64748b">{agentNameLabel(a.agent_name)}</Tag>}
                     {/* Shown, never enforced. A picture with no durable copy is a
                         link that will stop resolving, and that used to be silent. */}
                     {!a.source_url && a.image_url.includes("tempfile") && (

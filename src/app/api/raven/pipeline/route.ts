@@ -42,6 +42,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { FORWARDED_BY_RAVEN, RAILWAY_API_ORIGIN } from "@/app/lib/apiIdentity";
 
 /**
  * The real bot origin, resolved exactly as the bot proxy resolves it. Never
@@ -51,7 +52,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 const BOT_ORIGIN =
     process.env.BOT_ORIGIN ??
     process.env.INTERNAL_BOT_URL ??
-    "https://gravity-claw-production-fb9e.up.railway.app";
+    RAILWAY_API_ORIGIN;
 
 /**
  * Fixed upstream query. The caller supplies nothing — no sort, no lane, no limit —
@@ -222,7 +223,7 @@ export async function GET(req: NextRequest) {
                 accept: "application/json",
                 ...(key ? { "x-admin-key": key } : {}),
                 // Lets the bot's audit log tell this apart from dashboard traffic.
-                "x-forwarded-by": "mission-control-raven",
+                "x-forwarded-by": FORWARDED_BY_RAVEN,
             },
             redirect: "manual",
             cache: "no-store",

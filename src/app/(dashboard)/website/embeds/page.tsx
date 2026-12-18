@@ -6,6 +6,7 @@ import {
   Code, Copy, CheckCheck, Globe, X,
 } from "lucide-react";
 import { rateOf, sortSectionsByPerformance } from "@/app/lib/embedRanking";
+import { RAILWAY_API_HOST } from "@/app/lib/apiIdentity";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
 
@@ -47,7 +48,7 @@ function EmbedCodeBlock({ embed }: { embed: Embed }) {
   const [copied, setCopied] = useState(false);
   const code = `<script>
   window.LRB_INTELLIGENCE_CONFIG = {
-    botUrl: '${BOT_URL.replace("localhost:3001", "gravity-claw-production-fb9e.up.railway.app")}',
+    botUrl: '${BOT_URL.replace("localhost:3001", RAILWAY_API_HOST)}',
     embedId: '${embed.id}'
   };
 </script>

@@ -4,6 +4,7 @@ import {
   RefreshCw, CheckCircle, XCircle, Clock, AlertTriangle,
   ChevronDown, ChevronUp, Loader, Key, X, Eye, EyeOff, ShieldCheck, Zap, AlertCircle, LogIn,
 } from "lucide-react";
+import { WEB_ACTOR } from "@/app/lib/apiIdentity";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -151,7 +152,7 @@ function SetKeyModal({
         body: JSON.stringify({
           var_name: modal.varName,
           value:    value.trim(),
-          set_by:   setBy.trim() || "mission-control",
+          set_by:   setBy.trim() || WEB_ACTOR,
         }),
       });
       const json: SetSecretResult = await res.json();

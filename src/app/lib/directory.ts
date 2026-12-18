@@ -25,6 +25,7 @@
  */
 
 import type { Role } from "./session";
+import { FORWARDED_BY, RAILWAY_API_ORIGIN } from "./apiIdentity";
 
 /**
  * Server-side only. Never the relative `/api/bot` proxy path: this runs in a route
@@ -33,7 +34,7 @@ import type { Role } from "./session";
 const BOT_ORIGIN =
     process.env.BOT_ORIGIN ??
     process.env.INTERNAL_BOT_URL ??
-    "https://gravity-claw-production-fb9e.up.railway.app";
+    RAILWAY_API_ORIGIN;
 
 /** Same key the proxy injects. Absent is fine while the bot runs in audit mode. */
 const BOT_API_KEY = process.env.BOT_API_KEY ?? "";
@@ -62,7 +63,7 @@ export async function tierFromDirectory(discordId: string): Promise<DirectoryLoo
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
     try {
-        const headers: Record<string, string> = { "x-forwarded-by": "mission-control" };
+        const headers: Record<string, string> = { "x-forwarded-by": FORWARDED_BY };
         if (BOT_API_KEY) headers["x-admin-key"] = BOT_API_KEY;
 
         const res = await fetch(

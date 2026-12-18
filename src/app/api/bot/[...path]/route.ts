@@ -34,6 +34,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COOKIE_NAME, roleFromToken, sessionFromToken } from "@/app/lib/session";
 import { isAgencyUpstream } from "@/app/lib/access";
+import { FORWARDED_BY, RAILWAY_API_ORIGIN } from "@/app/lib/apiIdentity";
 
 /**
  * The real bot origin. Server-side only — never the relative proxy path.
@@ -48,7 +49,7 @@ const BOT_ORIGIN =
     process.env.BOT_ORIGIN ??
     process.env.INTERNAL_BOT_URL ??
     (/^https?:\/\//.test(PUBLIC_BOT_URL) ? PUBLIC_BOT_URL : undefined) ??
-    "https://gravity-claw-production-fb9e.up.railway.app";
+    RAILWAY_API_ORIGIN;
 
 const BOT_API_KEY = process.env.BOT_API_KEY ?? "";
 
@@ -363,7 +364,7 @@ async function proxy(req: NextRequest, path: string[]) {
     req.headers.forEach((v, k) => { if (!STRIP_REQUEST.has(k.toLowerCase())) headers.set(k, v); });
     if (BOT_API_KEY) headers.set("x-admin-key", BOT_API_KEY);
     // Lets the bot's audit log tell dashboard traffic from a stray script.
-    headers.set("x-forwarded-by", "mission-control");
+    headers.set("x-forwarded-by", FORWARDED_BY);
 
     const init: RequestInit = { method: req.method, headers, redirect: "manual" };
     if (req.method !== "GET" && req.method !== "HEAD") {

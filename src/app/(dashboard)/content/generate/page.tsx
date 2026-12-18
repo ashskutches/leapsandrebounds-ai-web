@@ -7,6 +7,7 @@ import {
   Loader2, BookOpen, ZoomIn, Package, Search, ChevronRight,
   ShieldCheck, ShieldAlert, Target,
 } from "lucide-react";
+import { isStudioAgentName, STUDIO_AGENT_NAME } from "@/app/lib/apiIdentity";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
 const PURPLE  = "#a78bfa";
@@ -524,7 +525,7 @@ function ImageCard({ img, highlight = false }: { img: GeneratedImage; highlight?
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const isStudio = img.agent_name === "mission-control/studio";
+  const isStudio = isStudioAgentName(img.agent_name);
 
   /**
    * Save the image under the name the server worked out for it.
@@ -823,7 +824,7 @@ export default function ImageStudioPage() {
 
       const created: GeneratedImage[] = variants.map((v, i) => ({
         id: `${Date.now()}-${i}`,
-        agent_name: "mission-control/studio",
+        agent_name: STUDIO_AGENT_NAME,
         prompt: json.prompt,
         enhanced_prompt: json.product_identity?.compiled_prompt ?? json.prompt,
         image_url: v.url,

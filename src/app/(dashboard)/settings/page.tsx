@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { ProviderMatrix } from "@/components/ProviderMatrix";
 import IntegrationsPanel from "@/components/IntegrationsPanel";
+import { RAILWAY_API_ORIGIN } from "@/app/lib/apiIdentity";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3000";
 
@@ -333,7 +334,7 @@ function GlobalCalendarSettings() {
             <p style={{ fontSize: 11, color: "#fbbf24", lineHeight: 1.5 }}>
               ⚠️ <strong>Before connecting:</strong> add{" "}
               <code style={{ fontSize: 10, background: "rgba(255,255,255,0.06)", padding: "1px 5px", borderRadius: 3 }}>
-                https://gravity-claw-production-fb9e.up.railway.app/auth/calendar/callback
+                {`${RAILWAY_API_ORIGIN}/auth/calendar/callback`}
               </code>{" "}
               to your Google Cloud Console → OAuth Credentials → Authorized redirect URIs.
             </p>
