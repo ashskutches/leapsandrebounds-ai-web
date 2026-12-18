@@ -12,7 +12,6 @@
  * dashboard/ just pick which tab this component renders.
  */
 import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
-import { createClient } from "@supabase/supabase-js";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity, Brain, DollarSign,
@@ -28,7 +27,6 @@ import Link from "next/link";
 import { CORE_SPACES, type Space } from "@/app/lib/spaces";
 import { useRole } from "@/app/lib/useRole";
 
-const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 const BOT_URL  = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3000";
 
 // ── Department config ────────────────────────────────────────────────────────
