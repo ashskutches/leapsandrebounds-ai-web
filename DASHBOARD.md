@@ -1,6 +1,6 @@
 # leapsandrebounds.ai Dashboard (v3)
 
-A glassmorphic business intelligence dashboard built with **Next.js**. Real-time interface for monitoring and managing the Gravity Claw agent network for Leaps & Rebounds.
+A glassmorphic business intelligence dashboard built with **Next.js**. Real-time interface for monitoring and managing the leapsandrebounds.ai agent network for Leaps & Rebounds.
 
 ---
 
@@ -32,7 +32,7 @@ A glassmorphic business intelligence dashboard built with **Next.js**. Real-time
 | **Warehouses** | `/logistics/warehouses` | Stock per SKU per warehouse: shippable vs held vs dropship-partner units, and phantom stock |
 | Shipping & Carriers | `/logistics/shipping` | Shipment volume, carrier mix, transit time, on-time-vs-promise. Only the freight/storage FEES still need `FALCON_API_TOKEN` |
 
-Reads `/admin/logistics` (gravity-claw `routes/logistics.ts`). Sits under SEO in the
+Reads `/admin/logistics` (leapsandrebounds-ai-api `routes/logistics.ts`). Sits under SEO in the
 sidebar. It used to have a twin at `/commerce/ops/logistics` — the squad's agent surface
 (chat, tasks, routines) — which went with the rest of that tree. Where a figure cannot be
 computed honestly the tab names the env var that would unblock it rather than rendering a
@@ -56,7 +56,7 @@ tabs:
 
 ### Spaces
 The hard-coded areas of the business. One page each, listed in `src/app/lib/spaces.tsx`
-and mirrored in gravity-claw's `src/utils/spaces.ts` — **the `id` strings must match**,
+and mirrored in leapsandrebounds-ai-api's `src/utils/spaces.ts` — **the `id` strings must match**,
 because they key `agent_insights.section` and `business_sections`.
 
 | Space | id | Page | Group |
@@ -74,7 +74,7 @@ because they key `agent_insights.section` and `business_sections`.
 
 `core` spaces make up Command Center's health grid. Website's id is `audience` and not
 `website`: the id predates the page's rename and is stamped on the agent and its
-`business_sections` row — see the note in the gravity-claw twin.
+`business_sections` row — see the note in the leapsandrebounds-ai-api twin.
 
 **This replaced `/commerce`.** That tree was 38 files: a dashboard, a `commerce_areas`
 CRUD manager, four squad overviews (Acquisition / Conversion / Ops / Strategy), a dynamic
@@ -111,12 +111,12 @@ Agents, Chats, Ideas, Costs, System, Settings
 ```
 Agent runs routine / chat
   └─→ Calls tools (log_insight, upsert_section_metric, log_bug, etc.)
-        └─→ Gravity Claw writes to Supabase
+        └─→ The API writes to Supabase
               └─→ leapsandrebounds.ai polls / fetches on load
                     └─→ Renders on relevant page
 ```
 
-- **`NEXT_PUBLIC_BOT_URL`** — the deployed gravity-claw Railway URL. Used by ALL frontend components.
+- **`NEXT_PUBLIC_BOT_URL`** — the deployed API's Railway URL (or `/api/bot`, the proxy). Used by ALL frontend components.
 - No components should use `NEXT_PUBLIC_API_URL` — it is not set in production.
 
 ---

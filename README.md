@@ -1,8 +1,8 @@
 # leapsandrebounds.ai
 
-**leapsandrebounds.ai** is the high-density, centralized dashboard for the **Gravity Claw** autonomous AI ecosystem.
+**leapsandrebounds.ai** is the high-density, centralized dashboard for the **leapsandrebounds.ai** autonomous AI system. This repo is the web app (`leapsandrebounds-ai-web`); the agents and every `/admin/*` route live in the API (`leapsandrebounds-ai-api`).
 
-## 🌟 Gravity Claw System: 47-Feature Roadmap (100% Completed)
+## 🌟 leapsandrebounds.ai System: 47-Feature Roadmap (100% Completed)
 
 ### 🎨 UX & Interaction (This Repository)
 - **leapsandrebounds.ai UI 3.0**: A stunning, linear "Single-Sidebar" command center.
@@ -10,7 +10,7 @@
 - **Real-time Streaming**: Instant feedback from the agent backend.
 - **Unified Navigation**: Clean, anchor-based routing without nested sidebars.
 
-### 🧠 Core Agent Capabilities (See `gravity-claw` repo)
+### 🧠 Core Agent Capabilities (See the `leapsandrebounds-ai-api` repo)
 
 **Messaging & Channels**
 - Telegram, Discord, Gmail, Alexa
@@ -61,7 +61,7 @@ Three tiers, defined in `src/app/lib/access.ts`:
 
 **Everyone starts as a guest.** Teammate and admin are granted on the **Team page** —
 open a member, set *Dashboard access*, save. That writes through
-`PATCH /admin/team/:id/permission` on gravity-claw, which is the only route that may
+`PATCH /admin/team/:id/permission` on leapsandrebounds-ai-api, which is the only route that may
 touch the column: Postgres revokes it from the anon key, because that key is public.
 
 > ⚠️ The **Role** dropdown on the same form is the person's *job function*
@@ -69,7 +69,7 @@ touch the column: Postgres revokes it from the anon key, because that key is pub
 > is the permission control.
 
 Guild membership is still required and still read with the **signer's own** OAuth token
-(`guilds.members.read`), never the gravity-claw bot token — this service holds no
+(`guilds.members.read`), never the API's bot token — this service holds no
 credential that can act as the bot.
 
 `DISCORD_ADMIN_USER_IDS` is the break-glass: those ids are admin without a directory
@@ -96,13 +96,13 @@ holders into the column, which is why nobody was demoted by the change.
 | Variable | Purpose |
 |---|---|
 | `SESSION_SECRET` | HMAC key for the session cookie and the OAuth state. **Rotating it signs everyone out.** |
-| `DISCORD_CLIENT_ID` | The gravity-claw Discord application's client id |
+| `DISCORD_CLIENT_ID` | The leapsandrebounds.ai Discord application's client id |
 | `DISCORD_CLIENT_SECRET` | Developer Portal → OAuth2 |
 | `DISCORD_GUILD_ID` | The server whose roles decide access |
-| `DISCORD_ADMIN_ROLE_ID` | Legacy. No longer grants access — gravity-claw reads it to seed tiers on first sync |
+| `DISCORD_ADMIN_ROLE_ID` | Legacy. No longer grants access — the API reads it to seed tiers on first sync |
 | `DISCORD_VIEWER_ROLE_ID` | Legacy. Same — seeds `teammate` |
 | `DISCORD_ADMIN_USER_IDS` | Comma-separated ids that are always admin. The break-glass |
-| `BOT_API_KEY` | Sent as `x-admin-key` by `/api/bot`. Must equal `ADMIN_API_KEY` on gravity-claw |
+| `BOT_API_KEY` | Sent as `x-admin-key` by `/api/bot`. Must equal `ADMIN_API_KEY` on leapsandrebounds-ai-api |
 | `DISCORD_REDIRECT_URI` | Optional. Otherwise derived from `x-forwarded-proto`/`host` |
 | `ADMIN_PASSWORD` | Break-glass only — see below |
 | `DASHBOARD_PASSWORD` | Break-glass only — see below |
