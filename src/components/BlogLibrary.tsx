@@ -611,7 +611,7 @@ export default function BlogLibrary() {
             </p>
             <p style={{ fontSize: 12, color: "#94a3b8", margin: "10px 0 0", lineHeight: 1.6 }}>
               Fix it in Shopify admin → <strong style={{ color: "#cbd5e1" }}>Settings → Apps and sales
-              channels → Develop apps</strong> → the API's custom app (named gravity-claw in Shopify) →{" "}
+              channels → Develop apps</strong> → the API&apos;s custom app (named gravity-claw in Shopify) →{" "}
               <strong style={{ color: "#cbd5e1" }}>Configuration → Admin API access scopes</strong> → enable{" "}
               <code style={{ color: "#f59e0b", background: "rgba(245,158,11,0.1)", padding: "1px 5px",
                 borderRadius: 4 }}>read_content</code>. Tick{" "}
