@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { ProviderMatrix } from "@/components/ProviderMatrix";
 import IntegrationsPanel from "@/components/IntegrationsPanel";
 import { RAILWAY_API_ORIGIN } from "@/app/lib/apiIdentity";
+import { startGoogleOAuth } from "@/app/lib/googleOAuth";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3000";
 
@@ -237,7 +238,7 @@ function GlobalDriveSettings() {
               <span style={{ color: "#555", fontSize: 12 }}>○</span>
               <span className="has-text-grey" style={{ fontSize: 12 }}>Not connected</span>
             </div>
-            <button onClick={() => { window.location.href = `${BOT_URL}/auth/drive?agent_id=__global__`; }} className="button is-small" style={{ background: "rgba(255,140,0,0.12)", border: "1px solid rgba(255,140,0,0.3)", color: "#ff8c00", fontWeight: 700, fontSize: 11 }}>
+            <button onClick={() => { void startGoogleOAuth("drive", "__global__"); }} className="button is-small" style={{ background: "rgba(255,140,0,0.12)", border: "1px solid rgba(255,140,0,0.3)", color: "#ff8c00", fontWeight: 700, fontSize: 11 }}>
               Connect Google Drive
             </button>
           </div>
@@ -301,7 +302,7 @@ function GlobalCalendarSettings() {
             <button
               onClick={async () => {
                 if (!confirm("Reconnect Google Calendar? This will overwrite the existing connection.")) return;
-                window.location.href = `${BOT_URL}/auth/calendar?agent_id=__global__`;
+                void startGoogleOAuth("calendar", "__global__");
               }}
               className="button is-small"
               style={{ background: "rgba(56,189,248,0.1)", border: "1px solid rgba(56,189,248,0.25)", color: "#38bdf8", fontWeight: 700, fontSize: 11 }}
@@ -341,7 +342,7 @@ function GlobalCalendarSettings() {
           </div>
           <button
             id="connect-google-calendar-btn"
-            onClick={() => { window.location.href = `${BOT_URL}/auth/calendar?agent_id=__global__`; }}
+            onClick={() => { void startGoogleOAuth("calendar", "__global__"); }}
             className="button is-small"
             style={{ background: "rgba(52,168,83,0.12)", border: "1px solid rgba(52,168,83,0.3)", color: "#34a853", fontWeight: 700, fontSize: 11, display: "flex", alignItems: "center", gap: 6 }}
           >

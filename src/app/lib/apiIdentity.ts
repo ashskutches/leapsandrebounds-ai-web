@@ -46,3 +46,16 @@ export function agentNameLabel(agentName: string): string {
     }
     return agentName;
 }
+
+/**
+ * Where the browser goes for the few API paths that cannot run through the
+ * /api/bot proxy: the Google OAuth starts (/auth/*, a full-page navigation whose
+ * callback lands on the API) and the voice form (/voice/*, authorised by its own
+ * signed token). The proxy forwards /admin/* only, so once NEXT_PUBLIC_BOT_URL is
+ * the relative "/api/bot" these would 403. Everything else must keep using
+ * NEXT_PUBLIC_BOT_URL, or it skips the proxy's session check.
+ */
+const PUBLIC_BOT_URL = (process.env.NEXT_PUBLIC_BOT_URL ?? "").trim();
+export const BOT_DIRECT_ORIGIN =
+    (process.env.NEXT_PUBLIC_BOT_ORIGIN ?? "").trim() ||
+    (/^https?:\/\//.test(PUBLIC_BOT_URL) ? PUBLIC_BOT_URL : RAILWAY_API_ORIGIN);

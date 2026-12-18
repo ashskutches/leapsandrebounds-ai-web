@@ -146,6 +146,8 @@ const NOT_GUESTS: { pattern: RegExp; methods?: string[] }[] = [
      * work drawer was calling it direct and recorded no approver at all.
      */
     { pattern: /^admin\/tasks\/[^/]+\/(approve|reject)$/, methods: ["POST"] },
+    // A ticket to attach a Google account to an agent (security/oauth-ticket.ts in the api).
+    { pattern: /^admin\/oauth-ticket$/, methods: ["GET"] },
     // Ending an outreach conversation. Withdraws any draft still waiting on it.
     { pattern: /^admin\/outreach\/threads\/[^/]+\/close$/, methods: ["POST"] },
     /**

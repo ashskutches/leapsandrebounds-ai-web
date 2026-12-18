@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { Mail, HardDrive, CheckCircle2, Loader2, AlertCircle, ExternalLink } from "lucide-react";
+import { startGoogleOAuth } from "@/app/lib/googleOAuth";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL ?? "";
 
@@ -191,7 +192,7 @@ export function AgentEmail({ agentId, agentName }: { agentId: string; agentName:
         if (params.get("gmail_error"))  { setGmailError(decodeURIComponent(params.get("gmail_error") ?? "")); window.history.replaceState({}, "", window.location.pathname); }
     }, [agentId, fetchGmail]);
 
-    const handleGmailConnect    = () => { window.location.href = `${BOT_URL}/auth/gmail?agent_id=${encodeURIComponent(agentId)}`; };
+    const handleGmailConnect    = () => { void startGoogleOAuth("gmail", agentId); };
 
     const handleGmailDisconnect = async () => {
         if (!confirm(`Disconnect Gmail from ${agentName}? The agent will lose email access.`)) return;

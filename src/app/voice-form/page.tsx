@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { BOT_DIRECT_ORIGIN } from "@/app/lib/apiIdentity";
 
 interface FormField {
   name: string;
@@ -43,7 +44,6 @@ const FIELD_CONFIGS: Record<string, FormField> = {
 
 type PageState = "loading" | "form" | "submitted" | "error";
 
-const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "";
 
 export default function VoiceFormPage() {
   const [pageState, setPageState] = useState<PageState>("loading");
@@ -94,7 +94,7 @@ export default function VoiceFormPage() {
     setError(null);
 
     try {
-      const res = await fetch(`${BOT_URL}/voice/webhook/form`, {
+      const res = await fetch(`${BOT_DIRECT_ORIGIN}/voice/webhook/form`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, formData: values }),
