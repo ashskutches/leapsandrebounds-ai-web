@@ -22,7 +22,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     });
   } catch {
-    throw new ApiError(`Can't reach the server at ${BOT_URL}. Is gravity-claw running?`, 0);
+    throw new ApiError(`Can't reach the server at ${BOT_URL}. Is the leapsandrebounds.ai API running?`, 0);
   }
 
   const text = await res.text();

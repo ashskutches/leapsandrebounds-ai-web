@@ -1,7 +1,7 @@
 /**
  * Copy lint for Social Studio, client side.
  *
- * Mirrors gravity-claw's `src/utils/social/lint.ts` (spec section 3.5) so the
+ * Mirrors leapsandrebounds-ai-api's `src/utils/social/lint.ts` (spec section 3.5) so the
  * caption editor can show the same verdict the server will give on Submit,
  * while the person is still typing. The server is the authority: it re-lints on
  * every save and refuses a submit with blocking issues, so drift here costs a

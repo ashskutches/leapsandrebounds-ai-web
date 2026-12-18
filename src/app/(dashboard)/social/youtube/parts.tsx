@@ -11,7 +11,7 @@
  *             watchlist
  *
  * Nothing here publishes. Renders land in Drive for a person to watch and
- * upload by hand. Server: gravity-claw /admin/social/video (docs/VIDEO.md).
+ * upload by hand. Server: leapsandrebounds-ai-api /admin/social/video (docs/VIDEO.md).
  * This was one long Video page, in Social and then briefly in Content; it was
  * split into the YouTube tabs on 2026-12-14.
  */

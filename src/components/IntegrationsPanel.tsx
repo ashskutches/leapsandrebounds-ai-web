@@ -10,7 +10,7 @@ import { WEB_ACTOR } from "@/app/lib/apiIdentity";
 
 /**
  * How an integration can be connected without pasting a key. Declared server
- * side in gravity-claw utils/integration-auth.ts; null means keys only.
+ * side in leapsandrebounds-ai-api utils/integration-auth.ts; null means keys only.
  */
 interface IntegrationAuth {
   kind: "oauth" | "automatic" | "per_agent";

@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2, type LucideIcon } from "lucide-react";
 /**
  * Shared types and chrome for the Logistics section.
  *
- * Every type here mirrors a payload from /admin/logistics (gravity-claw
+ * Every type here mirrors a payload from /admin/logistics (leapsandrebounds-ai-api
  * src/routes/logistics.ts). When a field's meaning is non-obvious the explanation
  * lives on the server next to the arithmetic — this file only names the shape.
  */

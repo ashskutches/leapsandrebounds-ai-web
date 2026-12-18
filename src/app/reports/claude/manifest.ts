@@ -44,7 +44,7 @@ export interface Report {
  * ⚠️ NOT PUBLISHED, and this is the reason.
  *
  * "Insights Page Teardown" (2026-08-30) is a security writeup. Its second
- * section is headed "The gravity-claw admin API answers strangers" and lists
+ * section says the API's admin routes (leapsandrebounds-ai-api) answer strangers, and lists
  * three endpoints verified to return 200 with real data to a caller holding no
  * cookie, key or session — the full insights board with dollar figures and
  * assignees, any single insight, and the team roster.
@@ -56,7 +56,7 @@ export interface Report {
  *
  * It goes up when the API is closed — two env changes in this order:
  * NEXT_PUBLIC_BOT_URL=/api/bot here, then ADMIN_AUTH_MODE=enforce on
- * gravity-claw. The report itself says the same thing, and warns that flipping
+ * leapsandrebounds-ai-api. The report itself says the same thing, and warns that flipping
  * the second first will 401 the whole dashboard.
  */
 export const SECURITY_HOLD = {

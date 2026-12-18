@@ -3,7 +3,7 @@
 /**
  * Social → YouTube → Performance. How the channel is doing.
  *
- * Source: gravity-claw GET /admin/social/youtube/performance
+ * Source: leapsandrebounds-ai-api GET /admin/social/youtube/performance
  * (social/youtube-performance.ts). Read the note there: views are lifetime
  * counts from the Data API, so last year's uploads are shown beside this
  * window's but not as a percentage change (they have had a year longer to be

@@ -6,7 +6,7 @@
  * drop them in here with a note on what to take from them, and get a batch of our
  * own image ads back.
  *
- * The examples are never sent to the image model. gravity-claw reads them (layout,
+ * The examples are never sent to the image model. leapsandrebounds-ai-api reads them (layout,
  * light, setting, people, text placement), writes one scene per image in words, and
  * generates each through the product identity pipeline, so the rebounder is drawn
  * from our labelled product photos. Sending a competitor's ad as a reference image

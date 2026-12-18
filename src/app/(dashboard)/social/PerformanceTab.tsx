@@ -4,7 +4,7 @@
  * Social → Dashboard → Performance. How social is doing, judged against the
  * same weeks last year and the period just before.
  *
- * Source: GA4, through gravity-claw GET /admin/social/performance (see
+ * Source: GA4, through leapsandrebounds-ai-api GET /admin/social/performance (see
  * social/performance.ts there). GA4 is the one source with years of history,
  * so it is the one that can make a year-on-year comparison. What it measures
  * is what social sends to the website: visits, purchases, revenue. Followers,

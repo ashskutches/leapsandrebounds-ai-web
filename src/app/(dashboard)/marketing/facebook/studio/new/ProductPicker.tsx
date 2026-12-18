@@ -7,7 +7,7 @@
  * first. Typing filters at once, Enter takes the first result, Escape closes.
  *
  * The catalog is the store's (about 60 listings, many of them seasonal bundles and
- * bungee packs), and how each one is drawn differs; see gravity-claw
+ * bungee packs), and how each one is drawn differs; see leapsandrebounds-ai-api
  * utils/fb-ads/products.ts. The badge says which, in plain words, so nobody is
  * surprised that a yoga mat is not checked like a rebounder.
  */

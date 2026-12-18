@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Blog Library — the interface over /admin/blog on gravity-claw.
+ * Blog Library — the interface over /admin/blog on leapsandrebounds-ai-api.
  *
  * Seven views:
  *   Overview     — library health plus the audit findings, worst first
@@ -69,7 +69,7 @@ function thumbUrl(url: string, width = 480): string {
     + `?width=${width}&quality=70&resize=cover`;
 }
 
-// ── Types (mirror the API shapes in gravity-claw/src/utils/blog-audit.ts) ─────
+// ── Types (mirror the API shapes in leapsandrebounds-ai-api/src/utils/blog-audit.ts) ─────
 
 interface BlogSummary {
   id: string;
@@ -469,7 +469,7 @@ export default function BlogLibrary() {
       if (!res.ok) { setBlogsErr(body); setBlogs(null); return; }
       setBlogs(body.blogs ?? []);
     } catch (e) {
-      setBlogsErr({ error: errMessage(e) || "Could not reach gravity-claw" });
+      setBlogsErr({ error: errMessage(e) || "Could not reach the leapsandrebounds.ai API" });
     }
   }, []);
 
@@ -611,7 +611,7 @@ export default function BlogLibrary() {
             </p>
             <p style={{ fontSize: 12, color: "#94a3b8", margin: "10px 0 0", lineHeight: 1.6 }}>
               Fix it in Shopify admin → <strong style={{ color: "#cbd5e1" }}>Settings → Apps and sales
-              channels → Develop apps</strong> → the gravity-claw app →{" "}
+              channels → Develop apps</strong> → the API's custom app (named gravity-claw in Shopify) →{" "}
               <strong style={{ color: "#cbd5e1" }}>Configuration → Admin API access scopes</strong> → enable{" "}
               <code style={{ color: "#f59e0b", background: "rgba(245,158,11,0.1)", padding: "1px 5px",
                 borderRadius: 4 }}>read_content</code>. Tick{" "}

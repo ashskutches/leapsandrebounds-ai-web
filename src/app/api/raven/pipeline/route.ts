@@ -20,7 +20,7 @@
  * ## Where the data comes from
  *
  * The same place the page gets it. src/components/InsightsBoard calls
- * `GET /admin/insights/board` on gravity-claw; this calls that, server-side,
+ * `GET /admin/insights/board` on leapsandrebounds-ai-api; this calls that, server-side,
  * with the admin key. No new query and no new shape — the field names below are
  * the upstream's, minus what is withheld.
  *
@@ -260,7 +260,7 @@ export async function GET(req: NextRequest) {
     const items = Array.isArray(board.items) ? board.items : [];
     return json(
         {
-            source: "gravity-claw /admin/insights/board",
+            source: "leapsandrebounds-ai-api /admin/insights/board",
             lane: "all",
             count: items.length,
             // Aggregate totals only — no per-item attribution, nothing personal.

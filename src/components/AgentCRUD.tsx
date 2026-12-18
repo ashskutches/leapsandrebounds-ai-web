@@ -28,7 +28,7 @@ interface AgentDef {
         social?: boolean;
         calls?: boolean;
         /** Mandate-bound negotiation by email. Separate from `email` on purpose —
-         *  see ActionPerms in gravity-claw's agency/base-agent.ts. */
+         *  see ActionPerms in leapsandrebounds-ai-api's agency/base-agent.ts. */
         outreach?: boolean;
     };
     personality?: string;

@@ -20,7 +20,7 @@ export const API = "/api/bot/admin/fb-ads";
 
 export const FB_BLUE = "#1877f2";
 
-// ── Types (the gravity-claw /admin/fb-ads contract) ──────────────────────────
+// ── Types (the leapsandrebounds-ai-api /admin/fb-ads contract) ──────────────────────────
 
 export type FbPeriod = "7d" | "30d" | "90d";
 export type Aspect = "1:1" | "4:5" | "9:16";
@@ -50,7 +50,7 @@ export interface Performance {
   studio: StudioSummary | null;
 }
 
-// ── Products (gravity-claw utils/fb-ads/products.ts) ─────────────────────────
+// ── Products (leapsandrebounds-ai-api utils/fb-ads/products.ts) ─────────────────────────
 
 /** rebounder: our labelled photos + the reviewer. photos: the product's own store photos. */
 export type ProductMode = "rebounder" | "photos";
@@ -161,7 +161,7 @@ export interface AdImage {
   error: string | null;
 }
 
-// ── Time estimate (gravity-claw utils/fb-ads/estimate.ts) ────────────────────
+// ── Time estimate (leapsandrebounds-ai-api utils/fb-ads/estimate.ts) ────────────────────
 
 export interface Timing {
   analysis_s: number;
@@ -248,7 +248,7 @@ export const patchJson = <T,>(path: string, body: unknown) =>
 
 // ── Downloads ────────────────────────────────────────────────────────────────
 
-/** Same rule as gravity-claw's deliverableName, so a single file and the zip match. */
+/** Same rule as leapsandrebounds-ai-api's deliverableName, so a single file and the zip match. */
 export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50).replace(/-+$/, "") || "facebook-ad";
 }
@@ -283,7 +283,7 @@ export async function downloadImage(img: AdImage, aspect: Aspect): Promise<void>
 }
 
 /**
- * A zip of these images, built by gravity-claw (it can fetch the storage URLs
+ * A zip of these images, built by leapsandrebounds-ai-api (it can fetch the storage URLs
  * without CORS getting in the way). No ids: every approved image in the batch.
  */
 export async function downloadZip(batchId: string, ids?: string[]): Promise<void> {

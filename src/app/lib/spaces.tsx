@@ -7,7 +7,7 @@ import type { LucideIcon } from 'lucide-react';
 /**
  * Spaces — the hard-coded areas of the business.
  *
- * This is the display half of gravity-claw's `src/utils/spaces.ts`. **The `id`
+ * This is the display half of leapsandrebounds-ai-api's `src/utils/spaces.ts`. **The `id`
  * strings must match that file exactly**: they key `agent_insights.section` and
  * `business_sections`, so a mismatch here does not error — it silently renders a
  * space that can never show its own insights.
@@ -18,13 +18,13 @@ import type { LucideIcon } from 'lucide-react';
  * by an LLM, so the live taxonomy drifted out of agreement with both its own seed
  * and the section list the insight tools would accept.
  *
- * Adding a space means editing this file, its gravity-claw twin, and building the
+ * Adding a space means editing this file, its leapsandrebounds-ai-api twin, and building the
  * page — which is the point. An area of the business with no page cannot silently
  * start collecting insights.
  *
  * `id` is the insight key and `href` is the page; they differ only for Website,
  * whose id is `audience` because that predates the page's rename and is stamped on
- * the agent and its business_sections row. See the note in the gravity-claw twin.
+ * the agent and its business_sections row. See the note in the leapsandrebounds-ai-api twin.
  */
 export interface Space {
     /** Matches `agent_insights.section` and `business_sections.id`. */

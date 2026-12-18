@@ -367,7 +367,7 @@ export default function MarketingAdsPage() {
         {loading && !ads ? (
           <p style={{ fontSize: 12, color: "#475569" }}>Loading…</p>
         ) : !ads ? (
-          <EmptyState reason="The ads endpoint did not respond. If gravity-claw was just deployed, give it a moment; otherwise check /admin/profitability/ads." />
+          <EmptyState reason="The ads endpoint did not respond. If the API was just deployed, give it a moment; otherwise check /admin/profitability/ads." />
         ) : ads.empty ? (
           <EmptyState
             reason={ads.emptyReason ?? "No entity-level ad data stored for this window."}

@@ -12,7 +12,7 @@
  * ## The `section` prop is a space id, not a section value
  *
  * Pass `"marketing"`, not `"email"`. The server expands a space into its retired
- * section values via sectionIdsFor() — see gravity-claw's utils/spaces.ts — so
+ * section values via sectionIdsFor() — see leapsandrebounds-ai-api's utils/spaces.ts — so
  * Marketing's tab shows the 173 insights filed as `email`/`ads` before spaces
  * existed. Filtering client-side on `item.section === section` would drop every one
  * of them; do not "simplify" it that way.

@@ -31,7 +31,7 @@ const COMMERCE_REDIRECTS: { from: string; to: string }[] = [
     { from: "/commerce/ops/resolution",         to: "/support" },
     { from: "/commerce/ops/community-support",  to: "/social" },
     // Email and paid ads both roll up into Marketing — see the `legacy` lists in
-    // gravity-claw's utils/spaces.ts, which fold their insights the same way.
+    // leapsandrebounds-ai-api's utils/spaces.ts, which fold their insights the same way.
     { from: "/commerce/email",                  to: "/marketing" },
     { from: "/commerce/ads",                    to: "/marketing" },
     { from: "/commerce/acquisition/media-buying", to: "/marketing" },

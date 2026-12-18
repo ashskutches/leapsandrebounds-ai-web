@@ -14,7 +14,7 @@
  * and the honest answer might be no. That is why it writes nothing: no insight,
  * no blockage, no task. A transcript and a report, and that is all.
  *
- * ⚠️ **This is not a space.** `app/lib/spaces.tsx` and `gravity-claw/src/utils/
+ * ⚠️ **This is not a space.** `app/lib/spaces.tsx` and `leapsandrebounds-ai-api/src/utils/
  * spaces.ts` are the hard-coded authority on the areas of the business, and they
  * are hard-coded because runtime-creatable areas once put 19 of them across 8
  * squads into production with no page behind them. A lab surface is not an area

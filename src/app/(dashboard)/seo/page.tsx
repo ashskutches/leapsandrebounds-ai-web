@@ -29,7 +29,7 @@
  * panel exists to surface.
  *
  * The blog panels read the same cached GSC+GA4 snapshot the Blog tab uses (15-minute
- * TTL, in-memory in gravity-claw), so opening both costs one round of Google calls.
+ * TTL, in-memory in leapsandrebounds-ai-api), so opening both costs one round of Google calls.
  */
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";

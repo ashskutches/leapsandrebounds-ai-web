@@ -2,7 +2,7 @@
  * Image shapes for Social Studio. Pure and dependency free, so it runs under
  * `node --test` (aspect.test.ts) the same way lint.ts does.
  *
- * 4:5 is Instagram's feed portrait. No image engine draws it, so gravity-claw
+ * 4:5 is Instagram's feed portrait. No image engine draws it, so leapsandrebounds-ai-api
  * makes a square picture composed for the crop and cuts it to 4:5; any finished
  * image can also be cropped to 4:5, 1:1 or 9:16 after the fact.
  */

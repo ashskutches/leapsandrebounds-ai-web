@@ -11,7 +11,7 @@ export interface RankableSection {
 }
 
 /**
- * Laplace prior for the ranking key, mirroring gravity-claw's
+ * Laplace prior for the ranking key, mirroring leapsandrebounds-ai-api's
  * `smoothedAtcRate` (src/routes/intelligence/shared.ts). The prior mean
  * (1/40 = 2.5%) sits at the "performing well" threshold, so a section with no
  * data at all ranks as an average performer rather than as the worst one.

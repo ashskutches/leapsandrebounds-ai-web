@@ -348,7 +348,7 @@ function BatchHeader({ batch, images, working, approvedCount, onChange }: {
  * One image from GPT Image 2 (ChatGPT's image model) given the plain brief and
  * the example ads, the way the agency used to work. Not a deliverable and takes
  * no thumbs: it is a yardstick, and a verdict on it would teach the reviewer
- * about an image that never went through our pipeline. See gravity-claw
+ * about an image that never went through our pipeline. See leapsandrebounds-ai-api
  * utils/fb-ads/baseline.ts.
  */
 function BaselineCard({ batch, onStart }: { batch: Batch; onStart: () => void }) {

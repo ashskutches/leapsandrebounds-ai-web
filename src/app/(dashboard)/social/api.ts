@@ -9,7 +9,7 @@
  * signed session. Approving a post is the real publish step, so it must never
  * go straight at NEXT_PUBLIC_BOT_URL, where nobody would be recorded.
  *
- * Shapes are the rows gravity-claw's `/admin/social` returns (snake_case, as
+ * Shapes are the rows leapsandrebounds-ai-api's `/admin/social` returns (snake_case, as
  * stored), per the Social Studio spec sections 1 and 2. No translation layer,
  * so there is nothing to drift.
  */
@@ -77,7 +77,7 @@ export interface Idea {
     dismissed_reason: string | null;
     feedback: string | null;
     lint: LintSummary | null;
-    /** Ready-to-post copy, written when research lands the idea (gravity-claw social/prepare.ts). */
+    /** Ready-to-post copy, written when research lands the idea (leapsandrebounds-ai-api social/prepare.ts). */
     caption?: string | null;
     hashtags?: string[];
     alt_text?: string | null;
@@ -236,7 +236,7 @@ export const prepareIdea = (id: string, b: { copy?: boolean; image?: boolean; re
 /** Prepare every new or saved idea that has no picture or caption yet. */
 export const prepareMissing = (requested_by?: string) => post<{ started: number }>(`${S}/ideas/prepare-missing`, { requested_by });
 
-// ── Performance (GA4, gravity-claw social/performance.ts) ───────────────────
+// ── Performance (GA4, leapsandrebounds-ai-api social/performance.ts) ───────────────────
 
 export interface PerfWindow { start: string; end: string }
 export interface PerfMetrics { sessions: number; engaged_sessions: number; new_users: number; purchases: number; revenue: number }
@@ -254,7 +254,7 @@ export interface Performance {
 export const getPerformance = (days: number, fresh = false) =>
     req<Performance>(`${S}/performance${qs({ days, fresh: fresh ? 1 : undefined })}`);
 
-// ── YouTube (gravity-claw social/youtube-performance.ts and /admin/youtube) ─
+// ── YouTube (leapsandrebounds-ai-api social/youtube-performance.ts and /admin/youtube) ─
 
 export interface YtVideo {
     id: string; title: string; published_at: string; duration_s: number; short: boolean;
@@ -318,7 +318,7 @@ export const approveTask = (taskId: string, b: { note?: string; edited_input?: R
     post<Record<string, unknown>>(`/admin/tasks/${taskId}/approve`, b);
 
 /**
- * Send back. The spec names the field `reason`; gravity-claw's tasks route
+ * Send back. The spec names the field `reason`; leapsandrebounds-ai-api's tasks route
  * reads `note`. Both are sent, so the reason lands whichever is read.
  */
 export const rejectTask = (taskId: string, reason: string) =>
@@ -356,7 +356,7 @@ export function postImage(p: Post): string | null {
     return p.creative?.url ?? null;
 }
 
-// ── Video (Social Studio Video, gravity-claw /admin/social/video) ───────────
+// ── Video (Social Studio Video, leapsandrebounds-ai-api /admin/social/video) ───────────
 
 const V = "/admin/social/video";
 
@@ -386,7 +386,7 @@ export interface VideoIdea {
     production?: "film" | "library";
     outline?: { hook: string; title_options: string[]; thumbnail: string; beats: string[]; length_min: number | null } | null;
 }
-/** What is breaking out on YouTube in our niche and next door (gravity-claw video/market.ts). */
+/** What is breaking out on YouTube in our niche and next door (leapsandrebounds-ai-api video/market.ts). */
 export interface MarketVideo {
     id: string; title: string; channel: string; channel_id: string; published: string; url: string;
     views: number; duration_s: number; subscribers: number | null; channel_median: number | null;

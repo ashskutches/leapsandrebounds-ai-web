@@ -7,7 +7,7 @@
  * 55 enabled routines was a curl — and 22 of them turned out to belong to agents that had
  * been deleted, so they had silently never run. Those are flagged "Agent missing" here.
  *
- * Writes go through the same gravity-claw endpoints the per-agent view uses:
+ * Writes go through the same leapsandrebounds-ai-api endpoints the per-agent view uses:
  *   PATCH /admin/routines/:id/toggle · POST /admin/routines (upsert) ·
  *   POST /admin/routines/:id/run · DELETE /admin/routines/:id
  * The runner re-reads cron and prompt on its 5-minute sync, so an edit takes effect

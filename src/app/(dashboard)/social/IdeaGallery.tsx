@@ -11,7 +11,7 @@
  * the three things she takes away: the file, the caption, the hashtags.
  *
  * Research prepares every idea it lands with one image and a caption
- * (gravity-claw social/prepare.ts). Ideas from before that, or whose image
+ * (leapsandrebounds-ai-api social/prepare.ts). Ideas from before that, or whose image
  * failed, show what is missing and can be prepared from here.
  */
 

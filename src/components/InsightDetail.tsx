@@ -55,7 +55,7 @@ interface HumanTask {
 /** An agent stopped, waiting on a person. Same rule as the board's chip — the
  *  server shares latestOpenQuestion() between the two so they cannot disagree. */
 interface WaitingOnHuman { id: string; question: string; asked_at: string; agent_name: string }
-/** Mirrors buildValue() in gravity-claw's utils/insight-board.ts. */
+/** Mirrors buildValue() in leapsandrebounds-ai-api's utils/insight-board.ts. */
 interface Value { amount: number | null; source: "measured" | "claimed" | null; basis: string | null }
 interface Insight {
   id: string; title: string; body: string | null; section: string; lane: string | null;
@@ -74,7 +74,7 @@ interface Insight {
  * The same two thresholds the board colours by — red past due, orange through
  * the last fifth of the allotted time. Duplicated here rather than plumbed
  * through because this page reads the raw row (GET /admin/insights/:id) while
- * the board reads the computed one; the rule itself lives in gravity-claw's
+ * the board reads the computed one; the rule itself lives in leapsandrebounds-ai-api's
  * utils/insight-due.ts and that is the copy to change first.
  *
  * The window is anchored on `due_set_at`, not `created_at`: allotted time is

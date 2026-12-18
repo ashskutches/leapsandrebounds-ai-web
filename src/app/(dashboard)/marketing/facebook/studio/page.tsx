@@ -2,7 +2,7 @@
 /**
  * Marketing → Facebook → Ad Studio: the library of every batch.
  *
- * Search, filter and sort happen in the browser over the whole list (gravity-claw
+ * Search, filter and sort happen in the browser over the whole list (leapsandrebounds-ai-api
  * returns up to 500 at once), so typing filters instantly. The filters live in the
  * URL, so the back button from a batch lands on the same view.
  *

@@ -17,7 +17,7 @@ const section = (name: string, impressions: number, c: number, is_required = fal
 const names = (rows: TestSection[]) => rows.map(r => r.name);
 
 test("a one-impression fluke does not outrank a proven converter", () => {
-  // gravity-claw ranks this pool on a Laplace-smoothed rate for exactly this
+  // leapsandrebounds-ai-api ranks this pool on a Laplace-smoothed rate for exactly this
   // reason: A is 2/41 = 4.9%, B is 401/2040 = 19.7%, so the server serves B.
   const sorted = sortSectionsByPerformance(
     [section("fluke", 1, 1), section("proven", 2000, 400)],

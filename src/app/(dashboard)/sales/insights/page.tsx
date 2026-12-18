@@ -10,7 +10,7 @@
  * `revenue` section from before spaces existed; rolling it up to Sales would have
  * silently moved historical insights off Website's board and onto this one on
  * deploy, with no record of the move. See the `legacy: []` note in
- * gravity-claw/src/utils/spaces.ts.
+ * leapsandrebounds-ai-api/src/utils/spaces.ts.
  */
 import InsightsBoard from "@/components/InsightsBoard";
 

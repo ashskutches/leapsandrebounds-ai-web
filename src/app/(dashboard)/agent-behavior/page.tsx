@@ -640,7 +640,7 @@ export default function AgentBehaviorPage() {
           <span style={{ fontSize: "12px", color: "#cbd5e1" }}>
             Waiting on a migration — <strong>{data.unavailable.join(", ")}</strong>{" "}
             {data.unavailable.length === 1 ? "does" : "do"} not exist on the bot yet, so those
-            sections are empty rather than genuinely quiet. They fill in on the next gravity-claw boot.
+            sections are empty rather than genuinely quiet. They fill in on the next API boot.
           </span>
         </div>
       )}

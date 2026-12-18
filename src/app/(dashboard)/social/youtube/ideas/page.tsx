@@ -4,7 +4,7 @@
  * Social → YouTube → Ideas.
  *
  * Top: what is breaking out on YouTube right now, in rebounding and the
- * niches next to it (gravity-claw video/market.ts). A breakout is a video at
+ * niches next to it (leapsandrebounds-ai-api video/market.ts). A breakout is a video at
  * 3x or more of its own channel's usual views, with real reach.
  *
  * Below: video ideas built from that, our own winners and viewer questions.

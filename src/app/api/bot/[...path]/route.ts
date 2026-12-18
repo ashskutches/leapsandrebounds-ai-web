@@ -1,9 +1,9 @@
 /**
- * Server-side proxy to the gravity-claw API.
+ * Server-side proxy to the leapsandrebounds.ai API (leapsandrebounds-ai-api).
  *
  * ## Why this exists
  *
- * `/admin/*` on gravity-claw had no authentication and CORS `*`. Measured
+ * `/admin/*` on leapsandrebounds-ai-api had no authentication and CORS `*`. Measured
  * 2026-08-11, `GET /admin/logistics/warranty` returned real customer email
  * addresses to an unauthenticated curl. DASHBOARD_PASSWORD gates this dashboard,
  * not the API the dashboard calls — and because `NEXT_PUBLIC_BOT_URL` is
@@ -115,7 +115,7 @@ const ADMIN_ONLY = [
  * Membership of the Discord is not authority to close somebody else's finding.
  *
  * ⚠️ This only bites for traffic that comes through this proxy. While
- * NEXT_PUBLIC_BOT_URL points straight at gravity-claw, a write sent the direct way
+ * NEXT_PUBLIC_BOT_URL points straight at leapsandrebounds-ai-api, a write sent the direct way
  * reaches none of it — see the DEPLOY ORDER note at the bottom, still on step 2.
  */
 const NOT_GUESTS: { pattern: RegExp; methods?: string[] }[] = [
@@ -445,9 +445,9 @@ export const dynamic = "force-dynamic";
 /**
  * ⚠️ DEPLOY ORDER
  *
- * 1. gravity-claw with ADMIN_AUTH_MODE=audit (blocks nothing, logs what it would)
+ * 1. leapsandrebounds-ai-api with ADMIN_AUTH_MODE=audit (blocks nothing, logs what it would)
  * 2. this proxy + BOT_API_KEY here, and the same value as ADMIN_API_KEY there
- * 3. NEXT_PUBLIC_BOT_URL=/api/bot on mission-control-v2 — traffic moves onto the
+ * 3. NEXT_PUBLIC_BOT_URL=/api/bot on leapsandrebounds-ai-web — traffic moves onto the
  *    proxy while the bot is still permissive, so a mistake shows up as a broken
  *    panel rather than a broken dashboard
  * 4. only once the audit log is clean: ADMIN_AUTH_MODE=enforce

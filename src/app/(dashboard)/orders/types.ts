@@ -1,6 +1,6 @@
 /**
- * Shapes returned by /admin/orders on gravity-claw.
- * Keep in sync with gravity-claw/src/routes/orders.ts.
+ * Shapes returned by /admin/orders on leapsandrebounds-ai-api.
+ * Keep in sync with leapsandrebounds-ai-api/src/routes/orders.ts.
  */
 
 export interface Money {

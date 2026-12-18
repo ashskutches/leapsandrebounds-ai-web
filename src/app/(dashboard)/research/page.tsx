@@ -14,7 +14,7 @@
  * They execute differently but read identically, so the page does not distinguish them
  * except where the extra detail (stage progress, self-grade) only exists for one.
  *
- * The method the agents follow lives in gravity-claw/.claude/skills/deep-research/SKILL.md.
+ * The method the agents follow lives in leapsandrebounds-ai-api/.claude/skills/deep-research/SKILL.md.
  * The confidence and grade fields rendered below are produced by that method — if you
  * change the report format there, change the parsers in routes/research.ts to match.
  */

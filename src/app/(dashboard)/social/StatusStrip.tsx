@@ -200,7 +200,7 @@ export default function StatusStrip({ research, toast }: { research: ResearchSta
 /**
  * Standing guidance: what the social manager would otherwise retype as a focus
  * every time. Saved on the server and given to every research run, scheduled
- * ones included (gravity-claw social/guidance.ts).
+ * ones included (leapsandrebounds-ai-api social/guidance.ts).
  */
 function GuidanceModal({ open, onClose, toast }: { open: boolean; onClose: () => void; toast: ToastFn }) {
     const [text, setText] = useState("");

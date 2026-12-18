@@ -602,7 +602,7 @@ function Campaigns({ period, nonce }: { period: string; nonce: number }) {
         try { j = JSON.parse(text); } catch { /* not JSON */ }
         if (!r.ok) {
           throw new Error(j?.error ?? (r.status === 404
-            ? "This view needs a gravity-claw deploy — /admin/profitability/ads is not live yet."
+            ? "This view needs an API deploy: /admin/profitability/ads is not live yet."
             : `HTTP ${r.status}`));
         }
         return j;

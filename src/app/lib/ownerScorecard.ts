@@ -1,7 +1,7 @@
 /**
  * Presentation rules for the Command Center's "At a glance" scorecard.
  *
- * The scoring itself happens on the bot (gravity-claw utils/command-scorecard.ts);
+ * The scoring itself happens on the bot (leapsandrebounds-ai-api utils/command-scorecard.ts);
  * this file only decides how a scored metric looks, so the colour a tile shows and
  * the words beside it cannot drift apart.
  *

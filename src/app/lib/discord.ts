@@ -18,7 +18,7 @@
  * removed from Discord still has a directory row. `active: false` is honoured as a
  * revocation, and POST /admin/team/sync keeps the roster current. See lib/directory.ts.
  *
- * The role ids below are still required config: gravity-claw reads the same two ids to
+ * The role ids below are still required config: leapsandrebounds-ai-api reads the same two ids to
  * seed existing role-holders' tiers on first sync, so shipping this did not demote
  * every current admin to guest.
  *
@@ -30,12 +30,12 @@
  * is ever relaxed, GUEST_PATHS in lib/access.ts must shrink in the same commit.
  *
  * We read the member's roles with the *user's own* OAuth token via the
- * `guilds.members.read` scope, not with the gravity-claw bot token. This service
+ * `guilds.members.read` scope, not with the leapsandrebounds-ai-api bot token. This service
  * therefore never holds a credential that can act as the bot, and a leak here cannot
  * post to Discord or read channels.
  *
  * Env:
- *   DISCORD_CLIENT_ID      the gravity-claw application's client id
+ *   DISCORD_CLIENT_ID      the leapsandrebounds-ai-api application's client id
  *   DISCORD_CLIENT_SECRET  from the Developer Portal -> OAuth2
  *   DISCORD_GUILD_ID       the primary server, whose roles decide access
  *   DISCORD_EXTRA_GUILD_IDS  optional, comma-separated. Membership of any of these
