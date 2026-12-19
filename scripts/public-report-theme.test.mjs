@@ -51,6 +51,7 @@ const KNOWN_DEAD_THEME_CSS = [
     "public/reports/claude/off-topic-half-million.html",
     "public/reports/claude/rebounder-funnel-rebuild.html",
     "public/reports/claude/sept-25-spike.html",
+    "public/reports/claude/where-the-sales-went.html",
 ];
 
 /** A selector keyed on the theme attribute — `[data-theme="dark"]`, `:not(…)`. */
