@@ -2,19 +2,18 @@
 /**
  * GuidedStudio: Image Studio for people who do not write prompts.
  *
- * Pick a rebounder and its angle, pick a person, answer a few questions by
- * clicking, pick a colour theme, and the scene is written for you. The scene
- * stays editable; the product rules do not. Those are added on the server on
- * every generation and are shown here read-only, so it is visible that nothing
- * typed in the scene box can change the rebounder.
+ * One panel, top to bottom: rebounder, person, scene, colours, prompt, generate.
+ * Everything has a sensible default, so the page can generate on the first click;
+ * the less common choices (angle, mood, framing, model) sit behind "More".
  *
- * All of the choices come from GET /admin/studio/options, so the questions,
- * themes and models are edited in one place (the API), not here.
+ * The scene is editable. The rebounder is not: its rules are added on the
+ * server on every generation and shown here read-only.
+ *
+ * Choices come from GET /admin/studio/options, so questions, themes and models
+ * are edited in one place (the API).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Check, Loader2, Lock, Plus, RefreshCw, Sparkles, Trash2, Upload, UserRound, Wand2, X, AlertCircle, ChevronDown,
-} from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Loader2, Lock, Plus, Sparkles, Trash2, Upload, UserRound, Wand2 } from "lucide-react";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
 
@@ -24,24 +23,24 @@ interface StudioModel { id: string; label: string; hint: string; maxRefs: number
 interface StudioOption { id: string; label: string; text: string }
 interface StudioQuestion { id: string; label: string; help: string; allowCustom: boolean; options: StudioOption[] }
 interface StudioTheme { id: string; name: string; description: string; swatches: string[] }
-interface StudioOptions {
-  models: StudioModel[]; default_model: string; questions: StudioQuestion[]; themes: StudioTheme[];
-  views: { view: string; label: string }[];
-}
+interface StudioOptions { models: StudioModel[]; default_model: string; questions: StudioQuestion[]; themes: StudioTheme[] }
 interface ProductAngle { view: string; label: string; image_url: string; count: number }
 interface StudioProduct {
   product_id: string; title: string; thumbnail: string | null; units: number | null; rank: number;
-  ref_count: number; colors: string[]; sizes: string[]; lines: string[]; angles: ProductAngle[];
+  ref_count: number; colors: string[]; sizes: string[]; angles: ProductAngle[];
 }
-interface Avatar { id: string; name: string; description: string; image_url: string; source: string }
+interface SetImage { id: string; url: string; view: string; color: string }
+interface ReferenceSet { id: string; name: string; thumbnail: string | null; colors: string[]; image_count: number; images: SetImage[] }
+interface Avatar { id: string; name: string; description: string; image_url: string }
 interface LockPreview {
-  matched: boolean; product: string | null; shot_type: string; warnings: string[]; sections: string[]; prompt: string;
+  matched: boolean; warnings: string[]; sections: string[]; prompt: string;
   references: { image_url: string; view: string | null }[];
 }
 
 export interface GuidedPayload {
   prompt: string;
   product_id?: string;
+  reference_set_id?: string;
   color?: string;
   size_label?: string;
   shot_type?: string;
@@ -50,10 +49,14 @@ export interface GuidedPayload {
   resolution: string;
   count: number;
   realism: boolean;
+  full_product: boolean;
   color_theme?: string;
   preferred_views?: string[];
   person_reference_url?: string;
 }
+
+/** What is picked as "the rebounder": a library product, or a set of hand-picked photos. */
+type Pick = { kind: "set"; id: string } | { kind: "product"; id: string };
 
 async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BOT_URL}${path}`, init);
@@ -61,7 +64,6 @@ async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new Error((json as { error?: string }).error ?? `Request failed (${res.status})`);
   return json as T;
 }
-
 const postJson = <T,>(path: string, body: unknown) =>
   getJson<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -69,42 +71,39 @@ const postJson = <T,>(path: string, body: unknown) =>
 function shortTitle(title: string): string {
   // Split on separators with a space around them, so "No-slip" stays whole.
   const t = title.split(/\s[|\-\u2013\u2014]\s|\s?\|\s?|,\s/)[0]!.trim();
-  return t.length > 44 ? `${t.slice(0, 42)}…` : t;
+  return t.length > 34 ? `${t.slice(0, 32)}…` : t;
 }
+// Judged on the short name: the socks listing says "for all rebounders" further along its title.
+const isRebounder = (p: { title: string }) => /rebounder|trampoline/i.test(shortTitle(p.title));
 
-/** The studio opens on the rebounders; accessories are one click away. */
-const isRebounder = (p: { title: string }) => /rebounder|trampoline/i.test(p.title);
+const FORMATS = [
+  { id: "square", label: "Square", size: "1024x1024", w: 14, h: 14 },
+  { id: "landscape", label: "Landscape", size: "1792x1024", w: 20, h: 12 },
+  { id: "portrait", label: "Portrait", size: "1024x1792", w: 11, h: 18 },
+] as const;
 
-const FORMAT_SIZES: Record<string, string> = { square: "1024x1024", landscape: "1792x1024", portrait: "1024x1792" };
+/** The dot shown for a frame or accent colour. */
+const COLOR_DOT: Record<string, string> = {
+  white: "#f3f3f0", silver: "#c9ccd1", grey: "#8d9299", black: "#1d1d1f", gold: "#d8a93f", mint: "#bfe5c8",
+  teal: "#6fd3cc", blue: "#3b82f6", navy: "#1e3a8a", green: "#22a35a", orange: "#f08a24", red: "#dc3b3b",
+  pink: "#ee7fb1", purple: "#8b5cf6", yellow: "#f4d03f",
+};
 
-// ── Small pieces ─────────────────────────────────────────────────────────────
+/** Asked up front. The rest wait behind "More options". */
+const MAIN_QUESTIONS = ["setting", "person", "light"];
+const DEFAULT_ANSWERS: Record<string, string> = { setting: "living_room", person: "bouncing", light: "morning", shot: "wide", format: "square" };
 
-function Step({ n, title, hint, children, aside }: {
-  n: number; title: string; hint?: string; children: React.ReactNode; aside?: React.ReactNode;
-}) {
+function Row({ label, children, action }: { label: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="gs-step">
-      <header className="gs-step-head">
-        <span className="gs-step-n">{n}</span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h3 className="gs-step-title">{title}</h3>
-          {hint && <p className="gs-step-hint">{hint}</p>}
-        </div>
-        {aside}
-      </header>
-      {children}
+    <section className="gs-row">
+      <div className="gs-row-label"><span>{label}</span>{action}</div>
+      <div className="gs-row-body">{children}</div>
     </section>
   );
 }
 
-function Chip({ active, onClick, children, title }: {
-  active: boolean; onClick: () => void; children: React.ReactNode; title?: string;
-}) {
-  return (
-    <button type="button" className={`gs-chip${active ? " is-on" : ""}`} onClick={onClick} aria-pressed={active} title={title}>
-      {children}
-    </button>
-  );
+function Chip({ active, onClick, children, title }: { active: boolean; onClick: () => void; children: React.ReactNode; title?: string }) {
+  return <button type="button" className={`gs-chip${active ? " is-on" : ""}`} onClick={onClick} aria-pressed={active} title={title}>{children}</button>;
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────
@@ -115,65 +114,70 @@ export default function GuidedStudio({ generating, onGenerate }: {
 }) {
   const [options, setOptions] = useState<StudioOptions | null>(null);
   const [products, setProducts] = useState<StudioProduct[]>([]);
-  const [rankedBy, setRankedBy] = useState<string>("");
+  const [sets, setSets] = useState<ReferenceSet[]>([]);
   const [avatars, setAvatars] = useState<Avatar[]>([]);
   const [avatarIdeas, setAvatarIdeas] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
 
-  // Choices
-  const [productId, setProductId] = useState<string>("");
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [showOthers, setShowOthers] = useState(false);
   const [views, setViews] = useState<string[]>([]);
+  const [anglesOpen, setAnglesOpen] = useState(false);
   const [color, setColor] = useState("");
-  const [sizeLabel, setSizeLabel] = useState("");
-  const [avatarId, setAvatarId] = useState<string>("");
+  const [avatarId, setAvatarId] = useState("");
   const [idea, setIdea] = useState("");
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>(DEFAULT_ANSWERS);
   const [customOpen, setCustomOpen] = useState<Record<string, boolean>>({});
-  const [themeId, setThemeId] = useState<string>("");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [themeId, setThemeId] = useState("");
   const [suggested, setSuggested] = useState<string[]>([]);
 
-  // Prompt
   const [scene, setScene] = useState("");
   const [sceneEdited, setSceneEdited] = useState(false);
   const [composing, setComposing] = useState(false);
   const [lock, setLock] = useState<LockPreview | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
 
-  // Output settings
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [model, setModel] = useState("");
   const [resolution, setResolution] = useState("1K");
   const [count, setCount] = useState(1);
   const [realism, setRealism] = useState(true);
 
-  // Avatar creation
+  const [addingAvatar, setAddingAvatar] = useState(false);
   const [newAvatar, setNewAvatar] = useState("");
   const [avatarBusy, setAvatarBusy] = useState<"" | "generate" | "upload" | "starter">("");
-  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const [refBusy, setRefBusy] = useState(false);
-  const [refNote, setRefNote] = useState<string | null>(null);
   const avatarFile = useRef<HTMLInputElement>(null);
   const refFile = useRef<HTMLInputElement>(null);
 
-  const product = useMemo(() => products.find(p => p.product_id === productId) ?? null, [products, productId]);
+  const product = useMemo(() => (pick?.kind === "product" ? products.find(p => p.product_id === pick.id) ?? null : null), [products, pick]);
+  const set = useMemo(() => (pick?.kind === "set" ? sets.find(s => s.id === pick.id) ?? null : null), [sets, pick]);
   const avatar = useMemo(() => avatars.find(a => a.id === avatarId) ?? null, [avatars, avatarId]);
   const theme = useMemo(() => options?.themes.find(t => t.id === themeId) ?? null, [options, themeId]);
   const noPerson = answers.person === "none";
+  const colors = set ? set.colors : product ? product.colors : [];
 
   const loadProducts = useCallback(async () => {
-    const out = await getJson<{ products: StudioProduct[]; ranked_by: string }>("/admin/studio/products");
+    const out = await getJson<{ products: StudioProduct[] }>("/admin/studio/products");
     setProducts(out.products);
-    setRankedBy(out.ranked_by);
     return out.products;
+  }, []);
+  const loadSets = useCallback(async () => {
+    const out = await getJson<{ sets: ReferenceSet[] }>("/admin/studio/reference-sets");
+    setSets(out.sets);
+    return out.sets;
   }, []);
 
   useEffect(() => {
     let dead = false;
     (async () => {
       try {
-        const [opts, prods, avs] = await Promise.all([
+        const [opts, prods, rsets, avs] = await Promise.all([
           getJson<StudioOptions>("/admin/studio/options"),
           loadProducts(),
+          loadSets(),
           getJson<{ avatars: Avatar[]; suggestions: string[] }>("/admin/studio/avatars"),
         ]);
         if (dead) return;
@@ -181,43 +185,41 @@ export default function GuidedStudio({ generating, onGenerate }: {
         setModel(opts.default_model);
         setAvatars(avs.avatars);
         setAvatarIdeas(avs.suggestions ?? []);
-        // The best seller is selected to begin with, so the page is never blank.
-        const first = prods.find(p => isRebounder(p) && p.angles.length > 0) ?? prods.find(isRebounder) ?? prods[0];
-        if (first) setProductId(first.product_id);
+        // Hand-picked photos come first: they are the ones that show the legs clearly.
+        const firstSet = rsets.find(s => s.image_count > 0);
+        const firstProduct = prods.find(p => isRebounder(p) && p.angles.length > 0) ?? prods.find(isRebounder) ?? prods[0];
+        if (firstSet) setPick({ kind: "set", id: firstSet.id });
+        else if (firstProduct) setPick({ kind: "product", id: firstProduct.product_id });
       } catch (err) {
         if (!dead) setLoadError(err instanceof Error ? err.message : "Could not load Image Studio");
       }
     })();
     return () => { dead = true; };
-  }, [loadProducts]);
+  }, [loadProducts, loadSets]);
 
-  // A new product: its own angles, colours and sizes.
-  useEffect(() => { setViews([]); setColor(""); setSizeLabel(""); }, [productId]);
+  // A different rebounder has its own colours and angles.
+  const pickKey = pick ? `${pick.kind}:${pick.id}` : "";
+  useEffect(() => { setViews([]); setColor(""); setAnglesOpen(false); }, [pickKey]);
+  // A set is one frame colour per image, so one is always chosen.
+  useEffect(() => { if (set && !color && set.colors[0]) setColor(set.colors[0]); }, [set, color]);
 
-  const setAnswer = (qid: string, value: string) =>
-    setAnswers(prev => {
-      const next = { ...prev };
-      if (next[qid] === value) delete next[qid]; else next[qid] = value;
-      return next;
-    });
+  const setAnswer = (qid: string, value: string) => setAnswers(prev => ({ ...prev, [qid]: value }));
 
-  // ── Theme suggestions, as the idea takes shape ─────────────────────────────
+  // ── Theme suggestions ──────────────────────────────────────────────────────
   const answersKey = JSON.stringify(answers);
   useEffect(() => {
-    if (!idea.trim() && Object.keys(answers).length === 0) { setSuggested([]); return; }
     const t = setTimeout(async () => {
       try {
-        const out = await postJson<{ themes: StudioTheme[] }>("/admin/studio/themes/suggest", { idea, answers });
+        const out = await postJson<{ themes: StudioTheme[] }>("/admin/studio/themes/suggest", { idea, answers, ai: !!idea.trim() });
         setSuggested(out.themes.map(x => x.id));
-      } catch { /* suggestions are a convenience; the full list is always there */ }
+      } catch { /* the full list is always there */ }
     }, 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idea, answersKey]);
 
-  // ── The scene, rebuilt from the choices until somebody edits it ────────────
+  // ── The scene, rewritten from the choices until somebody edits it ──────────
   const compose = useCallback(async (polish: boolean) => {
-    if (!idea.trim() && Object.keys(answers).length === 0 && !avatarId) return;
     setComposing(true);
     try {
       const out = await postJson<{ scene: string }>("/admin/studio/compose", {
@@ -225,60 +227,63 @@ export default function GuidedStudio({ generating, onGenerate }: {
       });
       setScene(out.scene);
       setSceneEdited(false);
-    } catch { /* keep whatever is in the box */ }
+    } catch { /* keep what is in the box */ }
     setComposing(false);
   }, [idea, answers, avatarId]);
 
   useEffect(() => {
-    if (sceneEdited) return;
-    const t = setTimeout(() => { void compose(false); }, 500);
+    if (sceneEdited || !options) return;
+    const t = setTimeout(() => { void compose(false); }, 450);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idea, answersKey, avatarId, sceneEdited]);
+  }, [idea, answersKey, avatarId, sceneEdited, options]);
 
-  const shotType = useMemo(() => {
-    if (answers.shot === "detail") return "detail";
-    if (answers.shot === "banner") return "banner";
-    if (noPerson) return "packshot";
-    return "lifestyle";
-  }, [answers.shot, noPerson]);
-
+  const shotType = answers.shot === "detail" ? "detail" : answers.shot === "banner" ? "banner" : noPerson ? "packshot" : "lifestyle";
   const personUrl = avatar && !noPerson ? avatar.image_url : "";
+  const format = FORMATS.find(f => f.id === answers.format) ?? FORMATS[0];
 
-  // ── What the server will add: the product lock, read-only ──────────────────
+  /** The part of a request that says which rebounder, and how it must look. */
+  const productFields = useMemo(() => ({
+    ...(set ? { reference_set_id: set.id } : {}),
+    ...(product ? { product_id: product.product_id } : {}),
+    ...(color ? { color } : {}),
+    ...(views.length && product ? { preferred_views: views } : {}),
+    ...(personUrl ? { person_reference_url: personUrl } : {}),
+    ...(theme ? { color_theme: theme.description } : {}),
+    shot_type: shotType,
+    realism,
+    full_product: shotType !== "detail",
+  }), [set, product, color, views, personUrl, theme, shotType, realism]);
+
+  // ── What the server adds: the rebounder lock, read-only ────────────────────
   useEffect(() => {
-    if (!scene.trim() || !productId) { setLock(null); return; }
+    if (!scene.trim() || !pick) { setLock(null); return; }
     const t = setTimeout(async () => {
       try {
-        const out = await postJson<LockPreview>("/admin/generate/preview", {
-          prompt: scene.trim(), product_id: productId, shot_type: shotType,
-          ...(color ? { color } : {}), ...(sizeLabel ? { size_label: sizeLabel } : {}),
-          ...(views.length ? { preferred_views: views } : {}),
-          ...(personUrl ? { person_reference_url: personUrl } : {}),
-          ...(theme ? { color_theme: theme.description } : {}),
-          realism,
-        });
+        const out = await postJson<LockPreview>("/admin/generate/preview", { prompt: scene.trim(), ...productFields });
         setLock(out.matched ? out : null);
       } catch { setLock(null); }
     }, 700);
     return () => clearTimeout(t);
-  }, [scene, productId, shotType, color, sizeLabel, views, personUrl, theme, realism]);
+  }, [scene, pick, productFields]);
 
   // ── Avatars ────────────────────────────────────────────────────────────────
+  const fail = (err: unknown, fallback: string) => setNote({ text: err instanceof Error ? err.message : fallback, bad: true });
+
   const makeAvatar = async () => {
     if (!newAvatar.trim() || avatarBusy) return;
-    setAvatarBusy("generate"); setAvatarError(null);
+    setAvatarBusy("generate"); setNote(null);
     try {
       const out = await postJson<{ avatar: Avatar }>("/admin/studio/avatars/generate", { description: newAvatar });
       setAvatars(prev => [out.avatar, ...prev]);
       setAvatarId(out.avatar.id);
-      setNewAvatar("");
-    } catch (err) { setAvatarError(err instanceof Error ? err.message : "Could not make the avatar"); }
+      setNewAvatar(""); setAddingAvatar(false);
+    } catch (err) { fail(err, "Could not make the avatar"); }
     setAvatarBusy("");
   };
 
   const uploadAvatar = async (file: File) => {
-    setAvatarBusy("upload"); setAvatarError(null);
+    setAvatarBusy("upload"); setNote(null);
     try {
       const form = new FormData();
       form.append("file", file);
@@ -287,17 +292,18 @@ export default function GuidedStudio({ generating, onGenerate }: {
       const out = await getJson<{ avatar: Avatar }>("/admin/studio/avatars/upload", { method: "POST", body: form });
       setAvatars(prev => [out.avatar, ...prev]);
       setAvatarId(out.avatar.id);
-    } catch (err) { setAvatarError(err instanceof Error ? err.message : "Upload failed"); }
+      setAddingAvatar(false);
+    } catch (err) { fail(err, "Upload failed"); }
     setAvatarBusy("");
   };
 
   const makeStarterSet = async () => {
-    setAvatarBusy("starter"); setAvatarError(null);
+    setAvatarBusy("starter"); setNote(null);
     try {
       const out = await getJson<{ avatars: Avatar[]; failed: string[] }>("/admin/studio/avatars/starter", { method: "POST" });
       setAvatars(out.avatars);
-      if (out.failed?.length) setAvatarError(`${out.failed.length} could not be made. The rest are saved.`);
-    } catch (err) { setAvatarError(err instanceof Error ? err.message : "Could not make the starter set"); }
+      if (out.failed?.length) setNote({ text: `${out.failed.length} could not be made. The rest are saved.`, bad: true });
+    } catch (err) { fail(err, "Could not make the starter set"); }
     setAvatarBusy("");
   };
 
@@ -306,357 +312,301 @@ export default function GuidedStudio({ generating, onGenerate }: {
       await getJson(`/admin/studio/avatars/${id}`, { method: "DELETE" });
       setAvatars(prev => prev.filter(a => a.id !== id));
       if (avatarId === id) setAvatarId("");
-    } catch (err) { setAvatarError(err instanceof Error ? err.message : "Could not remove the avatar"); }
+    } catch (err) { fail(err, "Could not remove the avatar"); }
   };
 
-  // ── A new photo of the rebounder, saved to its references ──────────────────
+  // ── A new photo of the rebounder, saved straight away ──────────────────────
   const uploadRef = async (file: File) => {
-    if (!product) return;
-    setRefBusy(true); setRefNote(null);
+    if (!pick) return;
+    setRefBusy(true); setNote(null);
     try {
       const form = new FormData();
       form.append("file", file);
-      form.append("product_title", product.title);
-      await getJson(`/admin/products/refs/${product.product_id}/upload`, { method: "POST", body: form });
-      setRefNote("Saved to this rebounder's reference photos. Its angle is labelled in the background and appears here shortly.");
-      await loadProducts();
-    } catch (err) { setRefNote(err instanceof Error ? err.message : "Upload failed"); }
+      if (set) {
+        form.append("color", color);
+        form.append("view", "hero_three_quarter");
+        await getJson(`/admin/studio/reference-sets/${set.id}/upload`, { method: "POST", body: form });
+        await loadSets();
+        setNote({ text: `Photo saved to "${set.name}"${color ? ` as ${color}` : ""}. It is used from the next image.` });
+      } else if (product) {
+        form.append("product_title", product.title);
+        await getJson(`/admin/products/refs/${product.product_id}/upload`, { method: "POST", body: form });
+        await loadProducts();
+        setNote({ text: "Photo saved to this product. Its angle is labelled in the background." });
+      }
+    } catch (err) { fail(err, "Upload failed"); }
     setRefBusy(false);
   };
 
-  const canGenerate = !!scene.trim() && !!productId && !generating;
-
+  const canGenerate = !!scene.trim() && !!pick && !generating;
   const submit = () => {
     if (!canGenerate) return;
     onGenerate({
       prompt: scene.trim(),
-      product_id: productId,
-      shot_type: shotType,
       engine: model || options?.default_model || "gpt-image-2",
-      size: FORMAT_SIZES[answers.format ?? ""] ?? "1024x1024",
+      size: format.size,
       resolution: count > 1 ? "1K" : resolution,
       count,
-      realism,
-      ...(color ? { color } : {}),
-      ...(sizeLabel ? { size_label: sizeLabel } : {}),
-      ...(views.length ? { preferred_views: views } : {}),
-      ...(personUrl ? { person_reference_url: personUrl } : {}),
-      ...(theme ? { color_theme: theme.description } : {}),
+      ...productFields,
     });
   };
 
   if (loadError) {
-    return (
-      <div className="gs-error" role="alert">
-        <AlertCircle size={15} />
-        <span>Image Studio could not load: {loadError}</span>
-        <style>{CSS}</style>
-      </div>
-    );
+    return <div className="gs-state gs-state-bad" role="alert"><AlertCircle size={15} /> Image Studio could not load: {loadError}<style>{CSS}</style></div>;
   }
   if (!options) {
-    return (
-      <div className="gs-loading"><Loader2 size={16} className="gs-spin" /> Loading the studio…<style>{CSS}</style></div>
-    );
+    return <div className="gs-state"><Loader2 size={15} className="gs-spin" /> Loading the studio…<style>{CSS}</style></div>;
   }
 
   const rebounders = products.filter(isRebounder);
-  const others = rebounders.length ? products.length - rebounders.length : 0;
-  const shown = showAll || !rebounders.length ? products : rebounders;
+  const others = products.filter(p => !isRebounder(p));
+  const shownProducts = showOthers ? products : rebounders.length ? rebounders : products;
+  const questions = options.questions.filter(q => q.id !== "format");
+  const visibleQuestions = questions.filter(q => moreOpen || MAIN_QUESTIONS.includes(q.id));
   const themeOrder = [...suggested, ...options.themes.map(t => t.id).filter(id => !suggested.includes(id))];
   const currentModel = options.models.find(m => m.id === model);
+  const setThumbs = set ? set.images.filter(i => !color || i.color === color).slice(0, 6) : [];
 
   return (
     <div className="gs">
-      {/* 1 ── Trampoline ─────────────────────────────────────────────────── */}
-      <Step n={1} title="Choose the rebounder"
-        hint={rankedBy === "units_90d" ? "Best sellers first, by units sold in the last 90 days." : "Rebounders with the most reference photos first."}>
-        <div className="gs-products">
-          {shown.map(p => (
-            <button key={p.product_id} type="button" onClick={() => setProductId(p.product_id)}
-              className={`gs-product${p.product_id === productId ? " is-on" : ""}`} aria-pressed={p.product_id === productId}>
-              <div className="gs-product-img">
+      {/* ── Rebounder ─────────────────────────────────────────────────────── */}
+      <Row label="Rebounder">
+        <div className="gs-cards">
+          {sets.filter(s => s.image_count > 0).map(s => {
+            const on = pick?.kind === "set" && pick.id === s.id;
+            return (
+              <button key={s.id} type="button" className={`gs-card${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => setPick({ kind: "set", id: s.id })}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {p.thumbnail ? <img src={p.thumbnail} alt="" loading="lazy" /> : <span>No photo</span>}
-                {p.rank === 1 && p.units !== null && <em>Best seller</em>}
-                {p.product_id === productId && <i><Check size={12} /></i>}
-              </div>
-              <strong>{shortTitle(p.title)}</strong>
-              <small>
-                {p.units !== null ? `${p.units.toLocaleString()} sold · ` : ""}{p.ref_count} reference photo{p.ref_count === 1 ? "" : "s"}
-              </small>
-            </button>
-          ))}
+                <span className="gs-card-img">{s.thumbnail && <img src={s.thumbnail} alt="" loading="lazy" />}{on && <i><Check size={11} /></i>}</span>
+                <strong>{s.name}</strong>
+                <small>{s.image_count} photos · exact legs</small>
+              </button>
+            );
+          })}
+          {shownProducts.map(p => {
+            const on = pick?.kind === "product" && pick.id === p.product_id;
+            return (
+              <button key={p.product_id} type="button" className={`gs-card${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => setPick({ kind: "product", id: p.product_id })}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <span className="gs-card-img">{p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" />}{on && <i><Check size={11} /></i>}</span>
+                <strong>{shortTitle(p.title)}</strong>
+                <small>{p.units !== null ? `${p.units.toLocaleString()} sold in 90 days` : `${p.ref_count} photos`}</small>
+              </button>
+            );
+          })}
         </div>
-        {others > 0 && (
-          <button type="button" className="gs-more" onClick={() => setShowAll(v => !v)}>
-            {showAll ? "Show rebounders only" : `Show ${others} other product${others === 1 ? "" : "s"}`}
-          </button>
-        )}
 
-        {product && (
-          <div className="gs-sub">
-            <div className="gs-row">
-              <span className="gs-label">Angle</span>
-              {product.angles.length === 0 && <span className="gs-muted">No labelled angles for this product yet. All its reference photos are used.</span>}
-              <div className="gs-angles">
-                {product.angles.map(a => {
-                  const on = views.includes(a.view);
-                  return (
-                    <button key={a.view} type="button" className={`gs-angle${on ? " is-on" : ""}`} aria-pressed={on}
-                      onClick={() => setViews(prev => on ? prev.filter(v => v !== a.view) : [...prev, a.view])}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={a.image_url} alt="" loading="lazy" />
-                      <span>{a.label}</span>
-                      {on && <i>{views.indexOf(a.view) + 1}</i>}
-                    </button>
-                  );
-                })}
-                <button type="button" className="gs-angle gs-angle-add" onClick={() => refFile.current?.click()} disabled={refBusy}>
-                  {refBusy ? <Loader2 size={16} className="gs-spin" /> : <Upload size={16} />}
-                  <span>Add a photo</span>
+        <div className="gs-line">
+          {colors.length > 0 && (
+            <div className="gs-dots" role="group" aria-label={set ? "Frame colour" : "Colour"}>
+              {!set && <Chip active={!color} onClick={() => setColor("")}>Any colour</Chip>}
+              {colors.map(c => (
+                <button key={c} type="button" className={`gs-dot${color === c ? " is-on" : ""}`} aria-pressed={color === c} onClick={() => setColor(c)} title={c}>
+                  <span style={{ background: COLOR_DOT[c] ?? "#888" }} />{c}
                 </button>
-                <input ref={refFile} type="file" accept="image/jpeg,image/png,image/webp" hidden
-                  onChange={e => { const f = e.target.files?.[0]; if (f) void uploadRef(f); e.target.value = ""; }} />
-              </div>
+              ))}
             </div>
-            {views.length > 0 && <p className="gs-muted">The angle you pick first leads. Every other angle is still sent, so the rebounder stays accurate.</p>}
-            {refNote && <p className="gs-note">{refNote}</p>}
+          )}
+          <span className="gs-spacer" />
+          {product && product.angles.length > 0 && (
+            <button type="button" className="gs-link" onClick={() => setAnglesOpen(o => !o)}>{anglesOpen ? "Hide angles" : views.length ? `Angle: ${views.length} picked` : "Pick an angle"}</button>
+          )}
+          <button type="button" className="gs-link" onClick={() => refFile.current?.click()} disabled={refBusy}>
+            {refBusy ? <Loader2 size={12} className="gs-spin" /> : <Upload size={12} />} Add a photo
+          </button>
+          {others.length > 0 && (
+            <button type="button" className="gs-link" onClick={() => setShowOthers(v => !v)}>{showOthers ? "Rebounders only" : "Other products"}</button>
+          )}
+          <input ref={refFile} type="file" accept="image/jpeg,image/png,image/webp" hidden
+            onChange={e => { const f = e.target.files?.[0]; if (f) void uploadRef(f); e.target.value = ""; }} />
+        </div>
 
-            {(product.colors.length > 0 || product.sizes.length > 0) && (
-              <div className="gs-row gs-row-wrap">
-                {product.colors.length > 0 && (
-                  <div className="gs-inline">
-                    <span className="gs-label">Colour</span>
-                    <Chip active={!color} onClick={() => setColor("")}>As photographed</Chip>
-                    {product.colors.map(c => <Chip key={c} active={color === c} onClick={() => setColor(c)}>{c}</Chip>)}
-                  </div>
-                )}
-                {product.sizes.length > 0 && (
-                  <div className="gs-inline">
-                    <span className="gs-label">Size</span>
-                    <Chip active={!sizeLabel} onClick={() => setSizeLabel("")}>Any</Chip>
-                    {["40", "48"].map(s => <Chip key={s} active={sizeLabel === s} onClick={() => setSizeLabel(s)}>{s}&quot;</Chip>)}
-                  </div>
-                )}
-              </div>
-            )}
+        {set && setThumbs.length > 0 && (
+          <div className="gs-thumbs" aria-label="Reference photos used">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {setThumbs.map(i => <img key={i.id} src={i.url} alt={i.view.replace(/_/g, " ")} title={i.view.replace(/_/g, " ")} loading="lazy" />)}
+            <span>These photos define the rebounder. Legs, frame and wordmark are copied from them.</span>
           </div>
         )}
-      </Step>
 
-      {/* 2 ── Avatar ─────────────────────────────────────────────────────── */}
-      <Step n={2} title="Choose the person" hint="The person you pick appears in the photo. Skip this for a new, unnamed person.">
+        {product && anglesOpen && (
+          <div className="gs-angles">
+            {product.angles.map(a => {
+              const on = views.includes(a.view);
+              return (
+                <button key={a.view} type="button" className={`gs-angle${on ? " is-on" : ""}`} aria-pressed={on}
+                  onClick={() => setViews(prev => on ? prev.filter(v => v !== a.view) : [...prev, a.view])}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={a.image_url} alt="" loading="lazy" /><span>{a.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </Row>
+
+      {/* ── Person ────────────────────────────────────────────────────────── */}
+      <Row label="Person">
         <div className="gs-avatars">
-          <button type="button" className={`gs-avatar gs-avatar-none${!avatarId ? " is-on" : ""}`} onClick={() => setAvatarId("")} aria-pressed={!avatarId}>
-            <div><UserRound size={22} /></div>
-            <span>Anyone</span>
+          <button type="button" className={`gs-avatar${!avatarId ? " is-on" : ""}`} onClick={() => setAvatarId("")} aria-pressed={!avatarId}>
+            <span className="gs-avatar-ph"><UserRound size={20} /></span><small>Anyone</small>
           </button>
           {avatars.map(a => (
             <div key={a.id} className={`gs-avatar${a.id === avatarId ? " is-on" : ""}`}>
               <button type="button" onClick={() => setAvatarId(a.id)} aria-pressed={a.id === avatarId} title={a.description}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={a.image_url} alt={a.description} loading="lazy" />
-                <span>{a.name}</span>
+                <img src={a.image_url} alt={a.description} loading="lazy" /><small>{a.name}</small>
               </button>
-              <button type="button" className="gs-avatar-x" onClick={() => void deleteAvatar(a.id)} aria-label={`Remove ${a.name}`}>
-                <Trash2 size={11} />
-              </button>
+              <button type="button" className="gs-avatar-x" onClick={() => void deleteAvatar(a.id)} aria-label={`Remove ${a.name}`}><Trash2 size={10} /></button>
             </div>
           ))}
+          <button type="button" className="gs-avatar" onClick={() => setAddingAvatar(v => !v)} aria-expanded={addingAvatar}>
+            <span className="gs-avatar-ph gs-avatar-add"><Plus size={20} /></span><small>New</small>
+          </button>
         </div>
 
-        {avatars.length === 0 && (
-          <div className="gs-empty">
-            <span>No avatars yet.</span>
-            <button type="button" className="gs-btn" onClick={() => void makeStarterSet()} disabled={!!avatarBusy}>
-              {avatarBusy === "starter" ? <><Loader2 size={13} className="gs-spin" /> Making six people, about two minutes…</> : <><Sparkles size={13} /> Create a starter set of six</>}
+        {addingAvatar && (
+          <div className="gs-add">
+            <input autoFocus value={newAvatar} onChange={e => setNewAvatar(e.target.value)} maxLength={220}
+              placeholder="Describe the person, e.g. a woman in her 50s with short grey hair"
+              onKeyDown={e => { if (e.key === "Enter") void makeAvatar(); }} aria-label="Describe a new person" />
+            <button type="button" className="gs-btn" onClick={() => void makeAvatar()} disabled={!newAvatar.trim() || !!avatarBusy}>
+              {avatarBusy === "generate" ? <><Loader2 size={13} className="gs-spin" /> Making…</> : "Generate"}
             </button>
+            <button type="button" className="gs-btn gs-btn-quiet" onClick={() => avatarFile.current?.click()} disabled={!!avatarBusy}>
+              {avatarBusy === "upload" ? <Loader2 size={13} className="gs-spin" /> : <Upload size={13} />} Upload
+            </button>
+            <input ref={avatarFile} type="file" accept="image/jpeg,image/png,image/webp" hidden
+              onChange={e => { const f = e.target.files?.[0]; if (f) void uploadAvatar(f); e.target.value = ""; }} />
+            {!newAvatar && avatarIdeas.length > 0 && (
+              <div className="gs-ideas">{avatarIdeas.slice(0, 3).map(s => <button key={s} type="button" onClick={() => setNewAvatar(s)}>{s}</button>)}</div>
+            )}
+            {avatars.length === 0 && (
+              <button type="button" className="gs-link" onClick={() => void makeStarterSet()} disabled={!!avatarBusy}>
+                {avatarBusy === "starter" ? <><Loader2 size={12} className="gs-spin" /> Making six people, about two minutes…</> : "Or create a starter set of six people"}
+              </button>
+            )}
           </div>
         )}
+      </Row>
 
-        <div className="gs-newavatar">
-          <input value={newAvatar} onChange={e => setNewAvatar(e.target.value)} maxLength={220}
-            placeholder="Describe a new person, e.g. a woman in her 50s with short grey hair"
-            onKeyDown={e => { if (e.key === "Enter") void makeAvatar(); }} aria-label="Describe a new avatar" />
-          <button type="button" className="gs-btn" onClick={() => void makeAvatar()} disabled={!newAvatar.trim() || !!avatarBusy}>
-            {avatarBusy === "generate" ? <><Loader2 size={13} className="gs-spin" /> Making…</> : <><Plus size={13} /> Generate</>}
-          </button>
-          <button type="button" className="gs-btn gs-btn-ghost" onClick={() => avatarFile.current?.click()} disabled={!!avatarBusy}>
-            {avatarBusy === "upload" ? <Loader2 size={13} className="gs-spin" /> : <Upload size={13} />} Upload
-          </button>
-          <input ref={avatarFile} type="file" accept="image/jpeg,image/png,image/webp" hidden
-            onChange={e => { const f = e.target.files?.[0]; if (f) void uploadAvatar(f); e.target.value = ""; }} />
-        </div>
-        {avatarIdeas.length > 0 && !newAvatar && (
-          <div className="gs-ideas">
-            {avatarIdeas.slice(0, 4).map(s => <button key={s} type="button" onClick={() => setNewAvatar(s)}>{s}</button>)}
-          </div>
-        )}
-        {avatarError && <p className="gs-note gs-note-bad">{avatarError}</p>}
-        {avatar && noPerson && <p className="gs-note">“No person” is selected below, so {avatar.name} will not appear.</p>}
-      </Step>
-
-      {/* 3 ── Idea and questions ─────────────────────────────────────────── */}
-      <Step n={3} title="Describe the idea" hint="Type a simple idea, click answers, or both.">
-        <textarea className="gs-idea" value={idea} onChange={e => setIdea(e.target.value)} rows={2} maxLength={600}
-          placeholder="A simple idea, e.g. mum getting a quick bounce in before the school run" aria-label="Your idea" />
-        <div className="gs-questions">
-          {options.questions.map(q => {
+      {/* ── Scene ─────────────────────────────────────────────────────────── */}
+      <Row label="Scene">
+        <input className="gs-idea" value={idea} onChange={e => setIdea(e.target.value)} maxLength={600}
+          placeholder="Optional: a simple idea, e.g. a quick bounce before the school run" aria-label="Your idea" />
+        <div className="gs-qs">
+          {visibleQuestions.map(q => {
             const value = answers[q.id] ?? "";
             const isCustom = !!value && !q.options.some(o => o.id === value);
             return (
               <div key={q.id} className="gs-q">
-                <span className="gs-label" title={q.help}>{q.label}</span>
+                <span title={q.help}>{q.label}</span>
                 <div className="gs-chips">
                   {q.options.map(o => (
-                    <Chip key={o.id} active={value === o.id} title={o.text || undefined}
-                      onClick={() => { setAnswer(q.id, o.id); setCustomOpen(p => ({ ...p, [q.id]: false })); }}>
-                      {o.label}
-                    </Chip>
+                    <Chip key={o.id} active={value === o.id} onClick={() => { setAnswer(q.id, o.id); setCustomOpen(p => ({ ...p, [q.id]: false })); }}>{o.label}</Chip>
                   ))}
                   {q.allowCustom && (customOpen[q.id] || isCustom ? (
-                    <input className="gs-custom" autoFocus={!isCustom} value={isCustom ? value : ""} maxLength={300}
-                      placeholder="Type your own" aria-label={`${q.label} (your own answer)`}
-                      onChange={e => setAnswers(prev => {
-                        const next = { ...prev };
-                        if (e.target.value) next[q.id] = e.target.value; else delete next[q.id];
-                        return next;
-                      })} />
+                    <input className="gs-custom" autoFocus={!isCustom} value={isCustom ? value : ""} maxLength={300} placeholder="Type your own"
+                      aria-label={`${q.label} (your own answer)`} onChange={e => setAnswer(q.id, e.target.value)} />
                   ) : (
-                    <button type="button" className="gs-chip gs-chip-add" onClick={() => setCustomOpen(p => ({ ...p, [q.id]: true }))}>
-                      <Plus size={11} /> Other
-                    </button>
+                    <button type="button" className="gs-chip gs-chip-add" onClick={() => setCustomOpen(p => ({ ...p, [q.id]: true }))}>Other</button>
                   ))}
                 </div>
               </div>
             );
           })}
         </div>
-      </Step>
+        <button type="button" className="gs-link" onClick={() => setMoreOpen(o => !o)}>{moreOpen ? "Fewer options" : "More options (mood, framing)"}</button>
+      </Row>
 
-      {/* 4 ── Colour theme ───────────────────────────────────────────────── */}
-      <Step n={4} title="Pick a colour theme" hint="For the room, clothes and light. The rebounder keeps its own colours.">
+      {/* ── Colours ───────────────────────────────────────────────────────── */}
+      <Row label="Colours">
         <div className="gs-themes">
           <button type="button" className={`gs-theme${!themeId ? " is-on" : ""}`} onClick={() => setThemeId("")} aria-pressed={!themeId}>
-            <div className="gs-swatches gs-swatches-none" />
-            <strong>No theme</strong>
+            <span className="gs-sw gs-sw-none" />Natural
           </button>
           {themeOrder.map(id => {
             const t = options.themes.find(x => x.id === id);
             if (!t) return null;
             return (
-              <button key={t.id} type="button" className={`gs-theme${themeId === t.id ? " is-on" : ""}`}
-                onClick={() => setThemeId(t.id)} aria-pressed={themeId === t.id} title={t.description}>
-                <div className="gs-swatches">{t.swatches.map(s => <span key={s} style={{ background: s }} />)}</div>
-                <strong>{t.name}</strong>
-                {suggested.includes(t.id) && <em>Suggested</em>}
+              <button key={t.id} type="button" className={`gs-theme${themeId === t.id ? " is-on" : ""}`} onClick={() => setThemeId(t.id)}
+                aria-pressed={themeId === t.id} title={`${t.description}${suggested.includes(t.id) ? " (suggested for this scene)" : ""}`}>
+                <span className="gs-sw">{t.swatches.map(s => <i key={s} style={{ background: s }} />)}</span>{t.name}
+                {suggested.includes(t.id) && <b aria-label="Suggested" />}
               </button>
             );
           })}
         </div>
-      </Step>
+        <p className="gs-hint">For the room, clothes and light. The rebounder keeps its own colours. A dot marks the ones suggested for your scene.</p>
+      </Row>
 
-      {/* 5 ── Prompt ─────────────────────────────────────────────────────── */}
-      <Step n={5} title="Check the prompt" hint="Written from your choices. Edit it freely; it only describes the scene."
-        aside={
-          <div className="gs-aside">
-            <button type="button" className="gs-btn gs-btn-ghost" onClick={() => void compose(false)} disabled={composing} title="Rebuild from your choices">
-              <RefreshCw size={12} className={composing ? "gs-spin" : ""} /> Rebuild
-            </button>
-            <button type="button" className="gs-btn" onClick={() => void compose(true)} disabled={composing}>
-              {composing ? <Loader2 size={12} className="gs-spin" /> : <Wand2 size={12} />} Write it naturally
-            </button>
-          </div>
-        }>
-        <div className="gs-prompt">
-          <div className="gs-attached">
-            {(product && (views.length ? product.angles.filter(a => views.includes(a.view)) : product.angles.slice(0, 1))).map(a => (
-              <figure key={a.view} title={`Rebounder, ${a.label.toLowerCase()}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={a.image_url} alt="" /><figcaption>{a.label}</figcaption>
-              </figure>
-            ))}
-            {avatar && !noPerson && (
-              <figure title={avatar.description}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={avatar.image_url} alt="" /><figcaption>{avatar.name}</figcaption>
-                <button type="button" onClick={() => setAvatarId("")} aria-label={`Remove ${avatar.name}`}><X size={9} /></button>
-              </figure>
-            )}
-            {theme && (
-              <figure title={theme.description}>
-                <div className="gs-swatches gs-swatches-fig">{theme.swatches.map(s => <span key={s} style={{ background: s }} />)}</div>
-                <figcaption>{theme.name}</figcaption>
-                <button type="button" onClick={() => setThemeId("")} aria-label="Remove the colour theme"><X size={9} /></button>
-              </figure>
-            )}
-          </div>
-          <textarea value={scene} rows={5} aria-label="Scene prompt"
-            placeholder="Your scene appears here as you choose. You can also just type one."
-            onChange={e => { setScene(e.target.value); setSceneEdited(true); }} />
-          {sceneEdited && <p className="gs-muted">You edited this, so it will not be rewritten when you change an answer. Use Rebuild to start again from your choices.</p>}
-        </div>
-
-        <div className={`gs-lock${lock ? "" : " is-idle"}`}>
-          <button type="button" className="gs-lock-head" onClick={() => setLockOpen(o => !o)} aria-expanded={lockOpen}>
-            <Lock size={13} />
-            <strong>Rebounder lock</strong>
-            <span>
-              {lock
-                ? `Always added: same legs, frame, mat, colours and wordmark, from ${lock.references.length} reference photo${lock.references.length === 1 ? "" : "s"}.`
-                : "Added to every image. It appears here once there is a scene."}
-            </span>
-            <ChevronDown size={13} style={{ transform: lockOpen ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
-          </button>
-          {lock && lockOpen && (
-            <div className="gs-lock-body">
-              <p>These parts are written by the system and cannot be edited here. Only the scene, the angle, the light and the person change.</p>
-              <ul>{lock.sections.filter(s => s !== "SCENE").map(s => <li key={s}>{s.toLowerCase()}</li>)}</ul>
-              <div className="gs-lock-refs">
-                {lock.references.map(r => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={r.image_url} src={r.image_url} alt={r.view ?? "reference"} title={r.view ?? ""} loading="lazy" />
-                ))}
-              </div>
-              <details><summary>Full prompt sent to the model</summary><pre>{lock.prompt}</pre></details>
-            </div>
-          )}
-          {lock?.warnings.map(w => <p key={w} className="gs-note">{w}</p>)}
-        </div>
-      </Step>
-
-      {/* 6 ── Generate ───────────────────────────────────────────────────── */}
-      <section className="gs-go">
-        <label>
-          <span className="gs-label">Model</span>
-          <select value={model} onChange={e => setModel(e.target.value)}>
-            {options.models.map(m => <option key={m.id} value={m.id}>{m.label}{m.id === options.default_model ? " (default)" : ""}</option>)}
-          </select>
-        </label>
-        <label>
-          <span className="gs-label">Drafts</span>
-          <select value={count} onChange={e => setCount(Number(e.target.value))}>
-            {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-        <label>
-          <span className="gs-label">Detail</span>
-          <select value={count > 1 ? "1K" : resolution} onChange={e => setResolution(e.target.value)} disabled={count > 1}
-            title={count > 1 ? "Drafts are always 1K. Pick one draft to make at higher detail." : undefined}>
-            {(currentModel?.resolutions ?? ["1K", "2K"]).map(r => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
-        <label className="gs-check">
-          <input type="checkbox" checked={realism} onChange={e => setRealism(e.target.checked)} />
-          <span>Real photo look</span>
-        </label>
-        <div style={{ flex: 1 }} />
-        <button type="button" className="gs-generate" onClick={submit} disabled={!canGenerate}>
-          {generating ? <><Loader2 size={15} className="gs-spin" /> Generating…</> : <><Sparkles size={15} /> Generate {count > 1 ? `${count} drafts` : "image"}</>}
+      {/* ── Prompt ────────────────────────────────────────────────────────── */}
+      <Row label="Prompt" action={
+        <button type="button" className="gs-link" onClick={() => void compose(true)} disabled={composing}>
+          {composing ? <Loader2 size={12} className="gs-spin" /> : <Wand2 size={12} />} Rewrite
         </button>
-        {currentModel && <p className="gs-muted gs-go-hint">{currentModel.hint}</p>}
-      </section>
+      }>
+        <textarea className="gs-scene" value={scene} rows={4} aria-label="Scene prompt" placeholder="Your scene appears here."
+          onChange={e => { setScene(e.target.value); setSceneEdited(true); }} />
+        {sceneEdited && (
+          <p className="gs-hint">You edited this, so it stays as written. <button type="button" className="gs-link" onClick={() => void compose(false)}>Reset from my choices</button></p>
+        )}
+        <button type="button" className={`gs-lock${lock ? " is-set" : ""}`} onClick={() => lock && setLockOpen(o => !o)} aria-expanded={lockOpen}>
+          <Lock size={12} />
+          {lock ? `Rebounder locked to ${lock.references.length} reference photo${lock.references.length === 1 ? "" : "s"}. Your prompt cannot change it.` : "The rebounder is locked to its reference photos."}
+          {lock && <ChevronDown size={12} style={{ transform: lockOpen ? "rotate(180deg)" : "none" }} />}
+        </button>
+        {lock && lockOpen && (
+          <div className="gs-lock-body">
+            <div className="gs-thumbs">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {lock.references.map(r => <img key={r.image_url} src={r.image_url} alt={r.view ?? "reference"} title={r.view ?? ""} loading="lazy" />)}
+            </div>
+            <details><summary>Full prompt sent to the model</summary><pre>{lock.prompt}</pre></details>
+          </div>
+        )}
+        {lock?.warnings.map(w => <p key={w} className="gs-hint gs-warn">{w}</p>)}
+      </Row>
+
+      {note && <p className={`gs-note${note.bad ? " is-bad" : ""}`} role="status">{note.text}</p>}
+
+      {/* ── Generate ──────────────────────────────────────────────────────── */}
+      <footer className="gs-foot">
+        <div className="gs-formats" role="group" aria-label="Shape">
+          {FORMATS.map(f => (
+            <button key={f.id} type="button" className={answers.format === f.id ? "is-on" : ""} aria-pressed={answers.format === f.id}
+              onClick={() => setAnswer("format", f.id)} title={f.label}>
+              <i style={{ width: f.w, height: f.h }} />{f.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="gs-link" onClick={() => setSettingsOpen(o => !o)} aria-expanded={settingsOpen}>
+          {currentModel?.label ?? "Model"}{count > 1 ? ` · ${count} drafts` : ""} <ChevronDown size={12} style={{ transform: settingsOpen ? "rotate(180deg)" : "none" }} />
+        </button>
+        <span className="gs-spacer" />
+        <button type="button" className="gs-go" onClick={submit} disabled={!canGenerate}>
+          {generating ? <><Loader2 size={15} className="gs-spin" /> Generating…</> : <><Sparkles size={15} /> Generate{count > 1 ? ` ${count} drafts` : ""}</>}
+        </button>
+        {settingsOpen && (
+          <div className="gs-settings">
+            <label>Model
+              <select value={model} onChange={e => setModel(e.target.value)}>
+                {options.models.map(m => <option key={m.id} value={m.id}>{m.label}{m.id === options.default_model ? " (default)" : ""}</option>)}
+              </select>
+            </label>
+            <label>Drafts
+              <select value={count} onChange={e => setCount(Number(e.target.value))}>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}</select>
+            </label>
+            <label>Detail
+              <select value={count > 1 ? "1K" : resolution} onChange={e => setResolution(e.target.value)} disabled={count > 1}>
+                {(currentModel?.resolutions ?? ["1K", "2K"]).map(r => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+            <label className="gs-check"><input type="checkbox" checked={realism} onChange={e => setRealism(e.target.checked)} /> Real photo look</label>
+            {currentModel && <p className="gs-hint">{currentModel.hint}</p>}
+          </div>
+        )}
+      </footer>
 
       <style>{CSS}</style>
     </div>
@@ -664,215 +614,140 @@ export default function GuidedStudio({ generating, onGenerate }: {
 }
 
 // ── Styles ───────────────────────────────────────────────────────────────────
-// Scoped by the `gs-` prefix. Colours come from the app's own tokens
-// (globals.css), so the studio follows the dashboard and not its own palette.
+// Scoped by the `gs-` prefix. Colours are the app's own tokens (globals.css).
 
 const CSS = `
-.gs { display: flex; flex-direction: column; gap: 14px; margin-bottom: 2rem; }
-.gs-step, .gs-go {
-  background: var(--bg-elevated); border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 18px 20px;
-}
-.gs-step-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
-.gs-step-n {
-  flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-  font-size: 12px; font-weight: 800; color: var(--accent-orange); background: var(--lrb-orange-dim);
-}
-.gs-step-title { margin: 0; font-size: 14px; font-weight: 800; color: var(--text-primary); line-height: 24px; }
-.gs-step-hint { margin: 0; font-size: 12px; color: var(--text-muted); }
-.gs-aside { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.gs-label { font-size: 11px; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
-.gs-muted { margin: 8px 0 0; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
-.gs-note { margin: 8px 0 0; font-size: 12px; color: var(--accent-amber); line-height: 1.5; }
-.gs-note-bad { color: var(--accent-rose); }
-.gs-loading, .gs-error {
-  display: flex; align-items: center; gap: 10px; padding: 22px; border-radius: 14px; font-size: 13px;
-  background: var(--bg-elevated); border: 1px solid rgba(255,255,255,0.07); color: var(--text-secondary); margin-bottom: 2rem;
-}
-.gs-error { color: var(--accent-rose); border-color: rgba(244,63,94,0.25); }
+.gs { background: var(--bg-elevated); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; margin-bottom: 2rem; }
+.gs-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 20px; padding: 18px 22px; border-bottom: 1px solid rgba(255,255,255,0.055); }
+.gs-row-label { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 3px; }
+.gs-row-label > span { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.gs-row-body { min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.gs-row-body > * { max-width: 100%; }
+.gs-spacer { flex: 1; }
+.gs-hint { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-muted); }
+.gs-warn { color: var(--accent-amber); }
+.gs-note { margin: 0; padding: 10px 22px; font-size: 12px; color: var(--accent-emerald); border-bottom: 1px solid rgba(255,255,255,0.055); }
+.gs-note.is-bad { color: var(--accent-rose); }
+.gs-state { display: flex; align-items: center; gap: 10px; padding: 22px; margin-bottom: 2rem; border-radius: 16px; font-size: 13px; color: var(--text-secondary); background: var(--bg-elevated); border: 1px solid rgba(255,255,255,0.07); }
+.gs-state-bad { color: var(--accent-rose); }
 .gs-spin { animation: gs-spin 1s linear infinite; }
 @keyframes gs-spin { to { transform: rotate(360deg); } }
 
-/* products */
-.gs-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
-.gs-product {
-  display: flex; flex-direction: column; gap: 6px; padding: 8px; text-align: left; cursor: pointer;
-  background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
-  color: var(--text-primary); transition: border-color .15s, background .15s;
-}
-.gs-product:hover { border-color: rgba(255,255,255,0.2); }
-.gs-product.is-on { border-color: var(--accent-orange); background: var(--lrb-orange-dim); }
-.gs-product-img { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: #fff; display: grid; place-items: center; }
-.gs-product-img img { width: 100%; height: 100%; object-fit: cover; }
-.gs-more {
-  margin-top: 10px; background: none; border: none; padding: 0; cursor: pointer; font-size: 11.5px; color: var(--text-muted);
-  text-decoration: underline; text-decoration-color: rgba(255,255,255,0.15); text-underline-offset: 3px;
-}
-.gs-more:hover { color: var(--text-primary); }
-.gs-product-img span { font-size: 11px; color: #888; }
-.gs-product-img em {
-  position: absolute; left: 6px; top: 6px; font-style: normal; font-size: 10px; font-weight: 800;
-  padding: 2px 7px; border-radius: 999px; background: var(--accent-orange); color: #1a1a1c;
-}
-.gs-product-img i, .gs-angle i {
-  position: absolute; right: 6px; top: 6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--accent-orange); color: #1a1a1c; font-style: normal; font-size: 10px; font-weight: 800;
-}
-.gs-product strong { font-size: 12.5px; font-weight: 700; line-height: 1.3; }
-.gs-product small { font-size: 11px; color: var(--text-muted); }
+.gs-link { display: inline-flex; align-items: center; gap: 5px; padding: 0; background: none; border: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-muted); transition: color .15s; }
+.gs-link:hover:not(:disabled) { color: var(--accent-amber); }
+.gs-link:disabled { opacity: .5; cursor: wait; }
+.gs-line { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; width: 100%; }
 
-.gs-sub { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.06); }
-.gs-row { display: flex; align-items: flex-start; gap: 12px; }
-.gs-row > .gs-label { line-height: 28px; width: 44px; flex: none; }
-.gs-row-wrap { flex-wrap: wrap; gap: 10px 26px; margin-top: 12px; }
-.gs-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* rebounder cards */
+.gs-cards { display: flex; gap: 10px; flex-wrap: wrap; }
+.gs-card { width: 158px; padding: 0; background: none; border: none; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 2px; color: var(--text-secondary); }
+.gs-card-img { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #fff; outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .15s; margin-bottom: 5px; }
+.gs-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gs-card-img i { position: absolute; right: 6px; top: 6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-orange); color: #1a1a1c; }
+.gs-card:hover .gs-card-img { outline-color: rgba(255,255,255,0.25); }
+.gs-card.is-on .gs-card-img { outline-color: var(--accent-orange); }
+.gs-card strong { font-size: 12.5px; font-weight: 700; line-height: 1.3; color: var(--text-primary); }
+.gs-card small { font-size: 11px; color: var(--text-muted); }
+
+.gs-dots { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.gs-dot { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; text-transform: capitalize; background: none; border: 1px solid rgba(255,255,255,0.1); color: var(--text-secondary); transition: border-color .15s, color .15s; }
+.gs-dot span { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); }
+.gs-dot:hover { border-color: rgba(255,255,255,0.3); }
+.gs-dot.is-on { border-color: var(--accent-orange); color: var(--text-primary); }
+
+.gs-thumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gs-thumbs img { width: 44px; height: 44px; object-fit: cover; border-radius: 7px; background: #fff; }
+.gs-thumbs span { font-size: 11.5px; color: var(--text-muted); margin-left: 6px; }
 .gs-angles { display: flex; gap: 8px; flex-wrap: wrap; }
-.gs-angle {
-  position: relative; width: 92px; padding: 5px 5px 6px; display: flex; flex-direction: column; gap: 4px; align-items: center;
-  background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; cursor: pointer;
-  color: var(--text-secondary); font-size: 10.5px; font-weight: 600; transition: border-color .15s;
-}
-.gs-angle img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: #fff; }
-.gs-angle:hover { border-color: rgba(255,255,255,0.2); }
-.gs-angle.is-on { border-color: var(--accent-orange); color: var(--text-primary); }
-.gs-angle-add { justify-content: center; border-style: dashed; min-height: 108px; color: var(--text-muted); }
-.gs-angle-add:disabled { cursor: wait; opacity: .6; }
-
-/* chips */
-.gs-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.gs-chip {
-  padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; text-transform: none;
-  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); color: var(--text-secondary);
-  transition: border-color .15s, background .15s, color .15s; display: inline-flex; align-items: center; gap: 4px;
-}
-.gs-chip:hover { border-color: rgba(255,255,255,0.25); color: var(--text-primary); }
-.gs-chip.is-on { background: var(--lrb-orange-dim); border-color: var(--accent-orange); color: var(--text-primary); }
-.gs-chip-add { border-style: dashed; color: var(--text-muted); }
-.gs-custom, .gs-newavatar input, .gs-idea, .gs-prompt textarea, .gs-go select {
-  background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.1); border-radius: 9px; color: var(--text-primary);
-  font: inherit; font-size: 13px; outline: none; transition: border-color .15s;
-}
-.gs-custom:focus, .gs-newavatar input:focus, .gs-idea:focus, .gs-prompt textarea:focus, .gs-go select:focus { border-color: var(--accent-orange); }
-.gs-custom { padding: 5px 10px; font-size: 12px; min-width: 190px; border-radius: 999px; }
+.gs-angle { width: 78px; padding: 0; background: none; border: none; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; font: inherit; font-size: 10.5px; font-weight: 600; color: var(--text-muted); }
+.gs-angle img { width: 78px; height: 78px; object-fit: cover; border-radius: 8px; background: #fff; outline: 2px solid transparent; outline-offset: 2px; }
+.gs-angle.is-on { color: var(--text-primary); }
+.gs-angle.is-on img { outline-color: var(--accent-orange); }
 
 /* avatars */
-.gs-avatars { display: flex; gap: 10px; flex-wrap: wrap; }
-.gs-avatar { position: relative; width: 78px; }
-.gs-avatar > button:first-child, .gs-avatar-none {
-  width: 78px; padding: 0; background: none; border: none; cursor: pointer; display: flex; flex-direction: column;
-  align-items: center; gap: 5px; color: var(--text-secondary); font-size: 11px; font-weight: 600;
-}
-.gs-avatar img, .gs-avatar-none > div {
-  width: 70px; height: 70px; border-radius: 50%; object-fit: cover; object-position: top;
-  border: 2px solid rgba(255,255,255,0.1); transition: border-color .15s; background: rgba(255,255,255,0.04);
-}
-.gs-avatar-none > div { display: grid; place-items: center; color: var(--text-muted); border-style: dashed; }
-.gs-avatar.is-on img, .gs-avatar-none.is-on > div { border-color: var(--accent-orange); }
-.gs-avatar.is-on, .gs-avatar-none.is-on { color: var(--text-primary); }
-.gs-avatar-x {
-  position: absolute; right: 2px; top: 0; width: 20px; height: 20px; border-radius: 50%; display: none; place-items: center;
-  background: #1a1a1c; border: 1px solid rgba(255,255,255,0.15); color: var(--accent-rose); cursor: pointer; padding: 0;
-}
+.gs-avatars { display: flex; gap: 12px; flex-wrap: wrap; }
+.gs-avatar { position: relative; }
+.gs-avatar, .gs-avatar > button:first-child { width: 60px; padding: 0; background: none; border: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; color: var(--text-muted); }
+.gs-avatar img, .gs-avatar-ph { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; object-position: top; display: grid; place-items: center; background: rgba(255,255,255,0.05); outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .15s; }
+.gs-avatar-add { border: 1px dashed rgba(255,255,255,0.2); background: none; }
+.gs-avatar small { font-size: 11px; font-weight: 600; }
+.gs-avatar.is-on { color: var(--text-primary); }
+.gs-avatar.is-on img, .gs-avatar.is-on .gs-avatar-ph { outline-color: var(--accent-orange); }
+.gs-avatar-x { position: absolute; right: -2px; top: -2px; width: 18px; height: 18px; border-radius: 50%; display: none; place-items: center; padding: 0; background: #1a1a1c; border: 1px solid rgba(255,255,255,0.18); color: var(--accent-rose); cursor: pointer; }
 .gs-avatar:hover .gs-avatar-x, .gs-avatar-x:focus-visible { display: grid; }
-.gs-empty { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--text-muted); flex-wrap: wrap; }
-.gs-newavatar { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-.gs-newavatar input { flex: 1; min-width: 240px; padding: 8px 12px; }
-.gs-ideas { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.gs-ideas button {
-  background: none; border: none; padding: 0; font-size: 11.5px; color: var(--text-muted); cursor: pointer;
-  text-decoration: underline; text-decoration-color: rgba(255,255,255,0.15); text-underline-offset: 3px; text-align: left;
-}
+.gs-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+.gs-add input { flex: 1; min-width: 240px; }
+.gs-ideas { flex-basis: 100%; display: flex; gap: 14px; flex-wrap: wrap; }
+.gs-ideas button { background: none; border: none; padding: 0; font: inherit; font-size: 11.5px; color: var(--text-muted); cursor: pointer; text-align: left; }
 .gs-ideas button:hover { color: var(--text-primary); }
 
-/* buttons */
-.gs-btn {
-  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
-  cursor: pointer; background: var(--lrb-orange-dim); border: 1px solid rgba(233,141,32,0.4); color: var(--accent-amber);
-  transition: background .15s, opacity .15s; white-space: nowrap;
+/* inputs */
+.gs-idea, .gs-add input, .gs-custom, .gs-scene, .gs-settings select {
+  background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; color: var(--text-primary);
+  font: inherit; font-size: 13px; outline: none; transition: border-color .15s; box-shadow: none !important;
 }
-.gs-btn:hover:not(:disabled) { background: rgba(233,141,32,0.25); }
-.gs-btn:disabled { opacity: .5; cursor: not-allowed; }
-.gs-btn-ghost { background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.12); color: var(--text-secondary); }
-.gs-btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,0.07); }
+.gs-idea:focus, .gs-add input:focus, .gs-custom:focus, .gs-scene:focus, .gs-settings select:focus { border-color: var(--accent-orange) !important; }
+.gs-idea, .gs-add input { padding: 9px 12px; }
+.gs-idea { width: 100%; }
+.gs-scene { width: 100%; padding: 11px 13px; resize: vertical; line-height: 1.6; }
+.gs-custom { padding: 5px 11px; font-size: 12px; border-radius: 999px; min-width: 170px; }
 
-/* idea + questions */
-.gs-idea { width: 100%; padding: 10px 12px; resize: vertical; line-height: 1.5; }
-.gs-questions { display: grid; gap: 12px; margin-top: 14px; }
-.gs-q { display: grid; grid-template-columns: 190px 1fr; gap: 10px; align-items: start; }
-.gs-q > .gs-label { line-height: 28px; white-space: normal; }
+/* questions */
+.gs-qs { display: grid; gap: 10px; width: 100%; }
+.gs-q { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: start; }
+.gs-q > span { font-size: 12px; color: var(--text-muted); line-height: 28px; }
+.gs-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gs-chip { padding: 5px 11px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: none; border: 1px solid rgba(255,255,255,0.1); color: var(--text-secondary); transition: border-color .15s, background .15s, color .15s; }
+.gs-chip:hover { border-color: rgba(255,255,255,0.3); color: var(--text-primary); }
+.gs-chip.is-on { background: var(--lrb-orange-dim); border-color: var(--accent-orange); color: var(--text-primary); }
+.gs-chip-add { border-style: dashed; color: var(--text-muted); }
 
 /* themes */
-.gs-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
-.gs-theme {
-  position: relative; display: flex; flex-direction: column; gap: 7px; padding: 8px; cursor: pointer; text-align: left;
-  background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; color: var(--text-secondary);
-  transition: border-color .15s;
-}
-.gs-theme:hover { border-color: rgba(255,255,255,0.2); }
-.gs-theme.is-on { border-color: var(--accent-orange); color: var(--text-primary); }
-.gs-theme strong { font-size: 11.5px; font-weight: 700; }
-.gs-theme em { position: absolute; right: 6px; top: 6px; font-style: normal; font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #1a1a1c; color: var(--accent-amber); }
-.gs-swatches { display: flex; height: 34px; border-radius: 6px; overflow: hidden; }
-.gs-swatches span { flex: 1; }
-.gs-swatches-none { background: repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 6px, transparent 6px 12px); }
-.gs-swatches-fig { width: 46px; height: 46px; }
-
-/* prompt */
-.gs-prompt { background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 10px; }
-.gs-prompt:focus-within { border-color: var(--accent-orange); }
-.gs-attached { display: flex; gap: 8px; flex-wrap: wrap; }
-.gs-attached:not(:empty) { margin-bottom: 8px; }
-.gs-attached figure { position: relative; margin: 0; width: 46px; }
-.gs-attached img { width: 46px; height: 46px; object-fit: cover; border-radius: 6px; background: #fff; display: block; }
-.gs-attached figcaption { font-size: 9px; color: var(--text-muted); text-align: center; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gs-attached figure button {
-  position: absolute; right: -5px; top: -5px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; padding: 0;
-  background: #1a1a1c; border: 1px solid rgba(255,255,255,0.25); color: var(--text-secondary); cursor: pointer;
-}
-.gs-prompt textarea { width: 100%; border: none; background: none; padding: 4px; resize: vertical; line-height: 1.6; box-shadow: none !important; }
+.gs-themes { display: flex; flex-wrap: wrap; gap: 6px; }
+.gs-theme { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 5px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; background: none; border: 1px solid rgba(255,255,255,0.1); color: var(--text-secondary); transition: border-color .15s, color .15s; }
+.gs-theme:hover { border-color: rgba(255,255,255,0.3); color: var(--text-primary); }
+.gs-theme.is-on { border-color: var(--accent-orange); color: var(--text-primary); background: var(--lrb-orange-dim); }
+.gs-sw { display: flex; width: 34px; height: 18px; border-radius: 999px; overflow: hidden; }
+.gs-sw i { flex: 1; }
+.gs-sw-none { background: repeating-linear-gradient(135deg, rgba(255,255,255,0.12) 0 4px, transparent 4px 8px); }
+.gs-theme b { width: 5px; height: 5px; border-radius: 50%; background: var(--accent-amber); }
 
 /* lock */
-.gs-lock { margin-top: 10px; border: 1px solid rgba(34,197,94,0.22); background: rgba(34,197,94,0.05); border-radius: 12px; }
-.gs-lock.is-idle { border-color: rgba(255,255,255,0.07); background: none; }
-.gs-lock-head {
-  width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: none; border: none; cursor: pointer;
-  color: var(--accent-emerald); text-align: left; font-size: 12px;
-}
-.gs-lock.is-idle .gs-lock-head { color: var(--text-muted); cursor: default; }
-.gs-lock-head strong { font-weight: 800; white-space: nowrap; }
-.gs-lock-head span { flex: 1; color: var(--text-secondary); }
-.gs-lock-body { padding: 0 12px 12px; font-size: 12px; color: var(--text-secondary); }
-.gs-lock-body p { margin: 0 0 8px; }
-.gs-lock-body ul { margin: 0 0 10px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
-.gs-lock-body li { padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,0.05); font-size: 11px; text-transform: capitalize; }
-.gs-lock-refs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-.gs-lock-refs img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; background: #fff; }
-.gs-lock-body summary { cursor: pointer; color: var(--text-muted); font-size: 11.5px; }
-.gs-lock-body pre {
-  margin: 8px 0 0; padding: 10px; max-height: 260px; overflow: auto; white-space: pre-wrap; font-size: 11px; line-height: 1.5;
-  background: rgba(0,0,0,0.3); border-radius: 8px; color: var(--text-secondary);
-}
-.gs-lock .gs-note { padding: 0 12px 10px; margin: 0; }
+.gs-lock { display: inline-flex; align-items: center; gap: 7px; padding: 0; background: none; border: none; font: inherit; font-size: 11.5px; color: var(--text-muted); text-align: left; cursor: default; }
+.gs-lock.is-set { color: var(--accent-emerald); cursor: pointer; }
+.gs-lock-body { width: 100%; display: grid; gap: 8px; }
+.gs-lock-body summary { cursor: pointer; font-size: 11.5px; color: var(--text-muted); }
+.gs-lock-body pre { margin: 8px 0 0; padding: 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: 11px; line-height: 1.5; background: rgba(0,0,0,0.3); border-radius: 8px; color: var(--text-secondary); }
 
-/* generate bar */
-.gs-go { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
-.gs-go label { display: flex; flex-direction: column; gap: 5px; }
-.gs-go select { padding: 8px 28px 8px 10px; min-width: 96px; appearance: auto; }
-.gs-check { flex-direction: row !important; align-items: center; gap: 7px !important; padding-bottom: 9px; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
+/* buttons */
+.gs-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; background: var(--lrb-orange-dim); border: 1px solid rgba(233,141,32,0.4); color: var(--accent-amber); white-space: nowrap; }
+.gs-btn:disabled { opacity: .5; cursor: not-allowed; }
+.gs-btn-quiet { background: none; border-color: rgba(255,255,255,0.12); color: var(--text-secondary); }
+
+/* footer */
+.gs-foot { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 16px 22px; }
+.gs-formats { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: rgba(0,0,0,0.22); }
+.gs-formats button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 8px; border: none; background: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.gs-formats button i { border: 1.5px solid currentColor; border-radius: 3px; }
+.gs-formats button.is-on { background: rgba(255,255,255,0.08); color: var(--text-primary); }
+.gs-go { display: inline-flex; align-items: center; gap: 8px; padding: 11px 24px; border-radius: 11px; border: none; cursor: pointer; background: var(--accent-orange); color: #1a1a1c; font: inherit; font-size: 13.5px; font-weight: 800; transition: background .15s, opacity .15s; }
+.gs-go:hover:not(:disabled) { background: var(--accent-amber); }
+.gs-go:disabled { opacity: .4; cursor: not-allowed; }
+.gs-settings { flex-basis: 100%; display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; padding-top: 4px; }
+.gs-settings label { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.gs-settings select { padding: 7px 10px; min-width: 92px; appearance: auto; }
+.gs-settings .gs-check { flex-direction: row; align-items: center; gap: 7px; padding-bottom: 8px; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
 .gs-check input { accent-color: var(--accent-orange); width: 15px; height: 15px; }
-.gs-generate {
-  display: inline-flex; align-items: center; gap: 8px; padding: 11px 22px; border-radius: 10px; border: none; cursor: pointer;
-  background: var(--accent-orange); color: #1a1a1c; font-size: 13.5px; font-weight: 800; transition: background .15s, opacity .15s;
-}
-.gs-generate:hover:not(:disabled) { background: var(--accent-amber); }
-.gs-generate:disabled { opacity: .4; cursor: not-allowed; }
-.gs-go-hint { flex-basis: 100%; margin: 0; }
+.gs-settings .gs-hint { flex-basis: 100%; }
 
-.gs button:focus-visible, .gs select:focus-visible, .gs input:focus-visible { outline: 2px solid var(--accent-orange); outline-offset: 2px; }
+.gs button:focus-visible, .gs select:focus-visible, .gs input:focus-visible, .gs textarea:focus-visible { outline: 2px solid var(--accent-orange); outline-offset: 2px; }
 
-@media (max-width: 720px) {
-  .gs-step, .gs-go { padding: 14px; }
-  .gs-q { grid-template-columns: 1fr; gap: 4px; }
-  .gs-row { flex-direction: column; gap: 4px; }
-  .gs-generate { width: 100%; justify-content: center; }
+@media (max-width: 760px) {
+  .gs-row { grid-template-columns: 1fr; padding: 16px; }
+  .gs-row-label { flex-direction: row; justify-content: space-between; width: 100%; }
+  .gs-q { grid-template-columns: 1fr; gap: 2px; }
+  .gs-card { width: calc(50% - 5px); }
+  .gs-foot { padding: 14px 16px; }
+  .gs-go { width: 100%; justify-content: center; }
 }
 `;
