@@ -24,6 +24,7 @@ import {
     Users2,
     Activity,
     Facebook,
+    PenLine,
 } from 'lucide-react';
 
 export const APP_CONFIG = {
@@ -85,6 +86,12 @@ export const APP_CONFIG = {
         // because canAccess() rejects /marketing itself (lib/access.ts AGENCY_PATHS).
         { id: 'facebook-ads',  group: 'commerce', href: '/marketing/facebook', icon: Facebook,        label: 'Facebook Ads', color: '#1877f2', agencyOnly: true },
         { id: 'content',       group: 'commerce', href: '/content',            icon: Film,            label: 'Content',    color: '#e98d20' },
+        // Image & Post Creator sits directly under Content because it is the short way
+        // into the same image pipeline: Content → Create → Image Studio is the full
+        // studio, this is the guided path from "what are you making" to a finished,
+        // exported image or post. Its own entry, not a tab, so the people who only
+        // ever make a social post can find it without learning the Content tabs.
+        { id: 'creator',       group: 'commerce', href: '/creator',            icon: PenLine,         label: 'Image & Post Creator', color: '#e98d20' },
         // Social sits next to Content because it publishes what Content produces.
         // Social Studio: Ideas, Posts and Creative are live against
         // /admin/social, and a post publishes (social__schedule-post via

@@ -59,6 +59,7 @@ export const AGENCY_PATHS = [
  */
 export const GUEST_PATHS = [
     "/content",     // Content
+    "/creator",     // Image & Post Creator — same reach as Content, which holds Image Studio
     "/research",    // Research
     "/agents",      // Agents
     "/quick-run",   // Quick Run — fires agents, spends API credits
