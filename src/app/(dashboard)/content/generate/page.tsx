@@ -8,6 +8,7 @@ import {
   ShieldCheck, ShieldAlert, Target,
 } from "lucide-react";
 import { isStudioAgentName, STUDIO_AGENT_NAME } from "@/app/lib/apiIdentity";
+import GuidedStudio, { type GuidedPayload } from "./GuidedStudio";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
 const PURPLE  = "#a78bfa";
@@ -749,6 +750,9 @@ export default function ImageStudioPage() {
   const [shotType, setShotType]       = useState("");
   const [accuracyMode, setAccuracyMode] = useState(false);
   const [draftCount, setDraftCount]   = useState(1);
+  // Guided is the default: pick a rebounder, a person and a few answers. The
+  // classic prompt box stays one click away for anyone who wants to type it all.
+  const [mode, setMode] = useState<"guided" | "classic">("guided");
 
   const fetchHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -794,15 +798,21 @@ export default function ImageStudioPage() {
     return () => { cancelled = true; clearTimeout(t); };
   }, [prompt, refImages.length, color, shotType]);
 
-  const generate = async () => {
-    if (!prompt.trim() || generating) return;
+  /**
+   * One generation, from either composer. The guided flow sends its own body
+   * (product, angle, avatar, theme); the classic prompt box sends what it always
+   * did. Both land in the same grid.
+   */
+  const generate = async (guided?: GuidedPayload) => {
+    if (generating) return;
+    if (!guided && !prompt.trim()) return;
     setGenerating(true);
     setError(null);
     try {
       const res = await fetch(`${BOT_URL}/admin/generate/image`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(guided ?? {
           prompt: prompt.trim(),
           model, size, quality,
           reference_image_urls: refImages.map(r => r.url),
@@ -849,18 +859,56 @@ export default function ImageStudioPage() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") generate();
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void generate();
   };
 
   const historyIds = new Set(newImages.map(i => i.image_url));
   const mergedHistory = history.filter(h => !historyIds.has(h.image_url));
 
+  const errorBanner = (
+    <AnimatePresence>
+      {error && (
+        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          style={{ display: "flex", alignItems: "center", gap: "0.6rem",
+            background: "rgba(244,63,94,0.06)", border: "1px solid rgba(244,63,94,0.2)",
+            borderRadius: 10, padding: "0.65rem 1rem", marginBottom: "1rem" }}>
+          <AlertCircle size={14} color="#f43f5e" />
+          <span style={{ fontSize: 12, color: "#f43f5e", flex: 1 }}>{error}</span>
+          <button onClick={() => setError(null)} style={{ background: "none", border: "none",
+            cursor: "pointer", color: "#f43f5e", display: "flex" }} aria-label="Dismiss error">
+            <X size={12} />
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
   return (
     <div>
-      <BestPracticesGuide onInsert={text => setPrompt(text)} />
+      <div role="tablist" aria-label="How to make the image"
+        style={{ display: "inline-flex", gap: 4, padding: 4, marginBottom: "1rem", borderRadius: 11,
+          background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+        {([["guided", "Guided"], ["classic", "Classic prompt"]] as const).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={mode === id} id={`studio-mode-${id}`} onClick={() => setMode(id)}
+            style={{ padding: "0.4rem 0.95rem", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 12.5, fontWeight: 700,
+              background: mode === id ? "var(--lrb-orange-dim)" : "transparent",
+              color: mode === id ? "var(--accent-amber)" : "#64748b", transition: "all 0.12s" }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === "guided" && (
+        <>
+          {errorBanner}
+          <GuidedStudio generating={generating} onGenerate={payload => { void generate(payload); }} />
+        </>
+      )}
+
+      {mode === "classic" && <BestPracticesGuide onInsert={text => setPrompt(text)} />}
 
       {/* ── Studio Panel ── */}
-      <div style={{ ...CARD, padding: "1.5rem", marginBottom: "2rem" }}>
+      <div style={{ ...CARD, padding: "1.5rem", marginBottom: "2rem", display: mode === "classic" ? "block" : "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "1.25rem" }}>
           <div style={{ width: 32, height: 32, borderRadius: 9, background: `${PURPLE}18`,
             border: `1px solid ${PURPLE}30`, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -1074,7 +1122,7 @@ export default function ImageStudioPage() {
         {/* Generate button */}
         <button
           id="generate-image-btn"
-          onClick={generate}
+          onClick={() => { void generate(); }}
           disabled={!prompt.trim() || generating}
           style={{
             display: "flex", alignItems: "center", gap: "0.6rem",
