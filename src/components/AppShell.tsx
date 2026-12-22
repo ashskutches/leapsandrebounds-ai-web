@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronsUpDown, ImagePlus, LayoutDashboard, LogOut } from "lucide-react";
+import { ChevronsUpDown, ImagePlus, LayoutDashboard, LogOut, Megaphone } from "lucide-react";
 import { TTL, invalidate, useCachedUrl } from "@/app/lib/api";
 
 interface Me { role: string | null; user: { username?: string; globalName?: string; avatarUrl?: string | null } | null }
@@ -15,6 +15,7 @@ interface Me { role: string | null; user: { username?: string; globalName?: stri
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/studio", label: "Image Studio", icon: ImagePlus },
+  { href: "/campaigns", label: "Campaigns", icon: Megaphone },
 ] as const;
 
 export default function AppShell({ children }: { children: React.ReactNode }) {

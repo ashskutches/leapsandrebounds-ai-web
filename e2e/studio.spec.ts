@@ -156,3 +156,49 @@ test("screens for review", async ({ page }) => {
   await expect(page.locator(".sc-ring")).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: `${process.env.E2E_SHOTS}/studio-result.png`, fullPage: true });
 });
+
+test("campaigns: connect panel shows real platforms, and the four steps create a campaign", async ({ page }) => {
+  const platforms = ["tiktok", "instagram", "facebook", "pinterest", "youtube", "linkedin", "twitter", "threads"].map(id => ({ id, label: id === "twitter" ? "X" : id[0]!.toUpperCase() + id.slice(1), enabled: ["tiktok", "instagram", "facebook"].includes(id), linked: id === "instagram" }));
+  let created: Record<string, unknown> | null = null;
+  const campaign = { id: "c1", name: "New Year reset", description: "", about: "Ten minutes a day at home in January.", kind: "image", placement: "instagram_feed", platforms: ["instagram"], status: "review", created_at: new Date().toISOString(),
+    posts: [{ id: "p1", angle: "A parent bouncing before the school run", status: "ready", image_url: IMG, copy: { title: "Before the school run", description: "Ten minutes while the kettle boils.", hashtags: ["#rebounder"] }, confidence: 84, product_check: 91 }] };
+  await page.route("https://fixture.test/**", r => r.fulfill({ contentType: "image/png", body: PIXEL }));
+  await page.route("**/api/bot/admin/campaigns/platforms", r => r.fulfill({ json: { platforms, publisher: { configured: true, reachable: true }, publishing: "off" } }));
+  await page.route("**/api/bot/admin/campaigns", r => {
+    if (r.request().method() === "POST") { created = r.request().postDataJSON(); return r.fulfill({ status: 201, json: { campaign } }); }
+    return r.fulfill({ json: { campaigns: created ? [campaign] : [] } });
+  });
+  await page.route("**/api/bot/admin/campaigns/c1/posts/p1", r => r.fulfill({ json: { campaign: { ...campaign, status: "done", posts: [{ ...campaign.posts[0], status: "approved" }] } } }));
+
+  await page.goto("/campaigns");
+  await expect(page.getByRole("heading", { name: "Campaigns" })).toBeVisible();
+  await expect(page.locator(".side-link", { hasText: "Campaigns" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("No campaigns yet")).toBeVisible();
+
+  await page.getByRole("button", { name: /Connect platforms/ }).click();
+  await expect(page.locator(".cp-connect li")).toHaveCount(8);
+  await expect(page.locator(".cp-connect li", { hasText: "Instagram" })).toContainText("Connected");
+  await expect(page.locator(".cp-connect li", { hasText: "YouTube" })).toContainText("Not connected");
+  await page.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("button", { name: "New campaign" }).click();
+  await expect(page.getByRole("button", { name: /Continue/ })).toBeDisabled();
+  await page.getByLabel("Campaign name").fill("New Year reset");
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await page.getByLabel("The subject").fill("Ten minutes a day at home in January.");
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.locator(".cp-kinds button", { hasText: "Videos" })).toBeDisabled();
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.getByRole("button", { name: "Create and start" })).toBeDisabled();
+  await page.locator(".cp-platforms button", { hasText: "Instagram" }).click();
+  await expect(page.locator(".cp-platforms button", { hasText: "YouTube" })).toBeDisabled();
+  await page.getByRole("button", { name: "Create and start" }).click();
+
+  expect(created).toMatchObject({ name: "New Year reset", kind: "image", platforms: ["instagram"] });
+  await expect(page.locator(".cp-post")).toContainText("Before the school run");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.locator(".cp-flag")).toContainText("Approved");
+  await expect(page.locator(".cp-detail-foot")).toContainText("Nothing is posted automatically");
+  expect(await sidewaysScroll(page)).toEqual([]);
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/campaigns.png`, fullPage: true });
+});

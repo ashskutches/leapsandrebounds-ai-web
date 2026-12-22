@@ -21,6 +21,7 @@ const RANK: Record<Tier, number> = { agency: 0, guest: 1, teammate: 2, admin: 3 
 export const MIN_TIER: Record<string, Tier> = {
   "/dashboard": "guest",
   "/studio": "guest",
+  "/campaigns": "guest",
 };
 
 const matches = (prefix: string, pathname: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
