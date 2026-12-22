@@ -1,36 +1,20 @@
 {
   "name": "leapsandrebounds-ai-web",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "node --max-old-space-size=4096 ./node_modules/next/dist/bin/next build",
     "start": "TZ=\"America/New_York\" next start -p ${PORT:-3000} -H 0.0.0.0",
-    "lint": "eslint",
-    "test": "node --test \"scripts/**/*.test.mjs\" \"src/**/*.test.ts\"",
-    "check:partner-spelling": "node scripts/check-partner-spelling.mjs",
-    "check:build-portability": "node scripts/check-build-portability.mjs",
-    "check:nav-spelling": "node scripts/check-nav-spelling.mjs",
-    "check:section-tabs": "node scripts/check-section-tabs.mjs",
-    "check:reports": "node scripts/check-report-codes.mjs",
-    "check:report-math": "node scripts/check-report-reconciliation.mjs",
-    "check:report-links": "node scripts/check-report-links.mjs",
-    "check:report-basis": "node scripts/check-report-order-basis.mjs",
-    "check:report-estimate": "node scripts/check-report-estimate-method.mjs",
-    "check:manifest-hold": "node scripts/check-manifest-hold-record.mjs"
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.98.0",
-    "bulma": "^1.0.4",
-    "clsx": "^2.1.1",
-    "framer-motion": "^12.35.1",
     "lucide-react": "^0.577.0",
     "next": "16.1.6",
     "react": "19.2.3",
-    "react-dom": "19.2.3",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
-    "tailwind-merge": "^3.5.0"
+    "react-dom": "19.2.3"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -39,5 +23,8 @@
     "eslint": "^9",
     "eslint-config-next": "16.1.6",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
