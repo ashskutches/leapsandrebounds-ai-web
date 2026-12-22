@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import CanvasEditor, { Composite } from "./CanvasEditor";
 import {
-  BRAND_COLORS, CONTENT_TYPES, FONTS, INITIAL_STATE, OPTIONAL_STEPS, STEPS, api, aspectOf, copyAsText, deleteDraft, download, fontFamily, isRebounder,
+  BRAND_COLORS, CONTENT_TYPES, FONTS, INITIAL_STATE, OPTIONAL_STEPS, STEPS, TTL, api, cached, invalidate, postCached, aspectOf, copyAsText, deleteDraft, download, fontFamily, isRebounder,
   layersForLayout, listDrafts, loadCurrent, post, renderComposite, saveCurrent, saveDraft, shortTitle, sizeFor, slug,
   type Avatar, type CreatorState, type Draft, type GeneratedImage, type PostCopy, type ReferenceSet, type StudioOptions, type StudioProduct,
 } from "./lib";
@@ -74,6 +74,31 @@ function LayoutSketch({ box }: { box: { x: number; y: number; w: number } | null
       {box && <i className="ic-sketch-text" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%` }} />}
     </span>
   );
+}
+
+/** The page's outline while its lists load for the first time. Later visits come from the cache and skip it. */
+function StudioSkeleton() {
+  return (
+    <div className="ic-wrap" aria-busy="true" aria-label="Loading Image Studio">
+      <header className="page-head"><div><h1>Image Studio</h1><p>Getting your products, people and options ready.</p></div></header>
+      <div className="skeleton" style={{ height: 112, marginBottom: 32, borderRadius: 20 }} />
+      <div className="skeleton" style={{ height: 26, width: 260, marginBottom: 20 }} />
+      <div className="ic-tiles is-small">{Array.from({ length: 7 }, (_, i) => <div key={i} className="skeleton" style={{ height: 128 }} />)}</div>
+      <div className="skeleton" style={{ height: 46, marginTop: 32 }} />
+    </div>
+  );
+}
+
+/** Seconds since something started, for a wait long enough that people wonder whether it is stuck. */
+function Elapsed({ running }: { running: boolean }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const started = Date.now();
+    const t = setInterval(() => setSeconds(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => { clearInterval(t); setSeconds(0); };
+  }, [running]);
+  return <>{seconds}s</>;
 }
 
 export default function CreatorPage() {
@@ -125,11 +150,12 @@ export default function CreatorPage() {
     let dead = false;
     (async () => {
       try {
+        // Read through the cache: the second visit to this page asks the API for nothing.
         const [opts, prods, rsets, avs] = await Promise.all([
-          api<StudioOptions>("/admin/studio/options"),
-          api<{ products: StudioProduct[] }>("/admin/studio/products"),
-          api<{ sets: ReferenceSet[] }>("/admin/studio/reference-sets"),
-          api<{ avatars: Avatar[] }>("/admin/studio/avatars"),
+          cached<StudioOptions>("/admin/studio/options", TTL.static),
+          cached<{ products: StudioProduct[] }>("/admin/studio/products", TTL.list),
+          cached<{ sets: ReferenceSet[] }>("/admin/studio/reference-sets", TTL.list),
+          cached<{ avatars: Avatar[] }>("/admin/studio/avatars", TTL.list),
         ]);
         if (dead) return;
         setOptions(opts); setProducts(prods.products); setSets(rsets.sets); setAvatars(avs.avatars);
@@ -185,9 +211,9 @@ export default function CreatorPage() {
   const compose = useCallback(async (polish: boolean) => {
     setBusy("compose"); setError(null);
     try {
-      const out = await post<{ scene: string }>("/admin/studio/compose", {
-        idea: s.idea, answers: s.answers, polish, brief, ...(s.avatarId ? { avatar_id: s.avatarId } : {}),
-      });
+      const body = { idea: s.idea, answers: s.answers, polish, brief, ...(s.avatarId ? { avatar_id: s.avatarId } : {}) };
+      // The plain composition is the same for the same choices, so it is cached. A rewording is asked for fresh each time.
+      const out = polish ? await post<{ scene: string }>("/admin/studio/compose", body) : await postCached<{ scene: string }>("/admin/studio/compose", body);
       set({ scene: out.scene, sceneEdited: false });
     } catch (err) { setError(err instanceof Error ? err.message : "Could not write the prompt"); }
     setBusy("");
@@ -204,7 +230,7 @@ export default function CreatorPage() {
     if (s.step !== 4 || !s.scene.trim() || !s.pick) { return; }
     const t = setTimeout(async () => {
       try {
-        const out = await post<{ matched: boolean; prompt: string; references: unknown[] }>("/admin/generate/preview", { prompt: s.scene.trim(), ...productFields });
+        const out = await postCached<{ matched: boolean; prompt: string; references: unknown[] }>("/admin/generate/preview", { prompt: s.scene.trim(), ...productFields });
         setLock(out.matched ? { references: out.references.length, prompt: out.prompt } : null);
       } catch { setLock(null); }
     }, 600);
@@ -235,6 +261,7 @@ export default function CreatorPage() {
       ]);
       const made: GeneratedImage[] = (img.variants?.length ? img.variants : [{ url: img.url, accuracy: null }])
         .map(v => ({ url: v.url, score: v.accuracy?.score ?? null, verdict: v.accuracy?.verdict ?? null }));
+      invalidate("/admin/studio/summary"); // the dashboard's figures and recent images now include this one
       const images = [...made, ...s.images].slice(0, 12);
       // The words on the image: what was typed in step 3 wins; otherwise the written copy fills in.
       const words = {
@@ -260,7 +287,7 @@ export default function CreatorPage() {
     let scene = s.sceneEdited ? s.scene : "";
     if (!scene.trim()) {
       try {
-        const out = await post<{ scene: string }>("/admin/studio/compose", {
+        const out = await postCached<{ scene: string }>("/admin/studio/compose", {
           idea: s.idea, answers: s.answers, polish: false, brief, ...(s.avatarId ? { avatar_id: s.avatarId } : {}),
         });
         scene = out.scene;
@@ -300,7 +327,7 @@ export default function CreatorPage() {
     setBusy("avatar"); setError(null);
     try {
       const out = await post<{ avatar: Avatar }>("/admin/studio/avatars/generate", { description: newAvatar });
-      setAvatars(prev => [out.avatar, ...prev]); set({ avatarId: out.avatar.id }); setNewAvatar("");
+      setAvatars(prev => [out.avatar, ...prev]); invalidate("/admin/studio/avatars"); set({ avatarId: out.avatar.id }); setNewAvatar("");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not make the avatar"); }
     setBusy("");
   };
@@ -311,7 +338,7 @@ export default function CreatorPage() {
       form.append("file", file); form.append("name", file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 40));
       form.append("description", newAvatar.trim() || "the person in the reference image");
       const out = await api<{ avatar: Avatar }>("/admin/studio/avatars/upload", { method: "POST", body: form });
-      setAvatars(prev => [out.avatar, ...prev]); set({ avatarId: out.avatar.id });
+      setAvatars(prev => [out.avatar, ...prev]); invalidate("/admin/studio/avatars"); set({ avatarId: out.avatar.id });
     } catch (err) { setError(err instanceof Error ? err.message : "Upload failed"); }
     setBusy("");
   };
@@ -357,7 +384,7 @@ export default function CreatorPage() {
   };
 
   if (loadError) return <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>Image Studio could not load: {loadError}</span></div>;
-  if (!options) return <div className="state"><Loader2 size={18} className="spin" /> Loading Image Studio</div>;
+  if (!options) return <StudioSkeleton />;
 
   const step = STEPS[s.step - 1]!;
   const questions = options.questions.filter(q => SCENE_QUESTIONS.includes(q.id));
@@ -647,7 +674,7 @@ export default function CreatorPage() {
             <div className="ic-gen">
               <div className="ic-gen-main">
                 {busy === "generate" ? (
-                  <div className="ic-placeholder" style={{ aspectRatio: String(aspect) }}><Loader2 size={22} className="spin" /><strong>Generating{isPost && !s.copy ? " the image and the copy" : ""}…</strong><small>About a minute. You can keep this page open.</small></div>
+                  <div className="ic-placeholder" style={{ aspectRatio: String(aspect) }}><Loader2 size={22} className="spin" /><strong>Generating{isPost && !s.copy ? " the image and the copy" : ""}…</strong><small>Usually about a minute. <Elapsed running={busy === "generate"} /> so far.</small><div className="ic-progress" aria-hidden="true"><i /></div></div>
                 ) : image ? (
                   <div className="ic-result" style={{ aspectRatio: String(aspect) }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}

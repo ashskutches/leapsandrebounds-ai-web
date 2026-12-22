@@ -8,7 +8,7 @@
  * a canvas, post copy, drafts and export.
  */
 
-export { api, post } from "@/app/lib/api";
+export { TTL, api, cached, invalidate, post, postCached } from "@/app/lib/api";
 
 // ── API shapes ───────────────────────────────────────────────────────────────
 

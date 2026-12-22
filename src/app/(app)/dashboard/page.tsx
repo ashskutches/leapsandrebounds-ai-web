@@ -6,8 +6,8 @@
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight } from "lucide-react";
-import { api } from "@/app/lib/api";
+import { AlertCircle, ArrowRight, RefreshCw } from "lucide-react";
+import { TTL, useCached, useCachedUrl } from "@/app/lib/api";
 import { listDrafts, type Draft } from "../studio/lib";
 
 interface Summary {
@@ -21,14 +21,12 @@ function greeting(): string {
 }
 
 export default function DashboardPage() {
-  const [data, setData] = useState<Summary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState("");
+  const { data, loading, refreshing, error, refresh } = useCached<Summary>("/admin/studio/summary", TTL.figures);
+  const { data: me } = useCachedUrl<{ user: { username?: string; globalName?: string } | null }>("/api/auth/me", TTL.list);
+  const name = me?.user?.globalName || me?.user?.username || "";
   const [drafts, setDrafts] = useState<Draft[]>([]);
 
   useEffect(() => {
-    api<Summary>("/admin/studio/summary").then(setData).catch(e => setError(e instanceof Error ? e.message : "Could not load"));
-    fetch("/api/auth/me", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(m => setName(m?.user?.globalName || m?.user?.username || "")).catch(() => null);
     // Drafts live in this browser, so they are read after the first render, not during it.
     void Promise.resolve().then(() => setDrafts(listDrafts()));
   }, []);
@@ -54,16 +52,22 @@ export default function DashboardPage() {
 
       {error && <div className="notice notice-bad" role="alert" style={{ marginBottom: 24 }}><AlertCircle size={16} /><span>The figures could not be loaded: {error}</span></div>}
 
-      <section className="dash-stats" aria-label="The last 30 days">
-        <div className="stat"><strong>{data ? n(data.made) : "n/a"}</strong><span>Images made</span><small>In the last 30 days</small></div>
-        <div className="stat"><strong>{data ? n(data.waiting_review) : "n/a"}</strong><span>Waiting for review</span><small>Not yet approved or rejected</small></div>
-        <div className="stat"><strong>{data ? n(data.approved) : "n/a"}</strong><span>Approved</span><small>By a person</small></div>
-        <div className="stat"><strong>{data && data.pass_rate !== null ? `${data.pass_rate}%` : "n/a"}</strong><span>Product check passed</span><small>{data ? `Of ${n(data.scored)} images checked` : "Automatic check of the rebounder"}</small></div>
+      <section className="dash-stats" aria-label="The last 30 days" aria-busy={loading}>
+        {loading ? Array.from({ length: 4 }, (_, i) => <div key={i} className="stat"><div className="skeleton" style={{ height: 30, width: 90, marginBottom: 10 }} /><div className="skeleton" style={{ height: 14, width: 140 }} /></div>) : (
+          <>
+            <div className="stat"><strong>{n(data?.made)}</strong><span>Images made</span><small>In the last 30 days</small></div>
+            <div className="stat"><strong>{n(data?.waiting_review)}</strong><span>Waiting for review</span><small>Not yet approved or rejected</small></div>
+            <div className="stat"><strong>{n(data?.approved)}</strong><span>Approved</span><small>By a person</small></div>
+            <div className="stat"><strong>{data && data.pass_rate !== null ? `${data.pass_rate}%` : "n/a"}</strong><span>Product check passed</span><small>{data ? `Of ${n(data.scored)} images checked` : "Automatic check of the rebounder"}</small></div>
+          </>
+        )}
       </section>
 
       <section className="dash-section">
-        <header><h3>Recent images</h3><Link href="/studio" className="link">Make another <ArrowRight size={14} /></Link></header>
-        {!data && !error && <div className="gallery">{Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton" style={{ aspectRatio: "1" }} />)}</div>}
+        <header><h3>Recent images</h3>
+          <button type="button" className="link" onClick={refresh} disabled={refreshing}><RefreshCw size={14} className={refreshing ? "spin" : ""} /> {refreshing ? "Updating" : "Refresh"}</button>
+        </header>
+        {loading && <div className="gallery" aria-busy="true">{Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton" style={{ aspectRatio: "1" }} />)}</div>}
         {data && data.recent.length === 0 && <div className="empty">No images in the last 30 days. The first one you make appears here.</div>}
         {data && data.recent.length > 0 && (
           <div className="gallery">

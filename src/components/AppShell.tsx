@@ -4,10 +4,10 @@
  * signed in. Version 2 has two screens, so the navigation is two links and is
  * not built to scroll, collapse or nest.
  */
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ImagePlus, LayoutDashboard, LogOut } from "lucide-react";
+import { TTL, invalidate, useCachedUrl } from "@/app/lib/api";
 
 interface Me { role: string | null; user: { username?: string; globalName?: string; avatarUrl?: string | null } | null }
 
@@ -19,15 +19,12 @@ const NAV = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
-
-  useEffect(() => {
-    fetch("/api/auth/me", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(setMe).catch(() => setMe(null));
-  }, []);
+  const { data: me, loading } = useCachedUrl<Me>("/api/auth/me", TTL.list);
 
   const name = me?.user?.globalName || me?.user?.username || "Team member";
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    invalidate(); // nothing read under this sign-in is kept for the next one
     router.push("/login");
     router.refresh();
   };
@@ -47,11 +44,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="side-foot">
-          <div className="side-user">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {me?.user?.avatarUrl ? <img src={me.user.avatarUrl} alt="" /> : <span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
-            <div style={{ minWidth: 0 }}><strong>{name}</strong><small>{me?.role ?? ""}</small></div>
-          </div>
+          {loading ? (
+            <div className="side-user" aria-busy="true"><span className="skeleton" /><div style={{ flex: 1 }}><div className="skeleton" style={{ height: 14, width: "70%" }} /></div></div>
+          ) : (
+            <div className="side-user">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {me?.user?.avatarUrl ? <img src={me.user.avatarUrl} alt="" /> : <span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
+              <div style={{ minWidth: 0 }}><strong>{name}</strong><small>{me?.role ?? ""}</small></div>
+            </div>
+          )}
           <button type="button" className="btn btn-sm" onClick={() => void signOut()}><LogOut size={16} /> Sign out</button>
         </div>
       </aside>
