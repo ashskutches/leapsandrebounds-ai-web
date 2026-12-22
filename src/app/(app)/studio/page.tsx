@@ -767,7 +767,8 @@ export default function CreatorPage() {
                   </div>
                 )}
                 {image && busy !== "generate" && (
-                  )}
+                  <ScorePanel score={s.confidence} previous={s.confidenceBefore} factors={factors} busy={scoring} applying={applying} onScore={() => void runScore()} onApply={sg => void applySuggestion(sg)} />
+                )}
               </div>
               <div className="ic-gen-side">
                 <label className="ic-label"><span>How many to make <Tip text="Make up to three versions of the same idea and keep the one you like. Each one is a separate paid generation." /></span>
@@ -816,7 +817,6 @@ export default function CreatorPage() {
               <div className="ic-gen-side">
                 <label className="ic-label">Name<input className="input" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={s.headline || "Give it a name"} /></label>
                 <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setReviewOpen(true)}><Eye size={15} /> Final review</button>
-                <ScorePanel score={s.confidence} previous={s.confidenceBefore} factors={factors} busy={scoring} applying={applying} onScore={() => void runScore()} onApply={sg => void applySuggestion(sg)} />
                 <div className="ic-stack">
                   <button type="button" className="btn" onClick={() => void exportImage()} disabled={busy === "export"}>{busy === "export" ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Export image (PNG)</button>
                   {isPost && s.copy && <button type="button" className="btn" onClick={exportCopy}><FileText size={16} /> Export copy (text)</button>}
