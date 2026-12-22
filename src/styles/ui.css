@@ -111,3 +111,9 @@ select.input { appearance: auto; padding-right: 10px; }
 .pop-panel p { line-height: 1.5; }
 .pop-panel ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--r-pill); font-size: 0.6875rem; font-weight: 600; background: var(--canvas); color: var(--ink-3); border: 1px solid var(--line); }
+
+/* A hidden tooltip must take no room: left in the layout it widens the page and adds a sideways scrollbar. */
+[data-tip]::after { display: none; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after { display: block; }
+[data-tip][data-tip-side="left"]::after { left: auto; right: calc(100% + 8px); bottom: auto; top: 50%; transform: translate(0, -50%); }
+html, body { overflow-x: clip; }

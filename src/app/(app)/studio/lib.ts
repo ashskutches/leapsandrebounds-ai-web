@@ -221,11 +221,19 @@ export function saveCurrent(state: CreatorState): void {
 export function listDrafts(): Draft[] {
   try { return JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "[]") as Draft[]; } catch { return []; }
 }
+/** The name a piece of work gets when nobody has typed one: its title or headline, else its idea, else its format and the date. */
+export function defaultName(state: CreatorState, now = new Date()): string {
+  const words = state.copy?.title?.trim() || state.headline.trim() || state.copy?.headline?.trim() || state.idea.trim();
+  if (words) return words.length > 48 ? `${words.slice(0, 47).trimEnd()}…` : words.charAt(0).toUpperCase() + words.slice(1);
+  const format = CONTENT_TYPES.find(c => c.id === state.contentType)?.label ?? "Image";
+  return `${format}, ${now.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+}
+
 export function saveDraft(state: CreatorState, id?: string): Draft {
   const drafts = listDrafts();
   const draft: Draft = {
     id: id ?? uid(),
-    name: state.name.trim() || state.headline.trim() || state.idea.trim().slice(0, 40) || "Untitled",
+    name: state.name.trim() || defaultName(state),
     savedAt: new Date().toISOString(),
     thumb: state.images[state.selected]?.url ?? null,
     state,

@@ -99,7 +99,7 @@ function Ring({ value, band }: { value: number; band: Score["band"] }) {
   );
 }
 
-export function ScorePanel({ score, previous, factors, busy, applying, onScore, onApply }: {
+export function ScorePanel({ score, previous, factors, busy, applying, onScore, onApply, onApplyAll }: {
   score: Score | null;
   /** The score before the last change, to show whether it moved. */
   previous: number | null;
@@ -109,6 +109,8 @@ export function ScorePanel({ score, previous, factors, busy, applying, onScore, 
   applying: string | null;
   onScore: () => void;
   onApply: (s: Suggestion) => void;
+  /** Carry out every suggestion in one go. */
+  onApplyAll: () => void;
 }) {
   if (!score) {
     return (
@@ -139,31 +141,26 @@ export function ScorePanel({ score, previous, factors, busy, applying, onScore, 
         </div>
       </div>
 
-      <div className="sc-factors">
-        {score.factors.map(f => {
-          const meta = factors.find(x => x.id === f.id);
-          return (
-            <div key={f.id} className="sc-factor">
-              <span tabIndex={0} data-tip={[meta?.help, f.note].filter(Boolean).join(" ")} data-tip-side="right">{meta?.label ?? f.id}</span>
-              <div className="sc-bar"><i style={{ width: `${f.score}%` }} /></div>
-              <b>{f.score}</b>
-            </div>
-          );
-        })}
-      </div>
-
       {score.suggestions.length > 0 ? (
         <div className="sc-sugs">
-          <h5>Ways to raise it</h5>
+          <div className="sc-sugs-head">
+            <div>
+              <h5>{score.suggestions.length} way{score.suggestions.length === 1 ? "" : "s"} to raise it</h5>
+              <small>Worth about +{Math.min(100 - score.score, score.suggestions.reduce((n, x) => n + x.gain, 0))} together</small>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={onApplyAll} disabled={busy || applying !== null}
+              data-tip={score.suggestions.some(x => x.field === "image") ? "Rewrites the words and makes one new image with the changes, then scores again. One paid generation." : "Rewrites the words for you, then scores again."}>
+              {applying === "all" ? <><Loader2 size={16} className="spin" /> Applying all</> : <><Wand2 size={16} /> Apply all</>}
+            </button>
+          </div>
           {score.suggestions.map(sg => (
             <div key={sg.id} className="sc-sug">
-              <div>
-                <strong>{FIELD_LABEL[sg.field] ?? sg.field} <span className="sc-gain">about +{sg.gain}</span></strong>
-                <p>{sg.problem} {sg.change}</p>
-              </div>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => onApply(sg)} disabled={busy || applying !== null}
-                data-tip={sg.field === "image" ? "Makes a new image with this change, then scores again. A paid generation." : "Rewrites this field for you, then scores again."}>
-                {applying === sg.id ? <><Loader2 size={15} className="spin" /> Applying</> : <><Wand2 size={15} /> Apply</>}
+              <strong>{FIELD_LABEL[sg.field] ?? sg.field}</strong>
+              <p title={sg.problem}>{sg.change}</p>
+              <span className="sc-gain">+{sg.gain}</span>
+              <button type="button" className="link" onClick={() => onApply(sg)} disabled={busy || applying !== null}
+                data-tip={sg.field === "image" ? "Makes a new image with only this change. A paid generation." : "Rewrites only this, then scores again."} data-tip-side="left">
+                {applying === sg.id ? <Loader2 size={14} className="spin" /> : "Apply"}
               </button>
             </div>
           ))}
@@ -171,6 +168,22 @@ export function ScorePanel({ score, previous, factors, busy, applying, onScore, 
       ) : (
         <p className="ic-note">No changes suggested. This is ready to publish as it is.</p>
       )}
+
+      <details className="sc-more">
+        <summary>How the score breaks down</summary>
+        <div className="sc-factors">
+          {score.factors.map(f => {
+            const meta = factors.find(x => x.id === f.id);
+            return (
+              <div key={f.id} className="sc-factor">
+                <span tabIndex={0} data-tip={[meta?.help, f.note].filter(Boolean).join(" ")} data-tip-side="right">{meta?.label ?? f.id}</span>
+                <div className="sc-bar"><i style={{ width: `${f.score}%` }} /></div>
+                <b>{f.score}</b>
+              </div>
+            );
+          })}
+        </div>
+      </details>
 
       <div className="sc-foot">
         <span>Scored by Claude Opus 5.6 using the team&apos;s marketing guidelines.</span>

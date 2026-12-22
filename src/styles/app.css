@@ -5,8 +5,8 @@
 .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--s-6); padding: var(--s-6) var(--s-4); }
 .side-logo { display: block; padding: 0 var(--s-2); }
 .side-logo img { display: block; width: 168px; height: auto; }
-.side-nav { display: flex; flex-direction: column; gap: 4px; }
-.side-link { display: flex; align-items: center; gap: var(--s-3); height: 44px; padding: 0 var(--s-3); border-radius: var(--r-md); color: var(--ink-2); font-size: var(--text-md); font-weight: 600; text-decoration: none; transition: background .15s var(--ease), color .15s var(--ease); }
+.side-nav { display: flex; flex-direction: column; gap: 6px; }
+.side-link { display: flex; align-items: center; gap: var(--s-3); height: 50px; padding: 0 var(--s-5); border-radius: var(--r-pill); color: var(--ink-2); font-size: var(--text-md); font-weight: 600; text-decoration: none; transition: background .15s var(--ease), color .15s var(--ease); }
 .side-link:hover { background: rgba(46, 46, 47, 0.05); color: var(--ink); }
 .side-link[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
 .side-link[aria-current="page"] svg { color: var(--brand-text); }
