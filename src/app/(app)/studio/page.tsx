@@ -26,6 +26,7 @@ import {
   PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, Upload, UserRound, Wand2, X, Zap,
 } from "lucide-react";
 import CanvasEditor, { Composite } from "./CanvasEditor";
+import { ProductCheck, ScorePanel, Tip, type Factor, type Score, type Suggestion } from "./ScorePanel";
 import {
   BRAND_COLORS, CONTENT_TYPES, FONTS, INITIAL_STATE, OPTIONAL_STEPS, STEPS, TTL, api, cached, invalidate, postCached, aspectOf, copyAsText, deleteDraft, download, fontFamily, isRebounder,
   layersForLayout, listDrafts, loadCurrent, post, renderComposite, saveCurrent, saveDraft, shortTitle, sizeFor, slug,
@@ -38,10 +39,10 @@ const COLOR_DOT: Record<string, string> = {
 };
 const SCENE_QUESTIONS = ["setting", "person", "light"];
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({ label, hint, tip, children }: { label: string; hint?: string; tip?: string; children: React.ReactNode }) {
   return (
     <div className="ic-field">
-      <div className="ic-field-head"><span>{label}</span>{hint && <small>{hint}</small>}</div>
+      <div className="ic-field-head"><span>{label}{tip && <Tip text={tip} />}</span>{hint && <small>{hint}</small>}</div>
       {children}
     </div>
   );
@@ -119,6 +120,9 @@ export default function CreatorPage() {
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [draftId, setDraftId] = useState<string | undefined>();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [factors, setFactors] = useState<Factor[]>([]);
+  const [scoring, setScoring] = useState(false);
+  const [applying, setApplying] = useState<string | null>(null);
   const [newAvatar, setNewAvatar] = useState("");
   const inspirationFile = useRef<HTMLInputElement>(null);
   const avatarFile = useRef<HTMLInputElement>(null);
@@ -248,19 +252,19 @@ export default function CreatorPage() {
     } catch { return null; }
   }, [brief, s.idea, s.scene, s.placement, refSet, product]);
 
-  const generate = async (sceneOverride?: string) => {
+  const generate = async (sceneOverride?: string, opts: { keepBefore?: boolean } = {}) => {
     const scene = (sceneOverride ?? s.scene).trim();
     if (!scene || !s.pick || busy === "generate") return;
     setBusy("generate"); setError(null);
     try {
       const [img, copy] = await Promise.all([
-        post<{ url: string; variants?: { url: string; accuracy?: { score?: number; verdict?: string } | null }[] }>("/admin/generate/image", {
-          prompt: scene, engine: s.model || options?.default_model || "gpt-image-2", size, resolution: "1K", count: s.drafts, ...productFields,
+        post<{ url: string; variants?: { url: string; accuracy?: { score?: number; verdict?: string; issues?: string[] } | null }[] }>("/admin/generate/image", {
+          prompt: scene, engine: "gpt-image-2", size, resolution: "1K", count: s.drafts, ...productFields,
         }),
         isPost && !s.copy ? writeCopy() : Promise.resolve(s.copy),
       ]);
       const made: GeneratedImage[] = (img.variants?.length ? img.variants : [{ url: img.url, accuracy: null }])
-        .map(v => ({ url: v.url, score: v.accuracy?.score ?? null, verdict: v.accuracy?.verdict ?? null }));
+        .map(v => ({ url: v.url, score: v.accuracy?.score ?? null, verdict: v.accuracy?.verdict ?? null, issues: v.accuracy?.issues ?? null }));
       invalidate("/admin/studio/summary"); // the dashboard's figures and recent images now include this one
       const images = [...made, ...s.images].slice(0, 12);
       // The words on the image: what was typed in step 3 wins; otherwise the written copy fills in.
@@ -270,9 +274,68 @@ export default function CreatorPage() {
         cta: s.cta || (isPost ? copy?.cta ?? "" : ""),
       };
       const layers = s.layers.length ? s.layers : layersForLayout(layout, words, { font: s.font, color: s.accent, aspect, withCta: isPost });
-      set({ images, selected: 0, copy: copy ?? s.copy, layers, headline: words.headline, subline: words.subline, cta: words.cta, reached: 7, ...(sceneOverride ? { scene } : {}) });
+      const finalCopy = copy ?? s.copy;
+      set({ images, selected: 0, copy: finalCopy, layers, headline: words.headline, subline: words.subline, cta: words.cta, reached: 7, confidenceBefore: opts.keepBefore ? s.confidence?.score ?? null : null, confidence: null, ...(sceneOverride ? { scene } : {}) });
+      setBusy("");
+      // Score what was just made, so the number is there without asking for it.
+      if (made[0]) void runScore({ image: made[0], copy: finalCopy, layers, scene });
+      return;
     } catch (err) { setError(err instanceof Error ? err.message : "The image could not be generated"); }
     setBusy("");
+  };
+
+  // ── Confidence score ───────────────────────────────────────────────────────
+  const runScore = async (over: { image?: GeneratedImage; copy?: PostCopy | null; layers?: CreatorState["layers"]; scene?: string } = {}) => {
+    const img = over.image ?? image;
+    if (!img) return;
+    const copy = over.copy !== undefined ? over.copy : s.copy;
+    const layers = over.layers ?? s.layers;
+    setScoring(true);
+    try {
+      const out = await post<{ score: Score; factors: Factor[] }>("/admin/studio/score", {
+        image_url: img.url, product_check: img.score, image_only: !isPost, copy: isPost ? copy : null,
+        brief, placement: s.placement, idea: s.idea, scene: over.scene ?? s.scene,
+        on_image: layers.filter(l => l.kind === "text" && l.text).map(l => l.text),
+      });
+      setFactors(out.factors);
+      set({ confidence: out.score });
+    } catch (err) { setError(err instanceof Error ? err.message : "The score could not be worked out"); }
+    setScoring(false);
+  };
+
+  /**
+   * Carry out one suggestion, then score again. A text change is rewritten on
+   * the server and dropped into the copy; if it is one of the words on the
+   * image, the matching text layer is updated too. An image change adds one
+   * sentence to the scene and makes a new image.
+   */
+  const applySuggestion = async (sg: Suggestion) => {
+    if (applying) return;
+    setApplying(sg.id); setError(null);
+    try {
+      const out = await post<{ field: string; copy?: PostCopy; scene_addition?: string }>("/admin/studio/improve", {
+        field: sg.field, change: sg.change, problem: sg.problem, copy: s.copy, brief, placement: s.placement, idea: s.idea, scene: s.scene,
+      });
+      if (out.scene_addition) {
+        const scene = `${s.scene.trim()} ${out.scene_addition}`;
+        set({ scene, sceneEdited: true });
+        setApplying(null);
+        await generate(scene, { keepBefore: true });
+        flash("New image made from the suggestion");
+        return;
+      }
+      if (out.copy) {
+        const before = s.copy;
+        const onImage = (["headline", "subline", "cta"] as const).find(f => f === sg.field);
+        const layers = onImage && before
+          ? s.layers.map(l => (l.kind === "text" && l.text === before[onImage] ? { ...l, text: out.copy![onImage] } : l))
+          : s.layers;
+        set({ copy: out.copy, layers, confidenceBefore: s.confidence?.score ?? null, ...(onImage ? { [onImage]: out.copy[onImage] } : {}) });
+        flash(`${sg.field === "cta" ? "Button" : sg.field.charAt(0).toUpperCase() + sg.field.slice(1)} updated`);
+        await runScore({ copy: out.copy, layers });
+      }
+    } catch (err) { setError(err instanceof Error ? err.message : "That change could not be made"); }
+    setApplying(null);
   };
 
   /**
@@ -396,15 +459,11 @@ export default function CreatorPage() {
       <header className="page-head">
         <div>
           <h1>Image Studio</h1>
-          <p>Pick what you are making and press Quick create, or take the steps to fine-tune it. The rebounder always matches its reference photos.</p>
+          <p>Make a product photo or a finished post. The rebounder is copied from real reference photos, so it always looks right.</p>
         </div>
         <div className="ic-head-actions">
-          <div className="seg" role="group" aria-label="What to make">
-            <button type="button" aria-pressed={s.mode === "image"} onClick={() => set({ mode: "image" })}><ImageIcon size={16} /> Image only</button>
-            <button type="button" aria-pressed={s.mode === "post"} onClick={() => set({ mode: "post" })}><FileText size={16} /> Post</button>
-          </div>
           <div className="ic-pop">
-            <button type="button" className="btn" onClick={() => setDraftsOpen(v => !v)} aria-expanded={draftsOpen}><FolderOpen size={16} /> Drafts{drafts.length ? ` (${drafts.length})` : ""}</button>
+            <button type="button" className="btn btn-sm" onClick={() => setDraftsOpen(v => !v)} aria-expanded={draftsOpen}><FolderOpen size={16} /> Drafts{drafts.length ? ` (${drafts.length})` : ""}</button>
             {draftsOpen && (
               <div className="ic-drafts">
                 {drafts.length === 0 && <p>No drafts yet. Save one from any step.</p>}
@@ -421,30 +480,37 @@ export default function CreatorPage() {
               </div>
             )}
           </div>
-          <button type="button" className="btn" onClick={doSaveDraft}><Save size={16} /> Save draft</button>
-          <button type="button" className="btn" onClick={startNew}><Plus size={16} /> New</button>
+          <button type="button" className="btn btn-sm" onClick={doSaveDraft} data-tip="Keeps everything on this page in this browser, so you can come back to it." data-tip-side="bottom"><Save size={16} /> Save draft</button>
+          <button type="button" className="btn btn-sm" onClick={startNew} data-tip="Clears the page and starts again. Saved drafts are kept." data-tip-side="bottom"><Plus size={16} /> New</button>
         </div>
       </header>
 
       {/* ── Stepper ───────────────────────────────────────────────────────── */}
-      <nav className="ic-steps" aria-label="Steps">
+      <div className="ic-layout">
+      <ol className="ic-steps" aria-label="Steps">
         {STEPS.map(st => {
           const state = st.n === s.step ? "is-current" : st.n < s.step ? "is-done" : "";
           const why = blocked(st.n);
           return (
-            <button key={st.n} type="button" className={`ic-step ${state}`} onClick={() => go(st.n)} aria-current={st.n === s.step ? "step" : undefined}
-              title={why ?? st.title} data-locked={why ? "true" : undefined}>
-              <span className="ic-step-n">{st.n < s.step ? <Check size={16} /> : st.n}</span>
-              <span className="ic-step-label">{st.label}{OPTIONAL_STEPS.includes(st.n) && <em>optional</em>}</span>
-            </button>
+            <li key={st.n}>
+              <button type="button" className={`ic-step ${state}`} onClick={() => go(st.n)} aria-current={st.n === s.step ? "step" : undefined}
+                data-locked={why ? "true" : undefined} data-tip={why ?? undefined} data-tip-side="right">
+                <span className="ic-step-n">{st.n < s.step ? <Check size={14} /> : st.n}</span>
+                <span className="ic-step-text">
+                  <span className="ic-step-label">{st.label}{OPTIONAL_STEPS.includes(st.n) && <span className="tag">Optional</span>}</span>
+                  <span className="ic-step-help">{st.help}</span>
+                </span>
+              </button>
+            </li>
           );
         })}
-      </nav>
+      </ol>
 
       <main className="ic">
         <div className="ic-panel-head">
-          <h2>{step.title}</h2>
           <span>Step {s.step} of {STEPS.length}</span>
+          <h2>{step.title}</h2>
+          <p>{step.intro}</p>
         </div>
 
         {error && (
@@ -454,7 +520,7 @@ export default function CreatorPage() {
         {/* 1 ── Goal ───────────────────────────────────────────────────────── */}
         {s.step === 1 && (
           <div className="ic-body">
-            <Field label="Content type" hint="Sets the shape and layout for you. You can change either later.">
+            <Field label="Content type" hint="Sets the shape and layout for you." tip="Each type picks the right shape for where it will run and a layout that suits it. You can change both in the optional steps.">
               <div className="ic-tiles is-small">
                 {CONTENT_TYPES.map(c => {
                   const p = options.placements.find(x => x.id === c.placement);
@@ -465,6 +531,12 @@ export default function CreatorPage() {
                     </Tile>
                   );
                 })}
+              </div>
+            </Field>
+            <Field label="What you need" tip="A post also gets a title, description, SEO keywords and hashtags, written to match the image.">
+              <div className="seg" role="group" aria-label="What you need">
+                <button type="button" aria-pressed={s.mode === "post"} onClick={() => set({ mode: "post" })}><FileText size={16} /> Image and post copy</button>
+                <button type="button" aria-pressed={s.mode === "image"} onClick={() => set({ mode: "image" })}><ImageIcon size={16} /> Image only</button>
               </div>
             </Field>
             <Field label="Your idea" hint="Optional. One line is enough.">
@@ -516,7 +588,7 @@ export default function CreatorPage() {
         {/* 2 ── Look ───────────────────────────────────────────────────────── */}
         {s.step === 2 && (
           <div className="ic-body">
-            <Field label="Reference images" hint="The rebounder in the picture is copied from these photos.">
+            <Field label="Rebounder" hint="Copied from these reference photos." tip="The image model is shown these photos and told to keep the rebounder exactly as it is: legs, frame, mat and wordmark. Pick the set whose photos match the product you want.">
               <div className="ic-cards">
                 {sets.filter(x => x.image_count > 0).map(x => {
                   const on = s.pick?.kind === "set" && s.pick.id === x.id;
@@ -557,7 +629,7 @@ export default function CreatorPage() {
               )}
             </Field>
 
-            <Field label="Avatar" hint="The person in the picture. Pick one, or leave it to chance.">
+            <Field label="Person" hint="Pick someone, or leave it open." tip="A saved person keeps the same face across images. With Anyone, a new person is made each time.">
               <div className="ic-avatars">
                 <button type="button" className="ic-avatar" aria-pressed={!s.avatarId} onClick={() => set({ avatarId: "" })}><span><UserRound size={20} /></span><small>Anyone</small></button>
                 {avatars.map(a => (
@@ -592,7 +664,7 @@ export default function CreatorPage() {
               </div>
             </Field>
 
-            <Field label="Brand colours" hint="A palette for the room, clothes and light. The rebounder keeps its own colours.">
+            <Field label="Colour theme" hint="For the room, clothes and light." tip="The theme never changes the rebounder, which keeps the colours in its reference photos.">
               <div className="ic-chips">
                 <button type="button" className="chip is-theme" onClick={() => set({ themeId: "" })}><b className="is-none" />Natural</button>
                 {options.themes.map(t => (
@@ -608,7 +680,7 @@ export default function CreatorPage() {
         {/* 3 ── Layout ─────────────────────────────────────────────────────── */}
         {s.step === 3 && (
           <div className="ic-body">
-            <Field label="Visual layout" hint="Where text sits. The picture is composed to leave that area clear.">
+            <Field label="Layout" hint="Where the words sit." tip="The picture is composed to leave this area clear. The model does not always manage it, and you can move the words on the canvas afterwards.">
               <div className="ic-tiles is-small">
                 {options.layouts.map(l => (
                   <Tile key={l.id} on={s.layout === l.id} onClick={() => set({ layout: l.id, layers: [], sceneEdited: false })} title={l.label} hint={l.hint}><LayoutSketch box={l.textBox} /></Tile>
@@ -679,7 +751,7 @@ export default function CreatorPage() {
                   <div className="ic-result" style={{ aspectRatio: String(aspect) }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={image.url} alt="Generated" />
-                    {image.score !== null && <span className={`badge ${image.verdict === "pass" ? "badge-ok" : "badge-warn"}`} title="Automatic check of the rebounder against its reference photos">Product check {image.score}/100</span>}
+                    <div className="ic-result-check"><ProductCheck score={image.score} verdict={image.verdict} issues={image.issues} /></div>
                   </div>
                 ) : (
                   <div className="ic-placeholder" style={{ aspectRatio: String(aspect) }}><ImageIcon size={24} /><strong>Nothing generated yet</strong><small>{options.placements.find(p => p.id === s.placement)?.label} · {size.replace("x", " × ")}</small></div>
@@ -694,30 +766,25 @@ export default function CreatorPage() {
                     ))}
                   </div>
                 )}
+                {image && busy !== "generate" && (
+                  )}
               </div>
               <div className="ic-gen-side">
-                <div className="ic-grid2 is-tight">
-                  <label className="ic-label">Model
-                    <select className="input" value={s.model} onChange={e => set({ model: e.target.value })}>
-                      {options.models.map(m => <option key={m.id} value={m.id}>{m.label}{m.id === options.default_model ? " (default)" : ""}</option>)}
-                    </select>
-                  </label>
-                  <label className="ic-label">Options to make
-                    <select className="input" value={s.drafts} onChange={e => set({ drafts: Number(e.target.value) })}>{[1, 2, 3].map(n => <option key={n} value={n}>{n}</option>)}</select>
-                  </label>
-                </div>
+                <label className="ic-label"><span>How many to make <Tip text="Make up to three versions of the same idea and keep the one you like. Each one is a separate paid generation." /></span>
+                  <select className="input" value={s.drafts} onChange={e => set({ drafts: Number(e.target.value) })}>{[1, 2, 3].map(n => <option key={n} value={n}>{n === 1 ? "1 image" : `${n} versions`}</option>)}</select>
+                </label>
                 <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void generate()} disabled={busy === "generate" || !s.scene.trim()}>
                   {busy === "generate" ? <><Loader2 size={15} className="spin" /> Generating…</> : <><Sparkles size={15} /> {image ? "Generate again" : isPost ? "Generate image and copy" : "Generate image"}</>}
                 </button>
-                <small className="ic-cost">Each image is a real, paid generation and is saved to the library.</small>
+                <small className="ic-cost">Made with GPT Image 2. Each image is a paid generation and is saved to the library.</small>
 
                 {isPost && s.copy && (
                   <div className="ic-copy">
                     <div className="ic-copy-head"><strong>Post copy</strong>
                       <button type="button" className="link" onClick={() => void rewriteCopy()} disabled={busy === "copy"}>{busy === "copy" ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />} Rewrite</button>
                     </div>
-                    <label className="ic-label">Title<input className="input" value={s.copy.title} maxLength={70} onChange={e => set({ copy: { ...s.copy!, title: e.target.value } })} /></label>
-                    <label className="ic-label">Description<textarea className="input" rows={4} value={s.copy.description} maxLength={320} onChange={e => set({ copy: { ...s.copy!, description: e.target.value } })} /></label>
+                    <label className="ic-label">Title<input className="input" value={s.copy.title} maxLength={70} onChange={e => set({ copy: { ...s.copy!, title: e.target.value }, confidence: null })} /></label>
+                    <label className="ic-label">Description<textarea className="input" rows={4} value={s.copy.description} maxLength={320} onChange={e => set({ copy: { ...s.copy!, description: e.target.value }, confidence: null })} /></label>
                     <label className="ic-label">SEO keywords<input className="input" value={s.copy.keywords.join(", ")} onChange={e => set({ copy: { ...s.copy!, keywords: e.target.value.split(",").map(k => k.trim()).filter(Boolean) } })} /></label>
                     <label className="ic-label">Hashtags<input className="input" value={s.copy.hashtags.join(" ")} onChange={e => set({ copy: { ...s.copy!, hashtags: e.target.value.split(/\s+/).filter(Boolean) } })} /></label>
                   </div>
@@ -742,10 +809,14 @@ export default function CreatorPage() {
         {s.step === 7 && image && (
           <div className="ic-body">
             <div className="ic-gen">
-              <div className="ic-gen-main"><Composite background={image.url} layers={s.layers} aspect={aspect} /></div>
+              <div className="ic-gen-main">
+                <Composite background={image.url} layers={s.layers} aspect={aspect} />
+                <ScorePanel score={s.confidence} previous={s.confidenceBefore} factors={factors} busy={scoring} applying={applying} onScore={() => void runScore()} onApply={sg => void applySuggestion(sg)} />
+              </div>
               <div className="ic-gen-side">
                 <label className="ic-label">Name<input className="input" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={s.headline || "Give it a name"} /></label>
                 <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setReviewOpen(true)}><Eye size={15} /> Final review</button>
+                <ScorePanel score={s.confidence} previous={s.confidenceBefore} factors={factors} busy={scoring} applying={applying} onScore={() => void runScore()} onApply={sg => void applySuggestion(sg)} />
                 <div className="ic-stack">
                   <button type="button" className="btn" onClick={() => void exportImage()} disabled={busy === "export"}>{busy === "export" ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Export image (PNG)</button>
                   {isPost && s.copy && <button type="button" className="btn" onClick={exportCopy}><FileText size={16} /> Export copy (text)</button>}
@@ -782,6 +853,7 @@ export default function CreatorPage() {
           )}
         </footer>
       </main>
+      </div>
 
       {/* ── Final review modal ────────────────────────────────────────────── */}
       {reviewOpen && image && (
@@ -797,6 +869,7 @@ export default function CreatorPage() {
                   </li>
                   <li className="is-ok">{options.placements.find(p => p.id === s.placement)?.label}, {size.replace("x", " × ")}</li>
                   <li className={s.layers.some(l => l.kind === "text") ? "is-ok" : ""}>{s.layers.filter(l => l.kind === "text").length} text layer{s.layers.filter(l => l.kind === "text").length === 1 ? "" : "s"} on the image</li>
+                  <li className={s.confidence ? (s.confidence.score >= 70 ? "is-ok" : "is-warn") : ""}>{s.confidence ? `Confidence ${s.confidence.score} out of 100` : "Not scored yet"}</li>
                   {isPost && <li className={s.copy ? "is-ok" : "is-warn"}>{s.copy ? "Title, description and SEO keywords written" : "No post copy yet. Generate it in step 5."}</li>}
                 </ul>
                 {isPost && s.copy && (

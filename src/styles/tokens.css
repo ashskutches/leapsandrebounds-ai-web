@@ -1,44 +1,55 @@
 /*
  * Design tokens for leapsandrebounds.ai, version 2.
  *
- * Every colour, size and radius in the app comes from here. The palette is the
- * logo's: charcoal ink (#2e2e2f) and one orange (#e88d1f), on warm whites.
+ * Every colour, size and radius in the app comes from here.
+ *
+ * The palette is the logo's two colours used the way the logo uses them:
+ * charcoal does the work, orange is the accent. So the primary button is
+ * charcoal with white text, and orange marks what is selected, where you are in
+ * a flow, and focus. A screen full of orange buttons reads as a template; one
+ * orange dot on a charcoal and white page reads as the brand.
+ *
+ * Neutrals are true greys, not tinted, so photographs keep their own colour.
  *
  * Contrast, measured against the surface each is used on:
- *   --ink on --surface        13.6 : 1
- *   --ink-2 on --surface       7.4 : 1
- *   --ink-3 on --surface       4.6 : 1   (smallest text that still passes AA)
- *   --ink on --brand           5.5 : 1   (button text is ink, never white: white on orange is 2.5 : 1)
- *   --brand-text on --surface  5.0 : 1   (orange for text and links is the darker one)
+ *   --ink on --surface           13.6 : 1
+ *   --ink-2 on --surface          7.5 : 1
+ *   --ink-3 on --surface          4.7 : 1   (smallest text that still passes AA)
+ *   white on --ink (buttons)     13.6 : 1
+ *   --brand-text on --surface     5.0 : 1   (orange for text is the darker one)
+ *   --brand is never used behind text
  */
 :root {
   /* brand */
   --brand: #e88d1f;
-  --brand-hover: #d67f15;
-  --brand-soft: #fdf2e3;
-  --brand-line: #f3cf9c;
+  --brand-soft: #fff6ea;
+  --brand-line: #f5d3a3;
   --brand-text: #a35a05;
 
   /* ink */
   --ink: #2e2e2f;
-  --ink-2: #57544f;
-  --ink-3: #76726b;
-  --ink-on-brand: #2e2e2f;
+  --ink-hover: #1b1b1c;
+  --ink-2: #57575a;
+  --ink-3: #747478;
+  --on-ink: #ffffff;
 
   /* surfaces */
-  --canvas: #f5f2ed;
+  --canvas: #f6f6f5;
   --surface: #ffffff;
-  --surface-2: #faf8f5;
-  --line: #e7e2da;
-  --line-strong: #d3ccc1;
+  --surface-2: #fafafa;
+  --line: #e8e8e6;
+  --line-strong: #d4d4d2;
 
   /* status */
   --ok: #1d7a45;
-  --ok-soft: #e8f5ed;
-  --warn: #9a5b00;
-  --warn-soft: #fdf3dd;
+  --ok-soft: #edf7f1;
+  --ok-line: #c3e3cf;
+  --warn: #8f5600;
+  --warn-soft: #fdf5e3;
+  --warn-line: #efd9a8;
   --bad: #b3261e;
-  --bad-soft: #fcebe9;
+  --bad-soft: #fdeeec;
+  --bad-line: #f3c6c2;
 
   /* type */
   --font: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -46,23 +57,23 @@
   --text-sm: 0.875rem;    /* 14 */
   --text-md: 0.9375rem;   /* 15 */
   --text-lg: 1.0625rem;   /* 17 */
-  --text-xl: 1.375rem;    /* 22 */
-  --text-2xl: 1.75rem;    /* 28 */
+  --text-xl: 1.3125rem;   /* 21 */
+  --text-2xl: 1.625rem;   /* 26 */
 
   /* space, on a 4px grid */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
 
-  /* shape */
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-xl: 28px;
+  /* shape: modest corners, pills only for tags */
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
   --r-pill: 999px;
-  --control: 46px;        /* height of buttons and inputs */
-  --control-sm: 38px;
+  --control: 44px;        /* height of buttons and inputs */
+  --control-sm: 36px;
 
-  --shadow-1: 0 1px 2px rgba(46, 46, 47, 0.06);
-  --shadow-2: 0 10px 30px rgba(46, 46, 47, 0.10);
-  --focus: 0 0 0 3px rgba(232, 141, 31, 0.35);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --focus: 0 0 0 3px rgba(232, 141, 31, 0.4);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

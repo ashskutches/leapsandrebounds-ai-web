@@ -58,7 +58,7 @@ export default function DashboardPage() {
             <div className="stat"><strong>{n(data?.made)}</strong><span>Images made</span><small>In the last 30 days</small></div>
             <div className="stat"><strong>{n(data?.waiting_review)}</strong><span>Waiting for review</span><small>Not yet approved or rejected</small></div>
             <div className="stat"><strong>{n(data?.approved)}</strong><span>Approved</span><small>By a person</small></div>
-            <div className="stat"><strong>{data && data.pass_rate !== null ? `${data.pass_rate}%` : "n/a"}</strong><span>Product check passed</span><small>{data ? `Of ${n(data.scored)} images checked` : "Automatic check of the rebounder"}</small></div>
+            <div className="stat" data-tip="How often the automatic check found the rebounder matched its reference photos."><strong>{data && data.pass_rate !== null ? `${data.pass_rate}%` : "n/a"}</strong><span>Product check passed</span><small>{data ? `Of ${n(data.scored)} images checked` : "Automatic check of the rebounder"}</small></div>
           </>
         )}
       </section>
@@ -76,7 +76,7 @@ export default function DashboardPage() {
                 <div className="shot-img">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={r.image_url} alt="" loading="lazy" />
-                  {r.score !== null && <span className={`badge ${r.score_verdict === "pass" ? "badge-ok" : "badge-warn"}`}>Product check {r.score}</span>}
+                  {r.score !== null && <span className={`badge ${r.score_verdict === "pass" ? "badge-ok" : "badge-warn"}`} data-tip="An automatic check of the rebounder against its reference photos, out of 100.">Product check {r.score}</span>}
                 </div>
                 <p>{r.prompt}</p>
               </a>

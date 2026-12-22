@@ -9,6 +9,7 @@
  */
 
 export { TTL, api, cached, invalidate, post, postCached } from "@/app/lib/api";
+import type { Score } from "./ScorePanel";
 
 // ── API shapes ───────────────────────────────────────────────────────────────
 
@@ -26,7 +27,7 @@ export interface StudioProduct { product_id: string; title: string; thumbnail: s
 export interface ReferenceSet { id: string; name: string; thumbnail: string | null; colors: string[]; image_count: number; images: { id: string; url: string; view: string; color: string }[] }
 export interface Avatar { id: string; name: string; description: string; image_url: string }
 export interface PostCopy { headline: string; subline: string; cta: string; title: string; description: string; keywords: string[]; hashtags: string[] }
-export interface GeneratedImage { url: string; score: number | null; verdict: string | null }
+export interface GeneratedImage { url: string; score: number | null; verdict: string | null; issues?: string[] | null }
 
 // ── Canvas layers ────────────────────────────────────────────────────────────
 
@@ -109,6 +110,9 @@ export interface CreatorState {
   // 6
   layers: Layer[];
   name: string;
+  /** The confidence score for what is on screen, and the one before it. */
+  confidence: Score | null;
+  confidenceBefore: number | null;
 }
 
 export const INITIAL_STATE: CreatorState = {
@@ -119,7 +123,7 @@ export const INITIAL_STATE: CreatorState = {
   layout: "text_top", headline: "", subline: "", cta: "", font: "montserrat",
   scene: "", sceneEdited: false,
   model: "", drafts: 1, images: [], selected: 0, copy: null,
-  layers: [], name: "",
+  layers: [], name: "", confidence: null, confidenceBefore: null,
 };
 
 /**
@@ -142,13 +146,13 @@ export const CONTENT_TYPES: { id: string; label: string; hint: string; mode: "im
 export const OPTIONAL_STEPS = [2, 3, 4, 6];
 
 export const STEPS = [
-  { n: 1, label: "Start", title: "What are you making?" },
-  { n: 2, label: "Look", title: "Who and what is in it?" },
-  { n: 3, label: "Layout", title: "How is it laid out?" },
-  { n: 4, label: "Prompt", title: "Check the prompt" },
-  { n: 5, label: "Generate", title: "Generate" },
-  { n: 6, label: "Edit", title: "Edit on the canvas" },
-  { n: 7, label: "Finish", title: "Preview, save and export" },
+  { n: 1, label: "Start", help: "What you are making", title: "What are you making?", intro: "Pick a content type and you can generate straight away. Everything after this step has a sensible default." },
+  { n: 2, label: "Look", help: "Product, person, scene", title: "Choose the look", intro: "Which rebounder, who is in the picture, where they are and the light. The rebounder is copied from its reference photos." },
+  { n: 3, label: "Layout", help: "Where the words go", title: "Lay it out", intro: "Choose where text sits and what it says. The words are placed on top of the picture afterwards, so they stay sharp and editable." },
+  { n: 4, label: "Prompt", help: "Review what is sent", title: "Check the prompt", intro: "This is the description of the scene, written from your choices. Change anything you like; it cannot alter the rebounder." },
+  { n: 5, label: "Generate", help: "Make the image", title: "Generate", intro: "Make the image. For a post, the title, description, keywords and hashtags are written at the same time." },
+  { n: 6, label: "Edit", help: "Move text and people", title: "Edit on the canvas", intro: "Drag the words where you want them, change the font or colour, or add a person's picture. Undo is always there." },
+  { n: 7, label: "Finish", help: "Review and export", title: "Review and export", intro: "Check the result, see how strong it is, then save a draft or download the files." },
 ] as const;
 
 /** A short product name: the storefront titles are long SEO strings. */
