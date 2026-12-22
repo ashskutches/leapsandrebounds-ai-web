@@ -311,7 +311,6 @@ export default function CampaignsPage() {
                 ))}
                 {!platforms && [0, 1, 2].map(i => <li key={i}><div className="skeleton" style={{ height: 36, flex: 1 }} /></li>)}
               </ul>
-              <p className="ic-note">Instagram, Facebook and TikTok are switched on for publishing today. The others can be linked, and need switching on in the platform settings before a campaign can use them.</p>
             </div>
             <footer className="modal-foot">
               <button type="button" className="btn" onClick={() => void loadPlatforms(true)}><RefreshCw size={16} /> Check again</button>

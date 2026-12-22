@@ -202,3 +202,19 @@ test("campaigns: connect panel shows real platforms, and the four steps create a
   expect(await sidewaysScroll(page)).toEqual([]);
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/campaigns.png`, fullPage: true });
 });
+
+test("campaigns: the Connect platforms list scrolls on a short screen", async ({ page }) => {
+  const platforms = ["tiktok", "instagram", "facebook", "pinterest", "youtube", "linkedin", "twitter", "threads"].map(id => ({ id, label: id, enabled: true, linked: false }));
+  await page.route("**/api/bot/admin/campaigns/platforms", r => r.fulfill({ json: { platforms, publisher: { configured: true, reachable: true }, publishing: "off" } }));
+  await page.route("**/api/bot/admin/campaigns", r => r.fulfill({ json: { campaigns: [] } }));
+  await page.setViewportSize({ width: 600, height: 620 });
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: /Connect platforms/ }).click();
+  await expect(page.locator(".cp-connect li")).toHaveCount(8);
+  const body = page.locator(".modal-body");
+  expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBeTruthy();
+  const last = page.locator(".cp-connect li").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 0.9 });
+  expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+});

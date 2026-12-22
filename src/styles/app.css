@@ -159,3 +159,8 @@ button.badge { cursor: pointer; font-family: inherit; }
 .cp-connect strong { font-size: var(--text-sm); }
 .cp-connect small { font-size: var(--text-xs); color: var(--ink-3); }
 @media (max-width: 720px) { .cp-platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cp-row, .cp-kinds { grid-template-columns: 1fr; } .cp-card-head { align-items: flex-start; } .cp-steps li { font-size: 0; gap: 0; } }
+
+/* A modal's body is the part that scrolls; its children keep their own height instead of being squeezed. */
+.modal-body { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+.cp-form { display: flex; flex-direction: column; }
+.cp-form > * { flex: none; }
