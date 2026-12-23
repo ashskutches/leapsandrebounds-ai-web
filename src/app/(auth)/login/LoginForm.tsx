@@ -12,28 +12,30 @@ const ERRORS: Record<string, string> = {
   server: "The server is not set up correctly. Check SESSION_SECRET.",
 };
 
-/** Discord is the way in. The password form is the fallback, shown first only when Discord is not set up. */
+/** ID and password is the way in. Discord, when it is set up, is offered underneath. */
 export function LoginForm({ discord, password }: { discord: boolean; password: boolean }) {
   const params = useSearchParams();
   const router = useRouter();
   const from = params.get("from") || "/dashboard";
   const oauthError = params.get("error");
 
-  const [usePassword, setUsePassword] = useState(!discord && password);
+  const [id, setId] = useState("");
   const [value, setValue] = useState("");
+  const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const shown = error || (oauthError ? ERRORS[oauthError] ?? "Sign-in failed. Please try again." : "");
+  const ready = id.trim().length >= 2 && value.length > 0;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || !value) return;
+    if (busy || !ready) return;
     setBusy(true); setError("");
     try {
-      const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: value }) });
+      const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, password: value }) });
       if (res.ok) { router.push(from); router.refresh(); return; }
       const data = await res.json().catch(() => ({}));
-      setError(data.error === "Invalid password" ? "That password is not right." : data.error || "Sign-in failed. Please try again.");
+      setError(res.status === 401 ? "That ID or password is not right." : data.error || "Sign-in failed. Please try again.");
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
     }
@@ -44,22 +46,26 @@ export function LoginForm({ discord, password }: { discord: boolean; password: b
     <div className="auth-actions">
       <div>
         <h1>Sign in</h1>
-        <p>{usePassword ? "Enter the team password." : "Use your Discord account to open the workspace."}</p>
+        <p>Enter your ID and password to open the workspace.</p>
       </div>
 
       {shown && <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>{shown}</span></div>}
 
-      {!usePassword && discord && (
-        <a className="btn btn-primary btn-lg btn-block" href={`/api/auth/discord?from=${encodeURIComponent(from)}`}>Sign in with Discord</a>
-      )}
-
-      {usePassword && (
+      {password && (
         <form onSubmit={submit} className="auth-actions">
           <label className="field">
-            <span className="field-label">Password</span>
-            <input className="input" type="password" autoComplete="current-password" autoFocus value={value} onChange={e => setValue(e.target.value)} />
+            <span className="field-label">ID</span>
+            <input className="input" type="text" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus maxLength={64}
+              value={id} onChange={e => setId(e.target.value)} placeholder="Your ID or email" />
           </label>
-          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || !value}>
+          <label className="field">
+            <span className="field-label">Password</span>
+            <span className="auth-pass">
+              <input className="input" type={show ? "text" : "password"} name="password" autoComplete="current-password" value={value} onChange={e => setValue(e.target.value)} />
+              <button type="button" className="link" onClick={() => setShow(v => !v)} aria-pressed={show}>{show ? "Hide" : "Show"}</button>
+            </span>
+          </label>
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || !ready}>
             {busy ? <><Loader2 size={18} className="spin" /> Signing in</> : "Sign in"}
           </button>
         </form>
@@ -67,10 +73,11 @@ export function LoginForm({ discord, password }: { discord: boolean; password: b
 
       {!discord && !password && <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>No sign-in method is set up on this server.</span></div>}
 
-      {discord && password && (
-        <button type="button" className="link" onClick={() => { setUsePassword(v => !v); setError(""); }}>
-          {usePassword ? "Sign in with Discord instead" : "Use the team password instead"}
-        </button>
+      {discord && (
+        <>
+          {password && <div className="auth-or"><span>or</span></div>}
+          <a className={`btn btn-lg btn-block${password ? "" : " btn-primary"}`} href={`/api/auth/discord?from=${encodeURIComponent(from)}`}>Sign in with Discord</a>
+        </>
       )}
     </div>
   );

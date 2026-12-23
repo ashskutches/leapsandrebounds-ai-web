@@ -164,3 +164,9 @@ button.badge { cursor: pointer; font-family: inherit; }
 .modal-body { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
 .cp-form { display: flex; flex-direction: column; }
 .cp-form > * { flex: none; }
+
+.auth-pass { position: relative; display: block; }
+.auth-pass .input { padding-right: 64px; }
+.auth-pass .link { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: var(--text-xs); }
+.auth-or { display: flex; align-items: center; gap: var(--s-3); color: var(--ink-3); font-size: var(--text-xs); font-weight: 600; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }

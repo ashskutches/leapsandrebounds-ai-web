@@ -59,7 +59,7 @@ test.beforeEach(async ({ page }) => {
   const password = localPassword();
   test.skip(!password, "No local DASHBOARD_PASSWORD to sign in with");
   await page.goto("/login");
-  const res = await page.request.post("/api/auth/login", { data: { password } });
+  const res = await page.request.post("/api/auth/login", { data: { id: "e2e", password } });
   expect(res.ok()).toBeTruthy();
   await page.evaluate(() => localStorage.removeItem("lr-creator-current-v1"));
 });
@@ -248,4 +248,22 @@ test("tooltips are never cut off by a panel or the window edge", async ({ page }
     // Nothing is drawn over it: the point at its centre is the tooltip itself.
     expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest(".tooltip") !== null || getComputedStyle(document.querySelector(".tooltip")!).pointerEvents === "none", [b.x + b.width / 2, b.y + b.height / 2])).toBeTruthy();
   }
+});
+
+test("sign-in asks for an ID and a password, and refuses a wrong one", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage(); // signed out
+  await page.goto("/login");
+  await expect(page.getByLabel("ID")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
+  await page.getByLabel("ID").fill("someone");
+  await page.locator('input[name="password"]').fill("definitely-not-the-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.locator(".notice-bad")).toContainText("That ID or password is not right.");
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/login.png` });
+  await page.locator('input[name="password"]').fill(localPassword());
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.locator(".side-user-btn").click();
+  await expect(page.locator(".side-user-btn")).toContainText("someone");
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/signed-in.png` });
 });

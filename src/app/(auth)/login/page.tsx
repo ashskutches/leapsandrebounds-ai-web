@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Check } from "lucide-react";
 import { discordConfig } from "@/app/lib/discord";
+import { loginConfigured } from "@/app/lib/logins";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
   const discord = discordConfig() !== null;
-  const password = Boolean(process.env.DASHBOARD_PASSWORD || process.env.ADMIN_PASSWORD);
+  const password = loginConfigured();
 
   return (
     <main className="auth">
@@ -24,7 +25,7 @@ export default function LoginPage() {
         <Suspense fallback={null}>
           <LoginForm discord={discord} password={password} />
         </Suspense>
-        <p className="auth-foot">For the Leaps &amp; Rebounds team. If you cannot sign in, ask an admin to add you on Discord.</p>
+        <p className="auth-foot">For the Leaps &amp; Rebounds team. If you cannot sign in, ask an admin for an account.</p>
       </section>
 
       <aside className="auth-art" aria-hidden="true">
@@ -34,9 +35,9 @@ export default function LoginPage() {
         </svg>
         <blockquote>Make a product photo or a finished post in a couple of minutes, with the rebounder exactly as it is.</blockquote>
         <ul>
-          <li><Check size={18} /> Pick what you are making and press Quick create.</li>
+          <li><Check size={18} /> Pick a format and press Generate.</li>
           <li><Check size={18} /> The rebounder is copied from real product photos.</li>
-          <li><Check size={18} /> Add your words on a canvas, then export.</li>
+          <li><Check size={18} /> Check the confidence score, then download.</li>
         </ul>
       </aside>
     </main>
