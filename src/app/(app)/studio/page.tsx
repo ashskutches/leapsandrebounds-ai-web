@@ -49,6 +49,17 @@ function Field({ label, hint, tip, children }: { label: string; hint?: string; t
   );
 }
 
+/** A small copy icon beside one field: copies just that field, and shows a tick when it has. */
+function CopyIcon({ text, what }: { text: string; what: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="ic-copy-one" aria-label={`Copy the ${what}`} data-tip={done ? "Copied" : `Copy the ${what}`} disabled={!text}
+      onClick={async () => { try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1400); } catch { /* clipboard blocked */ } }}>
+      {done ? <Check size={15} /> : <Copy size={15} />}
+    </button>
+  );
+}
+
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
@@ -940,10 +951,10 @@ export default function CreatorPage() {
                       <button type="button" className="link" onClick={() => void rewriteCopy()} disabled={busy === "copy"}>{busy === "copy" ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />} Rewrite</button>
                     </span>
                   </div>
-                  <label className="ic-label">Title<input className="input" value={s.copy.title} maxLength={70} onChange={e => set({ copy: { ...s.copy!, title: e.target.value }, confidence: null })} /></label>
-                  <label className="ic-label">Description<textarea className="input" rows={4} value={s.copy.description} maxLength={320} onChange={e => set({ copy: { ...s.copy!, description: e.target.value }, confidence: null })} /></label>
-                  <label className="ic-label">SEO keywords<input className="input" value={s.copy.keywords.join(", ")} onChange={e => set({ copy: { ...s.copy!, keywords: e.target.value.split(",").map(k => k.trim()).filter(Boolean) } })} /></label>
-                  <label className="ic-label">Hashtags<input className="input" value={s.copy.hashtags.join(" ")} onChange={e => set({ copy: { ...s.copy!, hashtags: e.target.value.split(/\s+/).filter(Boolean) } })} /></label>
+                  <div className="ic-label"><span className="ic-label-row">Title<CopyIcon text={s.copy.title} what="title" /></span><input className="input" aria-label="Title" value={s.copy.title} maxLength={70} onChange={e => set({ copy: { ...s.copy!, title: e.target.value }, confidence: null })} /></div>
+                  <div className="ic-label"><span className="ic-label-row">Description<CopyIcon text={s.copy.description} what="description" /></span><textarea className="input" aria-label="Description" rows={4} value={s.copy.description} maxLength={320} onChange={e => set({ copy: { ...s.copy!, description: e.target.value }, confidence: null })} /></div>
+                  <div className="ic-label"><span className="ic-label-row">SEO keywords<CopyIcon text={s.copy.keywords.join(", ")} what="SEO keywords" /></span><input className="input" aria-label="SEO keywords" value={s.copy.keywords.join(", ")} onChange={e => set({ copy: { ...s.copy!, keywords: e.target.value.split(",").map(k => k.trim()).filter(Boolean) } })} /></div>
+                  <div className="ic-label"><span className="ic-label-row">Hashtags<CopyIcon text={s.copy.hashtags.join(" ")} what="hashtags" /></span><input className="input" aria-label="Hashtags" value={s.copy.hashtags.join(" ")} onChange={e => set({ copy: { ...s.copy!, hashtags: e.target.value.split(/\s+/).filter(Boolean) } })} /></div>
                 </div>
               ) : (
                 <div className="sc sc-empty"><p>No post copy yet.</p><button type="button" className="btn btn-sm" onClick={() => void rewriteCopy()} disabled={busy === "copy"}>{busy === "copy" ? <><Loader2 size={15} className="spin" /> Writing</> : "Write the post copy"}</button></div>

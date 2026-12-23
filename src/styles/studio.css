@@ -413,3 +413,11 @@ html { scroll-behavior: smooth; }
 .tour-card footer { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
 .tour-card footer .grow { flex: 1; }
 @media (max-width: 520px) { .tour-card { left: 8px !important; right: 8px; width: auto !important; } }
+
+.ic-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.ic-copy-one { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -4px -4px 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-3); cursor: pointer; transition: background .15s, color .15s; }
+.ic-copy-one:hover:not(:disabled) { background: var(--line); color: var(--ink); }
+.ic-copy-one:disabled { opacity: 0.35; cursor: default; }
+.ic-copy-head { flex-wrap: wrap; }
+.ic-copy-head > strong { white-space: nowrap; }
+.ic-copy-head .ic-inline { gap: var(--s-3); flex-wrap: wrap; }

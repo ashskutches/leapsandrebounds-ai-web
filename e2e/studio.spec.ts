@@ -138,6 +138,9 @@ test("studio: generate, score, apply all, change the picture", async ({ page }) 
 
   await page.getByRole("tab", { name: "Post copy" }).click();
   await expect(page.locator(".ic-copy .input").first()).toHaveValue("A ten minute bounce");
+  // Each field has its own copy icon.
+  await expect(page.locator(".ic-copy .ic-copy-one")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Copy the title" })).toBeVisible();
 
   await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByRole("dialog")).toContainText("Nothing is published from here");
