@@ -29,7 +29,7 @@ import {
 /** A new image cannot be made with no rebounder chosen. */
 const NEEDS_REBOUNDER = "Pick a rebounder under Product & scene first.";
 const SCENE_QUESTIONS = ["setting", "person", "light"];
-/** Who is offered the guided tour, by sign-in ID. */
+/** Who the guided tour opens for by itself on a first visit, by sign-in ID. Everyone has the Tour guide button. */
 const TOUR_FOR = ["local:ash"];
 const TOUR_SEEN = "lr-studio-tour-seen-v1";
 /** Ends a subject that is not a person, so the image model adds no one. */
@@ -123,8 +123,6 @@ export default function CreatorPage() {
   // The guided tour: opens once by itself for the reviewer it was written for, and from its button after that.
   const { data: me } = useCachedUrl<{ user: { id?: string } | null }>("/api/auth/me", TTL.list);
   const [tourOpen, setTourOpen] = useState(false);
-  const [tourForced, setTourForced] = useState(false);
-  const tourFor = TOUR_FOR.includes(me?.user?.id ?? "") || tourForced;
   const [zoom, setZoom] = useState<string | null>(null); // "post" for the finished post, or an image address
   const [wordsOpen, setWordsOpen] = useState(false);
   const [ideas, setIdeas] = useState<{ headline: string[]; subline: string[]; cta: string[] } | null>(null);
@@ -145,7 +143,7 @@ export default function CreatorPage() {
     const first = TOUR_FOR.includes(me?.user?.id ?? "") && !localStorage.getItem(TOUR_SEEN);
     if (!forced && !first) return;
     // After the page has drawn, so the first step has something to point at.
-    const t = setTimeout(() => { setTourForced(forced); setTourOpen(true); }, 500);
+    const t = setTimeout(() => setTourOpen(true), 500);
     return () => clearTimeout(t);
   }, [options, me]);
   const closeTour = () => { setTourOpen(false); try { localStorage.setItem(TOUR_SEEN, "1"); } catch { /* storage blocked */ } };
@@ -617,7 +615,7 @@ export default function CreatorPage() {
         </div>
         <div className="ic-head-actions">
           <input className="input ws-name" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={defaultName(s)} aria-label="Name" data-tip="The name this is saved and downloaded under. Leave it and a name is chosen for you." data-tip-side="bottom" />
-          {tourFor && <button type="button" className="btn btn-sm" onClick={() => setTourOpen(true)} data-tip="A two minute walk through every feature on this page." data-tip-side="bottom"><Compass size={16} /> Tour</button>}
+          <button type="button" className="btn btn-sm" onClick={() => setTourOpen(true)} data-tip="A two minute walk through every feature on this page." data-tip-side="bottom"><Compass size={16} /> Tour guide</button>
           <div className="ic-pop" ref={draftsRef}>
             <button type="button" className="btn btn-sm" onClick={() => setDraftsOpen(v => !v)} aria-expanded={draftsOpen}><FolderOpen size={16} /> Drafts{drafts.length ? ` (${drafts.length})` : ""}</button>
             {draftsOpen && (

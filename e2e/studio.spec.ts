@@ -482,10 +482,14 @@ test("the tour walks through every feature, points at something each time, and e
     await card.getByRole("button", { name: i === total ? "Done" : "Next" }).click();
   }
   await expect(card).toHaveCount(0);
-  // Without the flag, and not signed in as the reviewer, it neither opens nor offers a button.
+  // Without the flag, and not signed in as the reviewer, it does not open by itself.
   await page.goto("/studio");
   await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
   await page.waitForTimeout(900);
   await expect(page.locator(".tour-card")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tour" })).toHaveCount(0);
+  // The button opens it for anyone.
+  await page.getByRole("button", { name: "Tour guide" }).click();
+  await expect(page.locator(".tour-card")).toContainText("Welcome to Image Studio");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".tour-card")).toHaveCount(0);
 });
