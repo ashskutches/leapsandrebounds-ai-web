@@ -1,0 +1,29 @@
+name: v2 checks
+# Runs on the v2 branch only. Railway deploys v2 by itself when a push lands;
+# this is the gate that says whether that push was sound.
+on:
+  push:
+    branches: [v2]
+  pull_request:
+    branches: [v2]
+concurrency:
+  group: v2-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env:
+          SESSION_SECRET: ci-only-not-a-real-secret-0123456789abcdef
+          BOT_ORIGIN: http://localhost:8787
