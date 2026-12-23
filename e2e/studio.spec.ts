@@ -111,19 +111,29 @@ test("studio: generate, score, apply all, change the picture", async ({ page }) 
   expect(calls["improve-all"]).toBe(1);
   expect(calls["generate"]).toBe(1); // a words-only apply does not pay for a new image
 
+  // Full screen view, with the shape shown.
+  await expect(page.locator(".ws-ratio")).toHaveText("1:1");
+  await page.getByRole("button", { name: "View full screen" }).click();
+  await expect(page.locator(".lightbox")).toContainText("1:1");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lightbox")).toHaveCount(0);
+  // On a desktop screen the whole studio fits without scrolling the page.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(40);
+
+  await page.getByRole("tab", { name: "Change picture" }).click();
   await page.locator("#ws-change").fill("make it a sunny morning");
   await page.locator(".ws-change-row .btn").click();
   await expect(page.locator(".ws-shot img").first()).toHaveAttribute("src", IMG2, { timeout: 15_000 });
   expect(calls["edit"]).toBe(1);
 
-  await page.getByRole("button", { name: /Edit text and layout/ }).click();
+  await page.getByRole("button", { name: /Edit text/ }).click();
   await expect(page.locator(".cv-stage")).toBeVisible();
   await page.getByRole("button", { name: /Done editing/ }).click();
 
   await page.getByRole("tab", { name: "Post copy" }).click();
   await expect(page.locator(".ic-copy .input").first()).toHaveValue("A ten minute bounce");
 
-  await page.getByRole("button", { name: /Review and finish/ }).click();
+  await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByRole("dialog")).toContainText("Nothing is published from here");
   expect(await sidewaysScroll(page)).toEqual([]);
 });
@@ -138,7 +148,7 @@ test("studio: a story shows whole, at its true tall shape", async ({ page }) => 
   const box = (await page.locator(".ws-shot .cv-stage").boundingBox())!;
   expect(box.width / box.height).toBeCloseTo(1024 / 1792, 1);
   expect(box.height).toBeLessThanOrEqual(900 * 0.7);
-  await page.getByRole("button", { name: /Edit text and layout/ }).click();
+  await page.getByRole("button", { name: /Edit text/ }).click();
   const edit = (await page.locator(".cv-stage").first().boundingBox())!;
   expect(edit.width / edit.height).toBeCloseTo(1024 / 1792, 1);
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/story-edit.png` });

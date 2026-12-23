@@ -14,7 +14,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, Check, Copy, Download, Eye, FileText, FolderOpen, ImageIcon, Loader2, Lock,
-  PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, Upload, UserRound, Wand2, X,
+  Maximize2, PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, Upload, UserRound, Wand2, X,
 } from "lucide-react";
 import CanvasEditor, { Composite } from "./CanvasEditor";
 import { ProductCheck, ScorePanel, Tip, type Factor, type Score, type Suggestion } from "./ScorePanel";
@@ -107,8 +107,9 @@ export default function CreatorPage() {
   const [newAvatar, setNewAvatar] = useState("");
   const [promptOpen, setPromptOpen] = useState(false);
   const [editText, setEditText] = useState(false);
-  const [tab, setTab] = useState<"score" | "copy">("score");
+  const [tab, setTab] = useState<"score" | "copy" | "change">("score");
   const [change, setChange] = useState("");
+  const [zoom, setZoom] = useState<string | null>(null); // "post" for the finished post, or an image address
   const [wordsOpen, setWordsOpen] = useState(false);
   const [ideas, setIdeas] = useState<{ headline: string[]; subline: string[]; cta: string[] } | null>(null);
   const [ideasBusy, setIdeasBusy] = useState(false);
@@ -116,6 +117,12 @@ export default function CreatorPage() {
   const avatarFile = useRef<HTMLInputElement>(null);
 
   const set = useCallback((patch: Partial<CreatorState>) => setS(prev => ({ ...prev, ...patch })), []);
+  useEffect(() => {
+    if (!zoom) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setZoom(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoom]);
   const flash = (text: string) => { setToast(text); setTimeout(() => setToast(null), 2600); };
 
   // ── Load: saved work first, then the studio's options ──────────────────────
@@ -507,6 +514,7 @@ export default function CreatorPage() {
   const working = busy === "generate" || busy === "compose";
   const placementLabel = options.placements.find(p => p.id === s.placement)?.label ?? "";
   const lookSummary = [refSet?.name ?? (product ? shortTitle(product.title) : ""), noPerson ? "No person" : avatar?.name ?? "Anyone", theme?.name ?? "Natural colours"].filter(Boolean).join(" · ");
+  const ratioLabel = aspect > 1.2 ? "16:9" : aspect < 0.8 ? "9:16" : "1:1";
   const QUICK_CHANGES = ["Brighter morning light", "Pull the camera back", "Tidy the background", "Warmer colours", "Leave more empty space at the top"];
 
   return (
@@ -514,7 +522,7 @@ export default function CreatorPage() {
       <header className="page-head">
         <div>
           <h1>Image Studio</h1>
-          <p>Pick a format, press Generate, then fine-tune. The rebounder is copied from real photos, so it always looks right.</p>
+          <p>Pick a format, press Generate, then fine-tune.</p>
         </div>
         <div className="ic-head-actions">
           <input className="input ws-name" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={defaultName(s)} aria-label="Name" data-tip="The name this is saved and downloaded under. Leave it and a name is chosen for you." data-tip-side="bottom" />
@@ -590,6 +598,20 @@ export default function CreatorPage() {
                       </button>
                     ))}
                   </div>
+                  {refSet && (
+                    <div className="ws-refs">
+                      <div className="ws-refs-head"><span>{refSet.images.filter(i => !s.color || i.color === s.color).length} reference photos</span><small>Click one to see it full size</small></div>
+                      <div className="ws-refs-grid">
+                        {refSet.images.filter(i => !s.color || i.color === s.color).map(i => (
+                          <button key={i.id} type="button" onClick={() => setZoom(i.url)} title={i.view.replace(/_/g, " ")}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={i.url} alt={i.view.replace(/_/g, " ")} loading="lazy" /><small>{i.view.replace(/_/g, " ")}</small>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {colors.length > 0 && <div className="ws-refs-head"><span>Frame colour</span><small>{colors.length === 1 ? "The only one sold today" : `${colors.length} available`}</small></div>}
                   {colors.length > 0 && (
                     <div className="ic-chips">
                       {!refSet && <button type="button" className="chip" onClick={() => set({ color: "" })}>Any colour</button>}
@@ -740,6 +762,8 @@ export default function CreatorPage() {
             <div className="notice notice-bad" role="alert"><AlertCircle size={14} /><span>{error}</span><button type="button" onClick={() => setError(null)} aria-label="Dismiss"><X size={16} /></button></div>
           )}
 
+          <div className={`ws-work${image && !working && !editText ? " has-panel" : ""}`}>
+            <div className="ws-view">
           <div className="ws-canvas" style={{ "--ar": aspect } as React.CSSProperties}>
             {working || busy === "edit" ? (
               <div className="ic-placeholder" style={{ aspectRatio: String(aspect) }}>
@@ -754,6 +778,8 @@ export default function CreatorPage() {
               ) : (
                 <div className="ws-shot">
                   <Composite background={image.url} layers={s.layers} aspect={aspect} />
+                  <span className="ws-ratio" data-tip={`${placementLabel}, ${size.replace("x", " × ")} pixels`}>{ratioLabel}</span>
+                  <button type="button" className="ws-full" onClick={() => setZoom("post")} aria-label="View full screen" data-tip="View full screen" data-tip-side="left"><Maximize2 size={16} /></button>
                   <div className="ic-result-check"><ProductCheck score={image.score} verdict={image.verdict} issues={image.issues} /></div>
                 </div>
               )
@@ -781,35 +807,25 @@ export default function CreatorPage() {
 
               <div className="ws-tools">
                 <button type="button" className="btn btn-sm" aria-pressed={editText} onClick={() => setEditText(v => !v)} data-tip="The headline and button are placed for you. Open this to move, resize, reword or delete them, or to add a person.">
-                  {editText ? <><Check size={15} /> Done editing</> : <><PenLine size={15} /> Edit text and layout</>}
+                  {editText ? <><Check size={15} /> Done editing</> : <><PenLine size={15} /> Edit text</>}
                 </button>
                 {editText && <button type="button" className="btn btn-sm" onClick={resetLayers}><RefreshCw size={15} /> Reset text</button>}
                 <span className="grow" />
                 <button type="button" className="btn btn-sm" onClick={() => void exportImage()} disabled={busy === "export"}>{busy === "export" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Download</button>
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => setReviewOpen(true)}><Eye size={15} /> Review and finish</button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setReviewOpen(true)}><Eye size={15} /> Finish</button>
               </div>
 
-              {!editText && (
-                <div className="ws-change">
-                  <label htmlFor="ws-change">Change the picture <Tip text="Describe what to change and the image model edits this picture. The rebounder is kept as it is, and the words on top stay where they are. A paid generation." /></label>
-                  <div className="ws-change-row">
-                    <input id="ws-change" className="input" value={change} maxLength={600} onChange={e => setChange(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void editImage(change); }} placeholder="e.g. make it a sunny morning and move her a little to the left" />
-                    <button type="button" className="btn" onClick={() => void editImage(change)} disabled={change.trim().length < 3 || !!busy}><Wand2 size={15} /> Change</button>
-                  </div>
-                  <div className="ic-chips">
-                    {QUICK_CHANGES.map(q => <button key={q} type="button" className="chip" disabled={!!busy} onClick={() => void editImage(q)}>{q}</button>)}
-                  </div>
-                </div>
-              )}
-
-              {isPost && (
-                <div className="ws-tabs" role="tablist">
-                  <button type="button" role="tab" aria-selected={tab === "score"} onClick={() => setTab("score")}>Confidence{s.confidence ? ` ${s.confidence.score}` : ""}</button>
-                  <button type="button" role="tab" aria-selected={tab === "copy"} onClick={() => setTab("copy")}>Post copy</button>
-                </div>
-              )}
-
-              {(!isPost || tab === "score") && (
+            </>
+          )}
+            </div>
+          {image && !working && !editText && (
+            <aside className="ws-panel" aria-label="Improve and finish">
+              <div className="ws-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={tab === "score"} onClick={() => setTab("score")}>Confidence{s.confidence ? ` ${s.confidence.score}` : ""}</button>
+                {isPost && <button type="button" role="tab" aria-selected={tab === "copy"} onClick={() => setTab("copy")}>Post copy</button>}
+                <button type="button" role="tab" aria-selected={tab === "change"} onClick={() => setTab("change")}>Change picture</button>
+              </div>
+              {(tab === "score" || (tab === "copy" && !isPost)) && (
                 <ScorePanel score={s.confidence} previous={s.confidenceBefore} factors={factors} busy={scoring} applying={applying}
                   onScore={() => void runScore()} onApply={sg => void applySuggestion(sg)} onApplyAll={() => void applyAll()} />
               )}
@@ -831,8 +847,21 @@ export default function CreatorPage() {
               ) : (
                 <div className="sc sc-empty"><p>No post copy yet.</p><button type="button" className="btn btn-sm" onClick={() => void rewriteCopy()} disabled={busy === "copy"}>{busy === "copy" ? <><Loader2 size={15} className="spin" /> Writing</> : "Write the post copy"}</button></div>
               ))}
-            </>
+              {tab === "change" && (
+                <div className="ws-change">
+                  <label htmlFor="ws-change">Describe the change <Tip text="Describe what to change and the image model edits this picture. The rebounder is kept as it is, and the words on top stay where they are. A paid generation." /></label>
+                  <div className="ws-change-row">
+                    <input id="ws-change" className="input" value={change} maxLength={600} onChange={e => setChange(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void editImage(change); }} placeholder="e.g. make it a sunny morning and move her a little to the left" />
+                    <button type="button" className="btn" onClick={() => void editImage(change)} disabled={change.trim().length < 3 || !!busy}><Wand2 size={15} /> Change</button>
+                  </div>
+                  <div className="ic-chips">
+                    {QUICK_CHANGES.map(q => <button key={q} type="button" className="chip" disabled={!!busy} onClick={() => void editImage(q)}>{q}</button>)}
+                  </div>
+                </div>
+              )}
+            </aside>
           )}
+          </div>
         </section>
       </div>
 
@@ -872,6 +901,19 @@ export default function CreatorPage() {
               <button type="button" className="btn btn-primary" onClick={() => void exportImage()} disabled={busy === "export"}>{busy === "export" ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Download image</button>
             </footer>
           </div>
+        </div>
+      )}
+
+      {zoom && (
+        <div className="lightbox" role="dialog" aria-modal="true" aria-label="Full screen view" onClick={() => setZoom(null)}>
+          <button type="button" className="icon-btn lightbox-x" onClick={() => setZoom(null)} aria-label="Close"><X size={20} /></button>
+          <div className="lightbox-body" style={{ "--ar": zoom === "post" ? aspect : 1 } as React.CSSProperties} onClick={e => e.stopPropagation()}>
+            {zoom === "post" && image
+              ? <Composite background={image.url} layers={s.layers} aspect={aspect} />
+              // eslint-disable-next-line @next/next/no-img-element
+              : <img src={zoom} alt="Reference photo" />}
+          </div>
+          {zoom === "post" && <span className="lightbox-cap">{placementLabel} · {ratioLabel} · {size.replace("x", " × ")}</span>}
         </div>
       )}
 
