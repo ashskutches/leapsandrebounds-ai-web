@@ -68,11 +68,27 @@ function writeEntry(key: string, data: unknown): void {
 
 const isFresh = (entry: Entry | undefined, ttl: number) => !!entry && Date.now() - entry.at < ttl;
 
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/**
+ * One call to the app's own API.
+ *
+ * When the proxy says the API server could not be reached at all, the request
+ * never arrived, so it is safe to send again: a server that is restarting is
+ * back within a few seconds. Any other failure is reported at once.
+ */
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((json as { error?: string }).error ?? `Request failed (${res.status})`);
-  return json as T;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, init);
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) return json as T;
+    const error = (json as { error?: string }).error;
+    if (error === "Bot unreachable") {
+      if (attempt < 4) { await wait(2500); continue; }
+      throw new Error("The studio's server is not answering. Wait a moment and try again.");
+    }
+    throw new Error(error ?? `Request failed (${res.status})`);
+  }
 }
 
 /** A plain, uncached call. Use for anything that changes something. */

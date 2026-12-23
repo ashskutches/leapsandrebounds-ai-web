@@ -228,3 +228,24 @@ test("campaigns: the Connect platforms list scrolls on a short screen", async ({
   await expect(last).toBeInViewport({ ratio: 0.9 });
   expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
 });
+
+test("tooltips are never cut off by a panel or the window edge", async ({ page }) => {
+  await mockPaid(page);
+  await page.goto("/studio");
+  await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
+  const targets = page.locator("[data-tip]:visible");
+  const n = await targets.count();
+  expect(n).toBeGreaterThan(2);
+  for (let i = 0; i < n; i++) {
+    await targets.nth(i).hover();
+    const tip = page.locator(".tooltip[data-ready]");
+    await expect(tip).toBeVisible();
+    const b = (await tip.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(1440);
+    expect(b.y + b.height).toBeLessThanOrEqual(900);
+    // Nothing is drawn over it: the point at its centre is the tooltip itself.
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest(".tooltip") !== null || getComputedStyle(document.querySelector(".tooltip")!).pointerEvents === "none", [b.x + b.width / 2, b.y + b.height / 2])).toBeTruthy();
+  }
+});

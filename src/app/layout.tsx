@@ -3,6 +3,7 @@ import "@/styles/tokens.css";
 import "@/styles/ui.css";
 import "@/styles/app.css";
 import "@/styles/studio.css";
+import Tooltips from "@/components/Tooltips";
 
 export const metadata: Metadata = {
   title: { default: "Leaps & Rebounds", template: "%s · Leaps & Rebounds" },
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>{children}<Tooltips /></body>
     </html>
   );
 }

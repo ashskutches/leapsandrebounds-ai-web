@@ -29,6 +29,13 @@ const COLOR_DOT: Record<string, string> = {
   teal: "#6fd3cc", blue: "#3b82f6", green: "#22a35a", orange: "#f08a24", red: "#dc3b3b", pink: "#ee7fb1",
 };
 const SCENE_QUESTIONS = ["setting", "person", "light"];
+/** Ends a subject that is not a person, so the image model adds no one. */
+const NO_PEOPLE = "No people in the photograph.";
+const OTHER_SUBJECTS = [
+  { label: "A dog", text: `A friendly golden retriever sits on the floor beside the rebounder, looking at the camera. ${NO_PEOPLE}` },
+  { label: "A cat", text: `A tabby cat sits on the mat of the rebounder, looking at the camera. ${NO_PEOPLE}` },
+  { label: "A child's toys", text: `A few children's toys lie on the floor near the rebounder. ${NO_PEOPLE}` },
+];
 
 function Field({ label, hint, tip, children }: { label: string; hint?: string; tip?: string; children: React.ReactNode }) {
   return (
@@ -186,7 +193,9 @@ export default function CreatorPage() {
   const layout = options?.layouts.find(l => l.id === s.layout);
   const size = options ? sizeFor(options.placements, s.placement) : "1024x1024";
   const aspect = aspectOf(size);
-  const noPerson = s.answers.person === "none";
+  /** Something typed or picked in place of a person: a pet, an object. */
+  const customSubject = !!s.answers.person && s.answers.person.endsWith(NO_PEOPLE);
+  const noPerson = s.answers.person === "none" || customSubject;
   const colors = refSet ? refSet.colors : product ? product.colors : [];
   const image = s.images[s.selected] ?? null;
   const isPost = s.mode === "post";
@@ -196,7 +205,7 @@ export default function CreatorPage() {
   useEffect(() => { if (refSet && !refSet.colors.includes(s.color) && refSet.colors[0]) set({ color: refSet.colors[0] }); }, [refSet, s.color, set]);
 
   const brief = useMemo(() => ({ goal: s.goal, audience: s.audience, layout: s.layout, inspiration: s.inspiration }), [s.goal, s.audience, s.layout, s.inspiration]);
-  const shotType = noPerson ? "packshot" : "lifestyle";
+  const shotType = noPerson && !customSubject ? "packshot" : "lifestyle";
   const productFields = useMemo(() => ({
     ...(refSet ? { reference_set_id: refSet.id } : {}),
     ...(product ? { product_id: product.product_id } : {}),
@@ -513,7 +522,7 @@ export default function CreatorPage() {
   const rebounders = products.filter(isRebounder);
   const working = busy === "generate" || busy === "compose";
   const placementLabel = options.placements.find(p => p.id === s.placement)?.label ?? "";
-  const lookSummary = [refSet?.name ?? (product ? shortTitle(product.title) : ""), noPerson ? "No person" : avatar?.name ?? "Anyone", theme?.name ?? "Natural colours"].filter(Boolean).join(" · ");
+  const lookSummary = [refSet?.name ?? (product ? shortTitle(product.title) : ""), customSubject ? "No person, something else" : noPerson ? "No person" : avatar?.name ?? "Anyone", theme?.name ?? "Natural colours"].filter(Boolean).join(" · ");
   const ratioLabel = aspect > 1.2 ? "16:9" : aspect < 0.8 ? "9:16" : "1:1";
   const QUICK_CHANGES = ["Brighter morning light", "Pull the camera back", "Tidy the background", "Warmer colours", "Leave more empty space at the top"];
 
@@ -638,6 +647,18 @@ export default function CreatorPage() {
                     <button type="button" className="btn btn-sm" onClick={() => avatarFile.current?.click()} disabled={busy === "avatar"}><Upload size={15} /> Upload a photo</button>
                     <input ref={avatarFile} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void uploadAvatar(f); e.target.value = ""; }} />
                   </div>
+                </Field>
+                <Field label="Not a person?" hint="Optional" tip="Put a pet or anything else in the picture instead of a person. Pick one or describe it in your own words. The rebounder itself never changes.">
+                  <div className="ic-chips">
+                    {OTHER_SUBJECTS.map(o => (
+                      <button key={o.label} type="button" className="chip" aria-pressed={s.answers.person === o.text}
+                        onClick={() => set({ answers: { ...s.answers, person: s.answers.person === o.text ? "" : o.text }, avatarId: "", sceneEdited: false })}>{o.label}</button>
+                    ))}
+                  </div>
+                  <input className="input" maxLength={200} aria-label="Describe what is in the picture instead of a person"
+                    value={customSubject ? s.answers.person!.replace(NO_PEOPLE, "").trim() : ""}
+                    onChange={e => set({ answers: { ...s.answers, person: e.target.value.trim() ? `${e.target.value} ${NO_PEOPLE}` : "" }, avatarId: "", sceneEdited: false })}
+                    placeholder="e.g. a tabby cat curled up on the mat" />
                 </Field>
                 {questions.map(q => (
                   <Field key={q.id} label={q.label}>
