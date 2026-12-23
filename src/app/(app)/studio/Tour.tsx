@@ -1,0 +1,101 @@
+"use client";
+/**
+ * A short guided tour of Image Studio: one feature at a time, each pointed at
+ * on the page. It opens by itself the first time the named reviewer signs in,
+ * and again from the "Tour" button. `?tour=1` opens it for anyone, for testing.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
+
+export interface TourStep { target: string; title: string; body: string; points?: string[] }
+
+export const STUDIO_TOUR: TourStep[] = [
+  { target: ".ws", title: "Welcome to Image Studio", body: "This is where a product photo or a finished social post is made in about a minute. The choices are on the left, the result appears on the right. Everything has a sensible default, so you can press Generate straight away." },
+  { target: ".ws-formats", title: "1. Pick the shape", body: "Each option sets the right size for where the image will run.", points: ["Social post and Ad are square", "Story or Reel is tall", "Blog header, Website banner and Email header are wide"] },
+  { target: ".ws-seg", title: "2. Post or picture", body: "With post copy gives you the image with a headline and button on it, plus a title, description, SEO keywords and hashtags. Image only gives you the photograph alone, with no words anywhere." },
+  { target: "[data-tour='idea']", title: "3. Your idea (optional)", body: "One line is enough, for example: a quick bounce before the school run. Leave it empty and the choices below write the scene for you." },
+  { target: "[data-tour='product']", title: "4. Product and scene", body: "This is where accuracy comes from. Open it to see the real studio photos the image model copies.", points: ["The rebounder is locked to those photos: six black legs, black frame, wordmark", "Bungee colour: grey, green, red, orange, blue, pink or purple", "Person: a saved person keeps the same face, or choose a dog, a cat or anything else", "Setting, light and colour theme in one click"] },
+  { target: "[data-tour='words']", title: "5. Words on the image", body: "Choose where the headline sits. The AI suggests headlines, supporting lines and buttons to pick from, written in the brand voice, or type your own. The text is laid over the photo, so it is always sharp and spelled correctly." },
+  { target: "[data-tour='prompt']", title: "6. The prompt, if you want it", body: "The scene is written for you from your choices. You can read it, edit it or have it reworded. The part that locks the rebounder cannot be changed from here." },
+  { target: ".ws-go", title: "7. Generate", body: "Makes the image with GPT Image 2, and the post copy with Claude. It takes about a minute. You can ask for up to three versions and keep the one you like." },
+  { target: ".ws-stage", title: "8. The result", body: "Your image appears here with the words already placed.", points: ["Product check: how closely the rebounder matches the real photos, with what it found", "Full screen view, with the size and aspect ratio", "Edit text: move, resize or reword the headline and button", "Download the image, or Finish to review everything"] },
+  { target: ".ws-stage", title: "9. Confidence score", body: "After each image the AI scores the post out of 100: how likely it is to earn attention, judged on the hook, clarity, visual quality, platform fit and more.", points: ["It lists specific ways to raise the score", "Apply one, or Apply all in a single click", "The post is rewritten or the image remade, then scored again"] },
+  { target: ".ws-stage", title: "10. Change the picture", body: "Describe an edit in plain words, such as: make it a sunny morning. The image is updated and the rebounder is kept as it is. The Post copy tab holds the title, description, keywords and hashtags, ready to copy." },
+  { target: ".ic-head-actions", title: "11. Name, drafts and new", body: "Every piece of work gets a name automatically. Save a draft to come back to it, open earlier drafts, or press New to start again." },
+  { target: ".side-link[href='/campaigns']", title: "Campaigns: in progress", body: "Campaigns will plan a set of posts from one brief, make them in the background with AI agents, score each one, and hold them for your approval before anything is posted. It is still being built, so treat that page as a preview for now." },
+];
+
+const PAD = 8, GAP = 14, CARD_W = 360;
+
+export default function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => void }) {
+  const [i, setI] = useState(0);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const step = steps[i]!;
+  const card = useRef<HTMLDivElement>(null);
+
+  const measure = useCallback(() => {
+    const el = document.querySelector<HTMLElement>(step.target);
+    if (!el) { setBox(null); return; }
+    const r = el.getBoundingClientRect();
+    // A very tall target is shown by its top part, so the card always has somewhere to sit.
+    setBox({ x: r.left - PAD, y: Math.max(8, r.top - PAD), w: r.width + PAD * 2, h: Math.min(r.height + PAD * 2, window.innerHeight * 0.62) });
+  }, [step.target]);
+
+  useLayoutEffect(() => {
+    const el = document.querySelector<HTMLElement>(step.target);
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const t = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(t);
+  }, [step.target, measure]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight") setI(n => Math.min(steps.length - 1, n + 1));
+      if (e.key === "ArrowLeft") setI(n => Math.max(0, n - 1));
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true); };
+  }, [measure, onClose, steps.length]);
+
+  // Beside the target when there is room, otherwise under it, otherwise centred. Always inside the window.
+  const vw = typeof window === "undefined" ? 1280 : window.innerWidth, vh = typeof window === "undefined" ? 800 : window.innerHeight;
+  let left = (vw - CARD_W) / 2, top = vh * 0.3;
+  if (box) {
+    if (box.x + box.w + GAP + CARD_W < vw - 8) { left = box.x + box.w + GAP; top = box.y; }
+    else if (box.x - GAP - CARD_W > 8) { left = box.x - GAP - CARD_W; top = box.y; }
+    else { left = Math.min(vw - CARD_W - 8, Math.max(8, box.x)); top = box.y + box.h + GAP; }
+  }
+  // The card's own height is only known once it is drawn, so its final place is set then: never past the bottom edge.
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    el.style.left = `${left}px`;
+    el.style.top = `${Math.max(8, Math.min(top, window.innerHeight - el.offsetHeight - 8))}px`;
+  });
+  const last = i === steps.length - 1;
+
+  return (
+    <div className="tour" role="dialog" aria-modal="true" aria-label="Image Studio tour">
+      {box
+        ? <div className="tour-spot" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />
+        : <div className="tour-dim" />}
+      <div ref={card} className="tour-card" style={{ width: CARD_W }}>
+        <button type="button" className="icon-btn tour-x" onClick={onClose} aria-label="Close the tour"><X size={16} /></button>
+        <small>Step {i + 1} of {steps.length}</small>
+        <h3>{step.title}</h3>
+        <p>{step.body}</p>
+        {step.points && <ul>{step.points.map(p => <li key={p}>{p}</li>)}</ul>}
+        <div className="tour-bar"><i style={{ width: `${((i + 1) / steps.length) * 100}%` }} /></div>
+        <footer>
+          <button type="button" className="link" onClick={onClose}>Skip tour</button>
+          <span className="grow" />
+          {i > 0 && <button type="button" className="btn btn-sm" onClick={() => setI(i - 1)}><ArrowLeft size={15} /> Back</button>}
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => (last ? onClose() : setI(i + 1))}>{last ? "Done" : <>Next <ArrowRight size={15} /></>}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}

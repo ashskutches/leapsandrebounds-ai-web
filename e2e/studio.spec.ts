@@ -455,3 +455,37 @@ test("campaigns: coming back to the page asks the API for nothing", async ({ pag
   expect(listCalls).toBe(1);
   expect(platformCalls).toBe(1);
 });
+
+test("the tour walks through every feature, points at something each time, and ends on Campaigns", async ({ page }) => {
+  await mockPaid(page);
+  await page.goto("/studio?tour=1");
+  const card = page.locator(".tour-card");
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect(card).toContainText("Welcome to Image Studio");
+  const total = Number((await card.locator("small").textContent())!.match(/of (\d+)/)![1]);
+  expect(total).toBeGreaterThanOrEqual(12);
+  for (let i = 1; i <= total; i++) {
+    await expect(card.locator("small")).toHaveText(`Step ${i} of ${total}`);
+    await expect(page.locator(".tour-spot")).toBeVisible(); // every step has a target on the page
+    const b = (await card.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(1440); expect(b.y + b.height).toBeLessThanOrEqual(900);
+    if ((await card.locator("h3").textContent())!.includes("Generate")) {
+      // Once it has settled, the highlight is around the thing being described.
+      await page.waitForTimeout(450);
+      const spot = (await page.locator(".tour-spot").boundingBox())!, go = (await page.locator(".ws-go").boundingBox())!;
+      expect(Math.abs(spot.x - (go.x - 8))).toBeLessThan(3); expect(Math.abs(spot.y - (go.y - 8))).toBeLessThan(3);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/tour-generate.png` });
+    }
+    if (i === total) await expect(card).toContainText("Campaigns: in progress");
+    if (process.env.E2E_SHOTS && [1, 5, 10, total].includes(i)) await page.screenshot({ path: `${process.env.E2E_SHOTS}/tour-${i}.png` });
+    await card.getByRole("button", { name: i === total ? "Done" : "Next" }).click();
+  }
+  await expect(card).toHaveCount(0);
+  // Without the flag, and not signed in as the reviewer, it neither opens nor offers a button.
+  await page.goto("/studio");
+  await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
+  await page.waitForTimeout(900);
+  await expect(page.locator(".tour-card")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tour" })).toHaveCount(0);
+});

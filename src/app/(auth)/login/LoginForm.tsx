@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2, Lock, UserRound } from "lucide-react";
 
 const ERRORS: Record<string, string> = {
   denied: "Sign-in was cancelled.",
@@ -45,8 +45,8 @@ export function LoginForm({ discord, password }: { discord: boolean; password: b
   return (
     <div className="auth-actions">
       <div>
-        <h1>Sign in</h1>
-        <p>Enter your ID and password to open the workspace.</p>
+        <h1>Welcome back</h1>
+        <p>Sign in to your AI workspace.</p>
       </div>
 
       {shown && <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>{shown}</span></div>}
@@ -55,12 +55,13 @@ export function LoginForm({ discord, password }: { discord: boolean; password: b
         <form onSubmit={submit} className="auth-actions">
           <label className="field">
             <span className="field-label">ID</span>
+            <span className="auth-in"><UserRound size={17} />
             <input className="input" type="text" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus maxLength={64}
-              value={id} onChange={e => setId(e.target.value)} placeholder="Your ID or email" />
+              value={id} onChange={e => setId(e.target.value)} placeholder="Your ID or email" /></span>
           </label>
           <label className="field">
             <span className="field-label">Password</span>
-            <span className="auth-pass">
+            <span className="auth-pass auth-in"><Lock size={17} />
               <input className="input" type={show ? "text" : "password"} name="password" autoComplete="current-password" value={value} onChange={e => setValue(e.target.value)} />
               <button type="button" className="link" onClick={() => setShow(v => !v)} aria-pressed={show}>{show ? "Hide" : "Show"}</button>
             </span>

@@ -14,9 +14,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, Check, Copy, Download, Eye, FileText, FolderOpen, ImageIcon, Loader2, Lock,
-  Maximize2, PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, Upload, UserRound, Wand2, X,
+  Compass, Maximize2, PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, Upload, UserRound, Wand2, X,
 } from "lucide-react";
 import CanvasEditor, { Composite } from "./CanvasEditor";
+import Tour, { STUDIO_TOUR } from "./Tour";
+import { useCachedUrl } from "@/app/lib/api";
 import { ProductCheck, ScorePanel, Tip, type Factor, type Score, type Suggestion, useDismiss } from "./ScorePanel";
 import {
   BRAND_COLORS, CONTENT_TYPES, FONTS, FRAME_COLORS, INITIAL_STATE, TTL, defaultName, api, cached, invalidate, postCached, aspectOf, copyAsText, deleteDraft, download, fontFamily, isOffered, isRebounder,
@@ -27,6 +29,9 @@ import {
 /** A new image cannot be made with no rebounder chosen. */
 const NEEDS_REBOUNDER = "Pick a rebounder under Product & scene first.";
 const SCENE_QUESTIONS = ["setting", "person", "light"];
+/** Who is offered the guided tour, by sign-in ID. */
+const TOUR_FOR = ["local:ash"];
+const TOUR_SEEN = "lr-studio-tour-seen-v1";
 /** Ends a subject that is not a person, so the image model adds no one. */
 const NO_PEOPLE = "No people in the photograph.";
 const OTHER_SUBJECTS = [
@@ -115,6 +120,11 @@ export default function CreatorPage() {
   const [editText, setEditText] = useState(false);
   const [tab, setTab] = useState<"score" | "copy" | "change">("score");
   const [change, setChange] = useState("");
+  // The guided tour: opens once by itself for the reviewer it was written for, and from its button after that.
+  const { data: me } = useCachedUrl<{ user: { id?: string } | null }>("/api/auth/me", TTL.list);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourForced, setTourForced] = useState(false);
+  const tourFor = TOUR_FOR.includes(me?.user?.id ?? "") || tourForced;
   const [zoom, setZoom] = useState<string | null>(null); // "post" for the finished post, or an image address
   const [wordsOpen, setWordsOpen] = useState(false);
   const [ideas, setIdeas] = useState<{ headline: string[]; subline: string[]; cta: string[] } | null>(null);
@@ -129,6 +139,16 @@ export default function CreatorPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [zoom]);
+  useEffect(() => {
+    if (!options) return;
+    const forced = new URLSearchParams(window.location.search).get("tour") === "1";
+    const first = TOUR_FOR.includes(me?.user?.id ?? "") && !localStorage.getItem(TOUR_SEEN);
+    if (!forced && !first) return;
+    // After the page has drawn, so the first step has something to point at.
+    const t = setTimeout(() => { setTourForced(forced); setTourOpen(true); }, 500);
+    return () => clearTimeout(t);
+  }, [options, me]);
+  const closeTour = () => { setTourOpen(false); try { localStorage.setItem(TOUR_SEEN, "1"); } catch { /* storage blocked */ } };
   const flash = (text: string) => { setToast(text); setTimeout(() => setToast(null), 2600); };
 
   // ── Load: saved work first, then the studio's options ──────────────────────
@@ -597,6 +617,7 @@ export default function CreatorPage() {
         </div>
         <div className="ic-head-actions">
           <input className="input ws-name" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={defaultName(s)} aria-label="Name" data-tip="The name this is saved and downloaded under. Leave it and a name is chosen for you." data-tip-side="bottom" />
+          {tourFor && <button type="button" className="btn btn-sm" onClick={() => setTourOpen(true)} data-tip="A two minute walk through every feature on this page." data-tip-side="bottom"><Compass size={16} /> Tour</button>}
           <div className="ic-pop" ref={draftsRef}>
             <button type="button" className="btn btn-sm" onClick={() => setDraftsOpen(v => !v)} aria-expanded={draftsOpen}><FolderOpen size={16} /> Drafts{drafts.length ? ` (${drafts.length})` : ""}</button>
             {draftsOpen && (
@@ -644,12 +665,12 @@ export default function CreatorPage() {
               </div>
             </section>
 
-            <section className="ws-sec">
+            <section className="ws-sec" data-tour="idea">
               <h2>Your idea <small>Optional</small></h2>
               <textarea className="input" rows={2} value={s.idea} maxLength={600} onChange={e => set({ idea: e.target.value, sceneEdited: false })} placeholder="e.g. a quick bounce before the school run" />
             </section>
 
-            <details className="ws-acc">
+            <details className="ws-acc" data-tour="product">
               <summary><span>Product &amp; scene</span><small>{lookSummary}</small></summary>
               <div className="ws-acc-body">
                 <Field label="Rebounder" tip="The image model is shown these photos and told to keep the rebounder exactly as it is: legs, frame, mat and wordmark.">
@@ -743,7 +764,7 @@ export default function CreatorPage() {
               </div>
             </details>
 
-            {isPost && <details className="ws-acc" onToggle={e => setWordsOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            {isPost && <details className="ws-acc" data-tour="words" onToggle={e => setWordsOpen((e.currentTarget as HTMLDetailsElement).open)}>
               <summary><span>Words on the image</span><small>{hasText ? `${layout?.label ?? ""} · written for you` : "No text"}</small></summary>
               <div className="ws-acc-body">
                 <Field label="Where the words go" tip="The picture is composed to leave this area clear. You can still move the words afterwards.">
@@ -807,7 +828,7 @@ export default function CreatorPage() {
               </div>
             </details>
 
-            <details className="ws-acc" onToggle={e => setPromptOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <details className="ws-acc" data-tour="prompt" onToggle={e => setPromptOpen((e.currentTarget as HTMLDetailsElement).open)}>
               <summary><span>Prompt</span><small>{s.sceneEdited ? "Edited by you" : reworded ? "Reworded for you" : "Written for you"}</small></summary>
               <div className="ws-acc-body">
                 <textarea className="input ic-prompt" rows={7} value={s.scene} onChange={e => set({ scene: e.target.value, sceneEdited: true })} placeholder="Writing your prompt…" aria-label="Prompt" />
@@ -998,6 +1019,8 @@ export default function CreatorPage() {
           {zoom === "post" && <span className="lightbox-cap">{placementLabel} · {ratioLabel} · {size.replace("x", " × ")}</span>}
         </div>
       )}
+
+      {tourOpen && <Tour steps={isPost ? STUDIO_TOUR : STUDIO_TOUR.filter(x => x.target !== "[data-tour='words']")} onClose={closeTour} />}
 
       {toast && <div className="toast" role="status"><Check size={16} /> {toast}</div>}
     </div>
