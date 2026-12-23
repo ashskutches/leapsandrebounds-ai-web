@@ -38,7 +38,7 @@ export const TTL = {
   derived: 10 * 60_000,
 } as const;
 
-const STORE_PREFIX = "lr-cache-v1:";
+const STORE_PREFIX = "lr-cache-v2:";
 
 interface Entry { at: number; data: unknown }
 const memory = new Map<string, Entry>();

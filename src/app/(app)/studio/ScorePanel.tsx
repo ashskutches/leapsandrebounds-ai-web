@@ -31,7 +31,7 @@ export function Tip({ text, side }: { text: string; side?: "bottom" | "right" })
 }
 
 /** Close a popover on Escape or a click outside it. */
-function useDismiss(open: boolean, close: () => void) {
+export function useDismiss(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;

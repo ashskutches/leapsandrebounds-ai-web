@@ -117,6 +117,8 @@ select.input { appearance: auto; padding-right: 10px; }
 [data-tip]:hover::after, [data-tip]:focus-visible::after { display: block; }
 [data-tip][data-tip-side="left"]::after { left: auto; right: calc(100% + 8px); bottom: auto; top: 50%; transform: translate(0, -50%); }
 html, body { overflow-x: clip; }
+/* Room for the page's scrollbar is always kept, so nothing shifts sideways when it comes and goes. */
+html { scrollbar-gutter: stable; }
 
 /* The CSS tooltips are replaced by one screen-level tooltip (components/Tooltips.tsx), which panels cannot clip. */
 [data-tip]::after { display: none !important; content: none !important; }

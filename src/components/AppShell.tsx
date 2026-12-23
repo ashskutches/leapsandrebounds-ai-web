@@ -7,16 +7,16 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronsUpDown, ImagePlus, LayoutDashboard, LogOut, Megaphone } from "lucide-react";
+import { ChevronsUpDown, ImagePlus, LayoutDashboard, LogOut, Megaphone, type LucideIcon } from "lucide-react";
 import { TTL, invalidate, useCachedUrl } from "@/app/lib/api";
 
 interface Me { role: string | null; user: { username?: string; globalName?: string; avatarUrl?: string | null } | null }
 
-const NAV = [
+const NAV: { href: string; label: string; icon: LucideIcon; badge?: string }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/studio", label: "Image Studio", icon: ImagePlus },
-  { href: "/campaigns", label: "Campaigns", icon: Megaphone },
-] as const;
+  { href: "/campaigns", label: "Campaigns", icon: Megaphone, badge: "In progress" },
+];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -49,9 +49,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <img src="/brand/logo.png" alt="Leaps & Rebounds" width={716} height={216} />
         </Link>
         <nav className="side-nav" aria-label="Main">
-          {NAV.map(({ href, label, icon: Icon }) => (
+          {NAV.map(({ href, label, icon: Icon, badge }) => (
             <Link key={href} href={href} className="side-link" aria-current={pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined}>
               <Icon size={20} /><span>{label}</span>
+              {badge && <span className="side-badge">{badge}</span>}
             </Link>
           ))}
         </nav>

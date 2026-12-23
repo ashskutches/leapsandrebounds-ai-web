@@ -81,8 +81,6 @@
 .ic-card strong { font-size: var(--text-sm); font-weight: 700; line-height: 1.3; }
 .ic-card small { font-size: var(--text-xs); color: var(--ink-3); }
 .ic-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
-.chip.is-dot { padding-left: 8px; text-transform: capitalize; }
-.chip.is-dot i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-strong); }
 .chip.is-theme { padding-left: 8px; }
 .chip.is-theme b { display: flex; width: 40px; height: 22px; border-radius: var(--r-pill); overflow: hidden; border: 1px solid var(--line); }
 .chip.is-theme b i { flex: 1; }
@@ -241,7 +239,7 @@
 .ws { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: var(--s-8); align-items: start; }
 .ws-side { position: sticky; top: var(--s-4); display: flex; flex-direction: column; max-height: calc(100vh - var(--s-8)); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); overflow: hidden; }
 .ws-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.ws-sec { padding: var(--s-5); display: grid; gap: var(--s-3); }
+.ws-sec { padding: var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
 .ws-sec + .ws-sec { padding-top: 0; }
 .ws-sec h2 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 700; }
 .ws-sec h2 small { margin-left: auto; font-weight: 500; color: var(--ink-3); font-size: var(--text-xs); }
@@ -250,11 +248,18 @@
 .ws-formats button i { display: block; border: 1.5px solid currentColor; border-radius: 3px; }
 .ws-formats button:hover { border-color: var(--line-strong); }
 .ws-formats button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--canvas); }
+.ws-colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
+.ws-colors button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 9px 4px 7px; border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 0.75rem; font-weight: 600; line-height: 1.2; text-transform: capitalize; cursor: pointer; transition: border-color .15s, background .15s; }
+.ws-colors button i { display: block; width: 22px; height: 22px; border-radius: 50%; }
+.ws-colors button:hover { border-color: var(--line-strong); }
+.ws-colors button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--canvas); }
 .ws-seg { width: 100%; }
-.ws-seg button { flex: 1; justify-content: center; font-size: var(--text-xs); }
+.ws-seg button svg { flex: none; }
+.ws-seg button { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 0 var(--s-2); font-size: var(--text-xs); }
 .ws-acc { border-top: 1px solid var(--line); }
 .ws-acc > summary { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); cursor: pointer; list-style: none; font-size: var(--text-sm); font-weight: 700; }
 .ws-acc > summary::-webkit-details-marker { display: none; }
+.ws-acc > summary > span { flex: none; }
 .ws-acc > summary small { margin-left: auto; min-width: 0; font-weight: 500; color: var(--ink-3); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-acc > summary::after { content: ""; flex: none; width: 7px; height: 7px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(-45deg); transition: transform .15s; }
 .ws-acc[open] > summary::after { transform: rotate(45deg); }
@@ -374,7 +379,10 @@ html { scroll-behavior: smooth; }
 
 .ws { grid-template-columns: 320px minmax(0, 1fr); }
 .ws-work.has-panel { grid-template-columns: minmax(0, 1fr) minmax(300px, 350px); }
-.ws-side, .ws-panel { max-height: calc(100vh - 176px); }
+.ws-side, .ws-panel { max-height: calc(100vh - 184px); }
+/* Opening a section must not move anything: its content keeps the panel's full width, and the scrollbar sits in the padding. */
+.ws-side { container-type: inline-size; }
+.ws-scroll > * { width: 100cqw; }
 .ws-tools { flex-wrap: nowrap; }
 .ws-tools .btn { white-space: nowrap; padding-inline: 12px; }
 .ws-canvas > *, .ws-canvas .cv .cv-stage { width: min(100%, calc((100vh - 300px) * var(--ar, 1))); }

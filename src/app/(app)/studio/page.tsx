@@ -17,17 +17,15 @@ import {
   Maximize2, PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, Upload, UserRound, Wand2, X,
 } from "lucide-react";
 import CanvasEditor, { Composite } from "./CanvasEditor";
-import { ProductCheck, ScorePanel, Tip, type Factor, type Score, type Suggestion } from "./ScorePanel";
+import { ProductCheck, ScorePanel, Tip, type Factor, type Score, type Suggestion, useDismiss } from "./ScorePanel";
 import {
-  BRAND_COLORS, CONTENT_TYPES, FONTS, INITIAL_STATE, TTL, defaultName, api, cached, invalidate, postCached, aspectOf, copyAsText, deleteDraft, download, fontFamily, isRebounder,
-  layersForLayout, listDrafts, loadCurrent, post, renderComposite, saveCurrent, saveDraft, shortTitle, sizeFor, slug,
+  BRAND_COLORS, CONTENT_TYPES, FONTS, FRAME_COLORS, INITIAL_STATE, TTL, defaultName, api, cached, invalidate, postCached, aspectOf, copyAsText, deleteDraft, download, fontFamily, isOffered, isRebounder,
+  layersForLayout, listDrafts, loadCurrent, openState, post, renderComposite, saveCurrent, saveDraft, shortTitle, sizeFor, slug,
   type Avatar, type CreatorState, type Draft, type GeneratedImage, type PostCopy, type ReferenceSet, type StudioOptions, type StudioProduct,
 } from "./lib";
 
-const COLOR_DOT: Record<string, string> = {
-  white: "#f3f3f0", silver: "#c9ccd1", grey: "#8d9299", black: "#1d1d1f", gold: "#d8a93f", mint: "#bfe5c8",
-  teal: "#6fd3cc", blue: "#3b82f6", green: "#22a35a", orange: "#f08a24", red: "#dc3b3b", pink: "#ee7fb1",
-};
+/** A new image cannot be made with no rebounder chosen. */
+const NEEDS_REBOUNDER = "Pick a rebounder under Product & scene first.";
 const SCENE_QUESTIONS = ["setting", "person", "light"];
 /** Ends a subject that is not a person, so the image model adds no one. */
 const NO_PEOPLE = "No people in the photograph.";
@@ -106,6 +104,7 @@ export default function CreatorPage() {
   const [showFull, setShowFull] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  const draftsRef = useDismiss(draftsOpen, () => setDraftsOpen(false));
   const [draftId, setDraftId] = useState<string | undefined>();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [factors, setFactors] = useState<Factor[]>([]);
@@ -137,8 +136,8 @@ export default function CreatorPage() {
     const all = listDrafts();
     const wanted = new URLSearchParams(window.location.search).get("draft");
     const fromDashboard = wanted ? all.find(d => d.id === wanted) : undefined;
-    const saved = fromDashboard?.state ?? loadCurrent();
-    if (saved) setS({ ...INITIAL_STATE, ...saved });
+    const saved = fromDashboard ? openState(fromDashboard.state, true) : loadCurrent();
+    if (saved) setS(saved);
     if (fromDashboard) setDraftId(fromDashboard.id);
     setDrafts(all);
     setHydrated(true);
@@ -167,8 +166,9 @@ export default function CreatorPage() {
         setOptions(opts); setProducts(prods.products); setSets(rsets.sets); setAvatars(avs.avatars);
         setS(prev => {
           const firstSet = rsets.sets.find(x => x.image_count > 0);
-          const firstProduct = prods.products.find(isRebounder) ?? prods.products[0];
-          const pickStillThere = prev.pick && (prev.pick.kind === "set" ? rsets.sets.some(x => x.id === prev.pick!.id) : prods.products.some(x => x.product_id === prev.pick!.id));
+          const offered = prods.products.filter(isOffered);
+          const firstProduct = offered.find(isRebounder) ?? offered[0];
+          const pickStillThere = prev.pick && (prev.pick.kind === "set" ? rsets.sets.some(x => x.id === prev.pick!.id) : offered.some(x => x.product_id === prev.pick!.id));
           return {
             ...prev,
             model: prev.model || opts.default_model,
@@ -196,15 +196,25 @@ export default function CreatorPage() {
   /** Something typed or picked in place of a person: a pet, an object. */
   const customSubject = !!s.answers.person && s.answers.person.endsWith(NO_PEOPLE);
   const noPerson = s.answers.person === "none" || customSubject;
-  const colors = refSet ? refSet.colors : product ? product.colors : [];
+  // Photos of the chosen colour when there are any, else all of them: the colour is then carried by the prompt.
+  const colorPhotos = refSet?.images.filter(i => i.color === s.color) ?? [];
+  const refPhotos = colorPhotos.length ? colorPhotos : refSet?.images ?? [];
   const image = s.images[s.selected] ?? null;
   const isPost = s.mode === "post";
   const hasText = !!layout?.textBox;
+  /** What is drawn over the picture. Nothing in Image only; the post's words are kept, and return with it. */
+  const shownLayers = useMemo(() => (isPost ? s.layers : []), [isPost, s.layers]);
+  /** The score to show. An image on its own has no words to improve. */
+  const shownScore = s.confidence && !isPost ? { ...s.confidence, suggestions: s.confidence.suggestions.filter(x => x.field === "image") } : s.confidence;
+  const modeNow = useRef(s.mode);
+  useEffect(() => { modeNow.current = s.mode; }, [s.mode]);
 
-  // A reference set is one frame colour per image, so one is always chosen.
-  useEffect(() => { if (refSet && !refSet.colors.includes(s.color) && refSet.colors[0]) set({ color: refSet.colors[0] }); }, [refSet, s.color, set]);
+  // Work saved with a colour that is no longer offered goes back to grey. None at all is a choice: the colour in the photos.
+  useEffect(() => {
+    if (s.color && !FRAME_COLORS.some(c => c.id === s.color)) set({ color: "grey" });
+  }, [s.color, set]);
 
-  const brief = useMemo(() => ({ goal: s.goal, audience: s.audience, layout: s.layout, inspiration: s.inspiration }), [s.goal, s.audience, s.layout, s.inspiration]);
+  const brief = useMemo(() => ({ goal: s.goal, audience: s.audience, layout: isPost ? s.layout : "image_only", inspiration: s.inspiration }), [s.goal, s.audience, s.layout, s.inspiration, isPost]);
   const shotType = noPerson && !customSubject ? "packshot" : "lifestyle";
   const productFields = useMemo(() => ({
     ...(refSet ? { reference_set_id: refSet.id } : {}),
@@ -216,19 +226,22 @@ export default function CreatorPage() {
   }), [refSet, product, s.color, avatar, noPerson, theme, shotType]);
 
   // ── The scene: written from the choices until somebody edits it ────────────
+  const choices = JSON.stringify([s.idea, s.answers, s.avatarId, brief]);
+  const reworded = !s.sceneEdited && !!s.scene.trim() && s.rewordedFor === choices;
   const compose = useCallback(async (polish: boolean) => {
     setBusy("compose"); setError(null);
     try {
       const body = { idea: s.idea, answers: s.answers, polish, brief, ...(s.avatarId ? { avatar_id: s.avatarId } : {}) };
       // The plain composition is the same for the same choices, so it is cached. A rewording is asked for fresh each time.
-      const out = polish ? await post<{ scene: string }>("/admin/studio/compose", body) : await postCached<{ scene: string }>("/admin/studio/compose", body);
-      set({ scene: out.scene, sceneEdited: false });
+      const out = polish ? await post<{ scene: string; source?: string }>("/admin/studio/compose", body) : await postCached<{ scene: string; source?: string }>("/admin/studio/compose", body);
+      set({ scene: out.scene, sceneEdited: false, rewordedFor: out.source === "reworded" ? choices : "" });
+      if (polish && out.source !== "reworded") setError("The prompt could not be reworded just now. Try again in a moment.");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not write the prompt"); }
     setBusy("");
-  }, [s.idea, s.answers, s.avatarId, brief, set]);
+  }, [s.idea, s.answers, s.avatarId, brief, choices, set]);
 
   useEffect(() => {
-    if (!options || s.sceneEdited || !promptOpen) return;
+    if (!options || s.sceneEdited || reworded || !promptOpen) return;
     void compose(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [promptOpen, options, s.idea, s.answers, s.avatarId, brief]);
@@ -246,15 +259,15 @@ export default function CreatorPage() {
   }, [promptOpen, s.scene, s.pick, productFields]);
 
   // ── Step 5: the image, and the words for a post ────────────────────────────
-  const writeCopy = useCallback(async (avoid?: string): Promise<PostCopy | null> => {
+  const writeCopy = useCallback(async (scene: string, avoid?: string): Promise<PostCopy | null> => {
     try {
       const out = await post<{ copy: PostCopy }>("/admin/studio/post-copy", {
-        brief, idea: s.idea, scene: s.scene, placement: s.placement,
+        brief, idea: s.idea, scene, placement: s.placement,
         product: refSet?.name ?? (product ? shortTitle(product.title) : ""), ...(avoid ? { avoid } : {}),
       });
       return out.copy;
     } catch { return null; }
-  }, [brief, s.idea, s.scene, s.placement, refSet, product]);
+  }, [brief, s.idea, s.placement, refSet, product]);
 
   const generate = async (sceneOverride?: string, opts: { keepBefore?: boolean; copy?: PostCopy | null; layers?: CreatorState["layers"] } = {}) => {
     const baseCopy = opts.copy !== undefined ? opts.copy : s.copy;
@@ -267,19 +280,26 @@ export default function CreatorPage() {
         post<{ url: string; variants?: { url: string; accuracy?: { score?: number; verdict?: string; issues?: string[] } | null }[] }>("/admin/generate/image", {
           prompt: scene, engine: "gpt-image-2", size, resolution: "1K", count: s.drafts, ...productFields,
         }),
-        isPost && !baseCopy ? writeCopy() : Promise.resolve(baseCopy),
+        isPost && !baseCopy ? writeCopy(scene) : Promise.resolve(baseCopy),
       ]);
       const made: GeneratedImage[] = (img.variants?.length ? img.variants : [{ url: img.url, accuracy: null }])
         .map(v => ({ url: v.url, score: v.accuracy?.score ?? null, verdict: v.accuracy?.verdict ?? null, issues: v.accuracy?.issues ?? null }));
       invalidate("/admin/studio/summary"); // the dashboard's figures and recent images now include this one
       const images = [...made, ...s.images].slice(0, 12);
+      if (!isPost) {
+        // The picture alone. Any words from an earlier post are left as they were, out of sight.
+        set({ images, selected: 0, reached: 7, confidenceBefore: opts.keepBefore ? s.confidence?.score ?? null : null, confidence: null, ...(sceneOverride ? { scene } : {}) });
+        setBusy("");
+        if (made[0]) void runScore({ image: made[0], scene });
+        return;
+      }
       // The words on the image: what was typed in step 3 wins; otherwise the written copy fills in.
       const words = {
         headline: opts.copy?.headline || s.headline || copy?.headline || "",
         subline: opts.copy?.subline || s.subline || copy?.subline || "",
-        cta: opts.copy?.cta || s.cta || (isPost ? copy?.cta ?? "" : ""),
+        cta: opts.copy?.cta || s.cta || copy?.cta || "",
       };
-      const layers = baseLayers.length ? baseLayers : layersForLayout(layout, words, { font: s.font, color: s.accent, aspect, withCta: isPost });
+      const layers = baseLayers.length ? baseLayers : layersForLayout(layout, words, { font: s.font, color: s.accent, aspect, withCta: true });
       const finalCopy = copy ?? baseCopy;
       set({ images, selected: 0, copy: finalCopy, layers, headline: words.headline, subline: words.subline, cta: words.cta, reached: 7, confidenceBefore: opts.keepBefore ? s.confidence?.score ?? null : null, confidence: null, ...(sceneOverride ? { scene } : {}) });
       setBusy("");
@@ -295,7 +315,7 @@ export default function CreatorPage() {
     const img = over.image ?? image;
     if (!img) return;
     const copy = over.copy !== undefined ? over.copy : s.copy;
-    const layers = over.layers ?? s.layers;
+    const layers = isPost ? over.layers ?? s.layers : [];
     setScoring(true);
     try {
       const out = await post<{ score: Score; factors: Factor[] }>("/admin/studio/score", {
@@ -304,7 +324,8 @@ export default function CreatorPage() {
         on_image: layers.filter(l => l.kind === "text" && l.text).map(l => l.text),
       });
       setFactors(out.factors);
-      set({ confidence: out.score });
+      // Switched between post and image while it was being scored: that score is for something else.
+      if (modeNow.current === s.mode) set({ confidence: out.score });
     } catch (err) { setError(err instanceof Error ? err.message : "The score could not be worked out"); }
     setScoring(false);
   };
@@ -317,13 +338,14 @@ export default function CreatorPage() {
    */
   const applySuggestion = async (sg: Suggestion) => {
     if (applying) return;
+    if (sg.field === "image" && !s.pick) { setError(NEEDS_REBOUNDER); return; }
     setApplying(sg.id); setError(null);
     try {
       const out = await post<{ field: string; copy?: PostCopy; scene_addition?: string }>("/admin/studio/improve", {
         field: sg.field, change: sg.change, problem: sg.problem, copy: s.copy, brief, placement: s.placement, idea: s.idea, scene: s.scene,
       });
       if (out.scene_addition) {
-        const scene = `${s.scene.trim()} ${out.scene_addition}`;
+        const scene = `${(await currentScene()).trim()} ${out.scene_addition}`;
         set({ scene, sceneEdited: true });
         setApplying(null);
         await generate(scene, { keepBefore: true });
@@ -358,10 +380,10 @@ export default function CreatorPage() {
   }, [s.idea, s.placement, brief]);
 
   useEffect(() => {
-    if (!wordsOpen || !options) return;
+    if (!wordsOpen || !options || !isPost) return;
     const t = setTimeout(() => void loadIdeas(false), 500);
     return () => clearTimeout(t);
-  }, [wordsOpen, options, loadIdeas]);
+  }, [wordsOpen, options, isPost, loadIdeas]);
 
   /** Put a word choice into its field, and into the matching text layer if the image is already made. */
   const setWord = (field: "headline" | "subline" | "cta", value: string) => {
@@ -380,8 +402,9 @@ export default function CreatorPage() {
 
   /** Carry out every suggestion at once: all the words in one rewrite, then one new image if the picture needs to change. */
   const applyAll = async () => {
-    const list = s.confidence?.suggestions ?? [];
+    const list = shownScore?.suggestions ?? [];
     if (applying || !list.length) return;
+    if (list.some(x => x.field === "image") && !s.pick) { setError(NEEDS_REBOUNDER); return; }
     setApplying("all"); setError(null);
     try {
       const out = await post<{ copy: PostCopy | null; changed: string[]; scene_addition: string }>("/admin/studio/improve-all", {
@@ -392,7 +415,7 @@ export default function CreatorPage() {
       const layers = out.copy ? syncLayers(s.copy, out.copy) : s.layers;
       const words = out.copy ? { headline: out.copy.headline, subline: out.copy.subline, cta: out.copy.cta } : {};
       if (out.scene_addition) {
-        const scene = `${s.scene.trim()} ${out.scene_addition}`;
+        const scene = `${(await currentScene()).trim()} ${out.scene_addition}`;
         set({ copy, layers, ...words, scene, sceneEdited: true });
         setApplying(null);
         await generate(scene, { keepBefore: true, copy, layers });
@@ -429,16 +452,20 @@ export default function CreatorPage() {
    * between has a default, so skipping them is a real path, not a shortcut that
    * produces something worse. The steps are still there to refine afterwards.
    */
+  /** Write the prompt from the choices on the page. */
+  const composeScene = async () => (await postCached<{ scene: string }>("/admin/studio/compose", {
+    idea: s.idea, answers: s.answers, polish: false, brief, ...(s.avatarId ? { avatar_id: s.avatarId } : {}),
+  })).scene;
+  /** The prompt as it stands. Switching between post and image clears it, so then it is written afresh. */
+  const currentScene = async () => (s.scene.trim() ? s.scene : composeScene());
+
   const quickCreate = async () => {
     if (!s.pick || busy) return;
     setBusy("compose"); setError(null);
-    let scene = s.sceneEdited ? s.scene : "";
+    let scene = s.sceneEdited || reworded ? s.scene : "";
     if (!scene.trim()) {
       try {
-        const out = await postCached<{ scene: string }>("/admin/studio/compose", {
-          idea: s.idea, answers: s.answers, polish: false, brief, ...(s.avatarId ? { avatar_id: s.avatarId } : {}),
-        });
-        scene = out.scene;
+        scene = await composeScene();
       } catch (err) { setError(err instanceof Error ? err.message : "Could not write the prompt"); setBusy(""); return; }
     }
     set({ scene, step: 5, reached: Math.max(s.reached, 5) });
@@ -448,15 +475,40 @@ export default function CreatorPage() {
 
   const rewriteCopy = async () => {
     setBusy("copy");
-    const copy = await writeCopy(s.copy?.headline);
-    if (copy) set({ copy }); else setError("The copy could not be rewritten. Try again.");
+    const copy = await writeCopy(s.scene, s.copy?.headline);
+    // The first words for a picture made without any also go on the picture.
+    if (copy && !s.copy && !s.layers.length) {
+      const words = { headline: s.headline || copy.headline, subline: s.subline || copy.subline, cta: s.cta || copy.cta };
+      set({ copy, ...words, layers: layersForLayout(layout, words, { font: s.font, color: s.accent, aspect, withCta: true }) });
+    } else if (copy) set({ copy }); else setError("The copy could not be rewritten. Try again.");
     setBusy("");
   };
 
   /** Rebuild the text layers from the layout and the current words. Replaces what is on the canvas. */
   const resetLayers = () => {
-    set({ layers: layersForLayout(layout, { headline: s.headline, subline: s.subline, cta: s.cta }, { font: s.font, color: s.accent, aspect, withCta: isPost }) });
+    set({ layers: layersForLayout(layout, { headline: s.headline, subline: s.subline, cta: s.cta }, { font: s.font, color: s.accent, aspect, withCta: true }) });
     flash("Text reset from your layout");
+  };
+
+  /**
+   * What changes with "With post copy" and "Image only". The score was for the
+   * other thing, and the prompt says whether to leave room for words, so both
+   * are dropped. The words themselves are kept for switching back.
+   */
+  const switchMode = (mode: CreatorState["mode"]): Partial<CreatorState> => {
+    if (mode === s.mode) return {};
+    setWordsOpen(false); setEditText(false);
+    if (mode === "image" && tab === "copy") setTab("score");
+    return { mode, confidence: null, confidenceBefore: null, scene: "", sceneEdited: false };
+  };
+  const chooseMode = (mode: CreatorState["mode"]) => {
+    const patch: Partial<CreatorState> = { ...switchMode(mode), imageChosen: mode === "image" };
+    // Back to a post, with a picture made meanwhile: put its words on it.
+    if (mode === "post" && s.mode === "image" && image && !s.layers.length) {
+      const words = { headline: s.headline || s.copy?.headline || "", subline: s.subline || s.copy?.subline || "", cta: s.cta || s.copy?.cta || "" };
+      patch.layers = layersForLayout(layout, words, { font: s.font, color: s.accent, aspect, withCta: true });
+    }
+    set(patch);
   };
 
   // ── Inspiration and avatars ────────────────────────────────────────────────
@@ -470,12 +522,21 @@ export default function CreatorPage() {
     setBusy("");
   };
 
+  /** Choose who is in the picture ("" is anyone). It replaces a pet, an object or "no person": only one of them can be true. */
+  const pickPerson = (id: string) => setS(prev => {
+    const person = prev.answers.person ?? "";
+    const nobody = person === "none" || person.endsWith(NO_PEOPLE);
+    return { ...prev, avatarId: id, ...(nobody ? { answers: { ...prev.answers, person: INITIAL_STATE.answers.person! }, sceneEdited: false } : {}) };
+  });
+  /** Put something other than a person in the picture. It replaces the chosen person; "" goes back to a person. */
+  const pickSubject = (text: string) => set({ answers: { ...s.answers, person: text || INITIAL_STATE.answers.person! }, avatarId: "", sceneEdited: false });
+
   const makeAvatar = async () => {
     if (!newAvatar.trim() || busy) return;
     setBusy("avatar"); setError(null);
     try {
       const out = await post<{ avatar: Avatar }>("/admin/studio/avatars/generate", { description: newAvatar });
-      setAvatars(prev => [out.avatar, ...prev]); invalidate("/admin/studio/avatars"); set({ avatarId: out.avatar.id }); setNewAvatar("");
+      setAvatars(prev => [out.avatar, ...prev]); invalidate("/admin/studio/avatars"); pickPerson(out.avatar.id); setNewAvatar("");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not make the avatar"); }
     setBusy("");
   };
@@ -486,7 +547,7 @@ export default function CreatorPage() {
       form.append("file", file); form.append("name", file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 40));
       form.append("description", newAvatar.trim() || "the person in the reference image");
       const out = await api<{ avatar: Avatar }>("/admin/studio/avatars/upload", { method: "POST", body: form });
-      setAvatars(prev => [out.avatar, ...prev]); invalidate("/admin/studio/avatars"); set({ avatarId: out.avatar.id });
+      setAvatars(prev => [out.avatar, ...prev]); invalidate("/admin/studio/avatars"); pickPerson(out.avatar.id);
     } catch (err) { setError(err instanceof Error ? err.message : "Upload failed"); }
     setBusy("");
   };
@@ -496,7 +557,7 @@ export default function CreatorPage() {
     const d = saveDraft(s, draftId);
     setDraftId(d.id); setDrafts(listDrafts()); flash(`Draft saved: ${d.name}`);
   };
-  const openDraft = (d: Draft) => { setS({ ...INITIAL_STATE, ...d.state }); setDraftId(d.id); setDraftsOpen(false); flash(`Opened: ${d.name}`); };
+  const openDraft = (d: Draft) => { setS(openState(d.state, true)); setEditText(false); setDraftId(d.id); setDraftsOpen(false); flash(`Opened: ${d.name}`); };
   const startNew = () => {
     setS({ ...INITIAL_STATE, model: options?.default_model ?? "", pick: s.pick, color: s.color });
     setDraftId(undefined); setLock(null); setError(null); flash("Started a new one");
@@ -506,7 +567,7 @@ export default function CreatorPage() {
   const exportImage = async () => {
     if (!image) return;
     setBusy("export"); setError(null);
-    try { download(await renderComposite(image.url, s.layers), `${exportName}.png`); flash("Image downloaded"); }
+    try { download(await renderComposite(image.url, shownLayers), `${exportName}.png`); flash("Image downloaded"); }
     catch (err) { setError(err instanceof Error ? err.message : "The image could not be exported"); }
     setBusy("");
   };
@@ -519,10 +580,11 @@ export default function CreatorPage() {
   if (!options) return <StudioSkeleton />;
 
   const questions = options.questions.filter(q => SCENE_QUESTIONS.includes(q.id));
-  const rebounders = products.filter(isRebounder);
+  const offered = products.filter(isOffered);
+  const rebounders = offered.filter(isRebounder);
   const working = busy === "generate" || busy === "compose";
   const placementLabel = options.placements.find(p => p.id === s.placement)?.label ?? "";
-  const lookSummary = [refSet?.name ?? (product ? shortTitle(product.title) : ""), customSubject ? "No person, something else" : noPerson ? "No person" : avatar?.name ?? "Anyone", theme?.name ?? "Natural colours"].filter(Boolean).join(" · ");
+  const lookSummary = [refSet?.name ?? (product ? shortTitle(product.title) : "No rebounder"), customSubject ? "No person, something else" : noPerson ? "No person" : avatar?.name ?? "Anyone", theme?.name ?? "Natural colours"].filter(Boolean).join(" · ");
   const ratioLabel = aspect > 1.2 ? "16:9" : aspect < 0.8 ? "9:16" : "1:1";
   const QUICK_CHANGES = ["Brighter morning light", "Pull the camera back", "Tidy the background", "Warmer colours", "Leave more empty space at the top"];
 
@@ -531,11 +593,11 @@ export default function CreatorPage() {
       <header className="page-head">
         <div>
           <h1>Image Studio</h1>
-          <p>Pick a format, press Generate, then fine-tune.</p>
+          <p>Pick an aspect ratio, press Generate, then fine-tune.</p>
         </div>
         <div className="ic-head-actions">
           <input className="input ws-name" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={defaultName(s)} aria-label="Name" data-tip="The name this is saved and downloaded under. Leave it and a name is chosen for you." data-tip-side="bottom" />
-          <div className="ic-pop">
+          <div className="ic-pop" ref={draftsRef}>
             <button type="button" className="btn btn-sm" onClick={() => setDraftsOpen(v => !v)} aria-expanded={draftsOpen}><FolderOpen size={16} /> Drafts{drafts.length ? ` (${drafts.length})` : ""}</button>
             {draftsOpen && (
               <div className="ic-drafts">
@@ -563,13 +625,13 @@ export default function CreatorPage() {
         <aside className="ws-side" aria-label="What to make">
           <div className="ws-scroll">
             <section className="ws-sec">
-              <h2>Format <Tip text="Each format sets the right shape for where it will run and a layout that suits it." /></h2>
+              <h2>Aspect Ratio <Tip text="Each option sets the right shape for where it will run and a layout that suits it." /></h2>
               <div className="ws-formats">
                 {CONTENT_TYPES.map(c => {
                   const a = aspectOf(options.placements.find(x => x.id === c.placement)?.size ?? "1024x1024");
                   return (
-                    <button key={c.id} type="button" aria-pressed={s.contentType === c.id} title={c.hint}
-                      onClick={() => set({ contentType: c.id, mode: c.mode, placement: c.placement, layout: c.layout, goal: c.goal, layers: [], sceneEdited: false })}>
+                    <button key={c.id} type="button" aria-pressed={s.contentType === c.id} title={c.hint} disabled={working}
+                      onClick={() => set({ ...switchMode(s.imageChosen ? "image" : c.mode), contentType: c.id, placement: c.placement, layout: c.layout, goal: c.goal, layers: [], sceneEdited: false })}>
                       <i style={{ aspectRatio: String(a), ...(a >= 1 ? { width: 22 } : { height: 22 }) }} />
                       {c.label}
                     </button>
@@ -577,8 +639,8 @@ export default function CreatorPage() {
                 })}
               </div>
               <div className="seg ws-seg" role="group" aria-label="What you need">
-                <button type="button" aria-pressed={s.mode === "post"} onClick={() => set({ mode: "post" })}><FileText size={15} /> With post copy</button>
-                <button type="button" aria-pressed={s.mode === "image"} onClick={() => set({ mode: "image" })}><ImageIcon size={15} /> Image only</button>
+                <button type="button" aria-pressed={isPost} disabled={!!busy || applying !== null} onClick={() => chooseMode("post")}><FileText size={15} /> With post copy</button>
+                <button type="button" aria-pressed={!isPost} disabled={!!busy || applying !== null} onClick={() => chooseMode("image")}><ImageIcon size={15} /> Image only</button>
               </div>
             </section>
 
@@ -588,19 +650,19 @@ export default function CreatorPage() {
             </section>
 
             <details className="ws-acc">
-              <summary><span>Look</span><small>{lookSummary}</small></summary>
+              <summary><span>Product &amp; scene</span><small>{lookSummary}</small></summary>
               <div className="ws-acc-body">
                 <Field label="Rebounder" tip="The image model is shown these photos and told to keep the rebounder exactly as it is: legs, frame, mat and wordmark.">
                   <div className="ic-cards">
                     {sets.filter(x => x.image_count > 0).map(x => (
-                      <button key={x.id} type="button" className="ic-card" aria-pressed={s.pick?.kind === "set" && s.pick.id === x.id} onClick={() => set({ pick: { kind: "set", id: x.id }, color: "" })}>
+                      <button key={x.id} type="button" className="ic-card" aria-pressed={s.pick?.kind === "set" && s.pick.id === x.id} onClick={() => set({ pick: refSet?.id === x.id ? null : { kind: "set", id: x.id } })}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <span>{x.thumbnail && <img src={x.thumbnail} alt="" loading="lazy" />}</span>
                         <strong>{x.name}</strong><small>{x.image_count} photos</small>
                       </button>
                     ))}
-                    {(rebounders.length ? rebounders : products).map(p => (
-                      <button key={p.product_id} type="button" className="ic-card" aria-pressed={s.pick?.kind === "product" && s.pick.id === p.product_id} onClick={() => set({ pick: { kind: "product", id: p.product_id }, color: "" })}>
+                    {(rebounders.length ? rebounders : offered).map(p => (
+                      <button key={p.product_id} type="button" className="ic-card" aria-pressed={s.pick?.kind === "product" && s.pick.id === p.product_id} onClick={() => set({ pick: product?.product_id === p.product_id ? null : { kind: "product", id: p.product_id } })}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <span>{p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" />}</span>
                         <strong>{shortTitle(p.title)}</strong><small>{p.units !== null ? `${p.units.toLocaleString()} sold` : `${p.ref_count} photos`}</small>
@@ -609,9 +671,9 @@ export default function CreatorPage() {
                   </div>
                   {refSet && (
                     <div className="ws-refs">
-                      <div className="ws-refs-head"><span>{refSet.images.filter(i => !s.color || i.color === s.color).length} reference photos</span><small>Click one to see it full size</small></div>
+                      <div className="ws-refs-head"><span>{refPhotos.length} reference photos</span><small>Click one to see it full size</small></div>
                       <div className="ws-refs-grid">
-                        {refSet.images.filter(i => !s.color || i.color === s.color).map(i => (
+                        {refPhotos.map(i => (
                           <button key={i.id} type="button" onClick={() => setZoom(i.url)} title={i.view.replace(/_/g, " ")}>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={i.url} alt={i.view.replace(/_/g, " ")} loading="lazy" /><small>{i.view.replace(/_/g, " ")}</small>
@@ -620,21 +682,20 @@ export default function CreatorPage() {
                       </div>
                     </div>
                   )}
-                  {colors.length > 0 && <div className="ws-refs-head"><span>Frame colour</span><small>{colors.length === 1 ? "The only one sold today" : `${colors.length} available`}</small></div>}
-                  {colors.length > 0 && (
-                    <div className="ic-chips">
-                      {!refSet && <button type="button" className="chip" onClick={() => set({ color: "" })}>Any colour</button>}
-                      {colors.map(c => (
-                        <button key={c} type="button" className="chip is-dot" aria-pressed={s.color === c} onClick={() => set({ color: c })}><i style={{ background: COLOR_DOT[c] ?? "#888" }} />{c}</button>
+                  {(refSet || product) && <div className="ws-refs-head"><span>Frame colour</span>{s.color && <small>Bungees and mat ring</small>}</div>}
+                  {(refSet || product) && (
+                    <div className="ws-colors" role="group" aria-label="Frame colour">
+                      {FRAME_COLORS.map(c => (
+                        <button key={c.id} type="button" aria-pressed={s.color === c.id} onClick={() => set({ color: s.color === c.id ? "" : c.id })}><i style={{ background: c.hex }} />{c.id}</button>
                       ))}
                     </div>
                   )}
                 </Field>
                 <Field label="Person" tip="A saved person keeps the same face across images. With Anyone, a new person is made each time.">
                   <div className="ic-avatars">
-                    <button type="button" className="ic-avatar" aria-pressed={!s.avatarId} onClick={() => set({ avatarId: "" })}><span><UserRound size={20} /></span><small>Anyone</small></button>
+                    <button type="button" className="ic-avatar" aria-pressed={!s.avatarId && !noPerson} onClick={() => pickPerson("")}><span><UserRound size={20} /></span><small>Anyone</small></button>
                     {avatars.map(a => (
-                      <button key={a.id} type="button" className="ic-avatar" aria-pressed={a.id === s.avatarId} title={a.description} onClick={() => set({ avatarId: a.id })}>
+                      <button key={a.id} type="button" className="ic-avatar" aria-pressed={a.id === s.avatarId && !noPerson} title={a.description} onClick={() => pickPerson(a.id)}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={a.image_url} alt={a.description} loading="lazy" /><small>{a.name}</small>
                       </button>
@@ -652,19 +713,19 @@ export default function CreatorPage() {
                   <div className="ic-chips">
                     {OTHER_SUBJECTS.map(o => (
                       <button key={o.label} type="button" className="chip" aria-pressed={s.answers.person === o.text}
-                        onClick={() => set({ answers: { ...s.answers, person: s.answers.person === o.text ? "" : o.text }, avatarId: "", sceneEdited: false })}>{o.label}</button>
+                        onClick={() => pickSubject(s.answers.person === o.text ? "" : o.text)}>{o.label}</button>
                     ))}
                   </div>
                   <input className="input" maxLength={200} aria-label="Describe what is in the picture instead of a person"
-                    value={customSubject ? s.answers.person!.replace(NO_PEOPLE, "").trim() : ""}
-                    onChange={e => set({ answers: { ...s.answers, person: e.target.value.trim() ? `${e.target.value} ${NO_PEOPLE}` : "" }, avatarId: "", sceneEdited: false })}
+                    value={customSubject ? s.answers.person!.slice(0, -NO_PEOPLE.length - 1) : ""}
+                    onChange={e => pickSubject(e.target.value.trim() ? `${e.target.value} ${NO_PEOPLE}` : "")}
                     placeholder="e.g. a tabby cat curled up on the mat" />
                 </Field>
                 {questions.map(q => (
                   <Field key={q.id} label={q.label}>
                     <div className="ic-chips">
                       {q.options.map(o => (
-                        <button key={o.id} type="button" className="chip" aria-pressed={s.answers[q.id] === o.id} onClick={() => set({ answers: { ...s.answers, [q.id]: o.id }, sceneEdited: false })}>{o.label}</button>
+                        <button key={o.id} type="button" className="chip" aria-pressed={s.answers[q.id] === o.id} onClick={() => set({ answers: { ...s.answers, [q.id]: o.id }, ...(o.id === "none" ? { avatarId: "" } : {}), sceneEdited: false })}>{o.label}</button>
                       ))}
                     </div>
                   </Field>
@@ -682,7 +743,7 @@ export default function CreatorPage() {
               </div>
             </details>
 
-            <details className="ws-acc" onToggle={e => setWordsOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            {isPost && <details className="ws-acc" onToggle={e => setWordsOpen((e.currentTarget as HTMLDetailsElement).open)}>
               <summary><span>Words on the image</span><small>{hasText ? `${layout?.label ?? ""} · written for you` : "No text"}</small></summary>
               <div className="ws-acc-body">
                 <Field label="Where the words go" tip="The picture is composed to leave this area clear. You can still move the words afterwards.">
@@ -700,7 +761,7 @@ export default function CreatorPage() {
                         {ideasBusy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {ideasBusy ? "Thinking" : "More ideas"}
                       </button>
                     </div>
-                    {([["headline", "Headline", 60], ["subline", "Supporting line", 110], ...(isPost ? [["cta", "Button", 30]] : [])] as ["headline" | "subline" | "cta", string, number][]).map(([f, label, max]) => (
+                    {([["headline", "Headline", 60], ["subline", "Supporting line", 110], ["cta", "Button", 30]] as ["headline" | "subline" | "cta", string, number][]).map(([f, label, max]) => (
                       <div key={f} className="ws-word">
                         <label htmlFor={`ws-${f}`}>{label}</label>
                         <input id={`ws-${f}`} className="input" value={s[f]} maxLength={max} onChange={e => setWord(f, e.target.value)} placeholder={ideasBusy && !ideas ? "Thinking of ideas…" : "Pick one below or type your own"} />
@@ -726,7 +787,7 @@ export default function CreatorPage() {
                   </>
                 )}
               </div>
-            </details>
+            </details>}
 
             <details className="ws-acc">
               <summary><span>Goal and audience</span><small>{[options.goals.find(g => g.id === s.goal)?.label, options.audiences.find(a => a.id === s.audience)?.label].filter(Boolean).join(" · ")}</small></summary>
@@ -747,14 +808,14 @@ export default function CreatorPage() {
             </details>
 
             <details className="ws-acc" onToggle={e => setPromptOpen((e.currentTarget as HTMLDetailsElement).open)}>
-              <summary><span>Prompt</span><small>{s.sceneEdited ? "Edited by you" : "Written for you"}</small></summary>
+              <summary><span>Prompt</span><small>{s.sceneEdited ? "Edited by you" : reworded ? "Reworded for you" : "Written for you"}</small></summary>
               <div className="ws-acc-body">
                 <textarea className="input ic-prompt" rows={7} value={s.scene} onChange={e => set({ scene: e.target.value, sceneEdited: true })} placeholder="Writing your prompt…" aria-label="Prompt" />
                 <div className="ic-inline">
                   <button type="button" className="btn btn-sm" onClick={() => void compose(true)} disabled={busy === "compose"}>{busy === "compose" ? <Loader2 size={15} className="spin" /> : <Wand2 size={15} />} Reword</button>
                   <button type="button" className="btn btn-sm" onClick={() => void compose(false)} disabled={busy === "compose"}><RefreshCw size={15} /> Reset</button>
                 </div>
-                <div className={`ic-lock${lock ? " is-set" : ""}`}>
+                {s.pick && <div className={`ic-lock${lock ? " is-set" : ""}`}>
                   <Lock size={16} />
                   <div>
                     <strong>{lock ? `Rebounder locked to ${lock.references} photo${lock.references === 1 ? "" : "s"}` : "The rebounder is locked"}</strong>
@@ -762,7 +823,7 @@ export default function CreatorPage() {
                     {lock && <button type="button" className="link" onClick={() => setShowFull(v => !v)}>{showFull ? "Hide" : "Show"} the full prompt</button>}
                     {lock && showFull && <pre>{lock.prompt}</pre>}
                   </div>
-                </div>
+                </div>}
               </div>
             </details>
           </div>
@@ -772,7 +833,7 @@ export default function CreatorPage() {
               {[1, 2, 3].map(n => <option key={n} value={n}>{n === 1 ? "1 image" : `${n} versions`}</option>)}
             </select>
             <button type="button" className="btn btn-primary btn-lg" onClick={() => void quickCreate()} disabled={!!busy || !s.pick}>
-              {working ? <><Loader2 size={16} className="spin" /> Generating</> : <><Sparkles size={16} /> {image ? "Generate again" : "Generate"}</>}
+              {working ? <><Loader2 size={16} className="spin" /> Generating</> : !s.pick ? "Pick a rebounder" : <><Sparkles size={16} /> {image ? "Generate again" : "Generate"}</>}
             </button>
           </div>
         </aside>
@@ -798,7 +859,7 @@ export default function CreatorPage() {
                 <CanvasEditor background={image.url} aspect={aspect} layers={s.layers} onChange={layers => set({ layers })} avatars={avatars} defaultFont={s.font} />
               ) : (
                 <div className="ws-shot">
-                  <Composite background={image.url} layers={s.layers} aspect={aspect} />
+                  <Composite background={image.url} layers={shownLayers} aspect={aspect} />
                   <span className="ws-ratio" data-tip={`${placementLabel}, ${size.replace("x", " × ")} pixels`}>{ratioLabel}</span>
                   <button type="button" className="ws-full" onClick={() => setZoom("post")} aria-label="View full screen" data-tip="View full screen" data-tip-side="left"><Maximize2 size={16} /></button>
                   <div className="ic-result-check"><ProductCheck score={image.score} verdict={image.verdict} issues={image.issues} /></div>
@@ -827,9 +888,9 @@ export default function CreatorPage() {
               )}
 
               <div className="ws-tools">
-                <button type="button" className="btn btn-sm" aria-pressed={editText} onClick={() => setEditText(v => !v)} data-tip="The headline and button are placed for you. Open this to move, resize, reword or delete them, or to add a person.">
+                {isPost && <button type="button" className="btn btn-sm" aria-pressed={editText} onClick={() => setEditText(v => !v)} data-tip="The headline and button are placed for you. Open this to move, resize, reword or delete them, or to add a person.">
                   {editText ? <><Check size={15} /> Done editing</> : <><PenLine size={15} /> Edit text</>}
-                </button>
+                </button>}
                 {editText && <button type="button" className="btn btn-sm" onClick={resetLayers}><RefreshCw size={15} /> Reset text</button>}
                 <span className="grow" />
                 <button type="button" className="btn btn-sm" onClick={() => void exportImage()} disabled={busy === "export"}>{busy === "export" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Download</button>
@@ -846,8 +907,8 @@ export default function CreatorPage() {
                 {isPost && <button type="button" role="tab" aria-selected={tab === "copy"} onClick={() => setTab("copy")}>Post copy</button>}
                 <button type="button" role="tab" aria-selected={tab === "change"} onClick={() => setTab("change")}>Change picture</button>
               </div>
-              {(tab === "score" || (tab === "copy" && !isPost)) && (
-                <ScorePanel score={s.confidence} previous={s.confidenceBefore} factors={factors} busy={scoring} applying={applying}
+              {tab === "score" && (
+                <ScorePanel score={shownScore} previous={s.confidenceBefore} factors={factors} busy={scoring} applying={applying}
                   onScore={() => void runScore()} onApply={sg => void applySuggestion(sg)} onApplyAll={() => void applyAll()} />
               )}
 
@@ -870,7 +931,7 @@ export default function CreatorPage() {
               ))}
               {tab === "change" && (
                 <div className="ws-change">
-                  <label htmlFor="ws-change">Describe the change <Tip text="Describe what to change and the image model edits this picture. The rebounder is kept as it is, and the words on top stay where they are. A paid generation." /></label>
+                  <label htmlFor="ws-change">Describe the change <Tip text={`Describe what to change and the image model edits this picture. The rebounder is kept as it is${isPost ? ", and the words on top stay where they are" : ""}. A paid generation.`} /></label>
                   <div className="ws-change-row">
                     <input id="ws-change" className="input" value={change} maxLength={600} onChange={e => setChange(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void editImage(change); }} placeholder="e.g. make it a sunny morning and move her a little to the left" />
                     <button type="button" className="btn" onClick={() => void editImage(change)} disabled={change.trim().length < 3 || !!busy}><Wand2 size={15} /> Change</button>
@@ -892,7 +953,7 @@ export default function CreatorPage() {
           <div className="modal-box" onClick={e => e.stopPropagation()}>
             <header className="modal-head"><h3>Review and finish</h3><button type="button" className="icon-btn" onClick={() => setReviewOpen(false)} aria-label="Close"><X size={18} /></button></header>
             <div className="modal-body ic-modal-body">
-              <div className="ic-modal-img"><Composite background={image.url} layers={s.layers} aspect={aspect} /></div>
+              <div className="ic-modal-img"><Composite background={image.url} layers={shownLayers} aspect={aspect} /></div>
               <div className="ic-modal-side">
                 <label className="ic-label">Name<input className="input" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={defaultName(s)} /></label>
                 <ul className="ic-checks">
@@ -915,7 +976,7 @@ export default function CreatorPage() {
               </div>
             </div>
             <footer className="modal-foot">
-              <button type="button" className="btn" onClick={() => { setReviewOpen(false); setEditText(true); }}><PenLine size={16} /> Keep editing</button>
+              <button type="button" className="btn" onClick={() => { setReviewOpen(false); setEditText(isPost); }}><PenLine size={16} /> Keep editing</button>
               <span className="grow" />
               <button type="button" className="btn" onClick={doSaveDraft}><Save size={16} /> Save draft</button>
               {isPost && s.copy && <CopyButton text={copyAsText(s.copy)} label="Copy the post text" />}
@@ -930,7 +991,7 @@ export default function CreatorPage() {
           <button type="button" className="icon-btn lightbox-x" onClick={() => setZoom(null)} aria-label="Close"><X size={20} /></button>
           <div className="lightbox-body" style={{ "--ar": zoom === "post" ? aspect : 1 } as React.CSSProperties} onClick={e => e.stopPropagation()}>
             {zoom === "post" && image
-              ? <Composite background={image.url} layers={s.layers} aspect={aspect} />
+              ? <Composite background={image.url} layers={shownLayers} aspect={aspect} />
               // eslint-disable-next-line @next/next/no-img-element
               : <img src={zoom} alt="Reference photo" />}
           </div>

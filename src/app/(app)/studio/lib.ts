@@ -89,7 +89,10 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export type Pick = { kind: "set"; id: string } | { kind: "product"; id: string };
 
 export interface CreatorState {
+  /** "post" is a picture with words on it and a caption. "image" is the picture alone: no words of any kind. */
   mode: "image" | "post";
+  /** True when somebody pressed "Image only" themselves, so picking another aspect ratio keeps it. */
+  imageChosen?: boolean;
   /** The content-type preset last chosen, for the highlight only. */
   contentType: string;
   step: number;
@@ -105,6 +108,8 @@ export interface CreatorState {
   layout: string; headline: string; subline: string; cta: string; font: string;
   // 4
   scene: string; sceneEdited: boolean;
+  /** The choices a reworded prompt was written for. While they are unchanged the rewording is used; after that it is out of date. */
+  rewordedFor?: string;
   // 5
   model: string; drafts: number; images: GeneratedImage[]; selected: number; copy: PostCopy | null;
   // 6
@@ -118,12 +123,12 @@ export interface CreatorState {
 export const INITIAL_STATE: CreatorState = {
   mode: "post", contentType: "social_post", step: 1, reached: 1,
   goal: "lifestyle", audience: "busy_parents", placement: "instagram_feed", idea: "", inspiration: "",
-  pick: null, color: "", avatarId: "", themeId: "", accent: "#ffffff",
+  pick: null, color: "grey", avatarId: "", themeId: "", accent: "#ffffff",
   answers: { setting: "living_room", person: "bouncing", light: "morning", shot: "wide" },
   layout: "text_top", headline: "", subline: "", cta: "", font: "montserrat",
-  scene: "", sceneEdited: false,
+  scene: "", sceneEdited: false, rewordedFor: "",
   model: "", drafts: 1, images: [], selected: 0, copy: null,
-  layers: [], name: "", confidence: null, confidenceBefore: null,
+  layers: [], name: "", confidence: null, confidenceBefore: null, imageChosen: false,
 };
 
 /**
@@ -136,10 +141,10 @@ export const CONTENT_TYPES: { id: string; label: string; hint: string; mode: "im
   { id: "social_post",   label: "Social post",     hint: "Square image with a caption",    mode: "post",  placement: "instagram_feed", layout: "text_top",    goal: "lifestyle" },
   { id: "story",         label: "Story or Reel",   hint: "Tall image with a headline",     mode: "post",  placement: "story_reel",     layout: "text_top",    goal: "lifestyle" },
   { id: "ad",            label: "Ad",              hint: "Square, headline and a button",  mode: "post",  placement: "facebook_ad",    layout: "text_top",    goal: "promo" },
-  { id: "product_photo", label: "Product photo",   hint: "Just the picture, no text",      mode: "image", placement: "instagram_feed", layout: "image_only",  goal: "launch" },
+  { id: "product_photo", label: "Product photo",   hint: "Just the picture, no text",      mode: "image", placement: "instagram_feed", layout: "text_top",    goal: "launch" },
   { id: "blog_header",   label: "Blog header",     hint: "Wide image with a title",        mode: "post",  placement: "blog_header",    layout: "text_left",   goal: "education" },
-  { id: "web_banner",    label: "Website banner",  hint: "Wide image, text on one side",   mode: "image", placement: "website_banner", layout: "text_left",   goal: "awareness" },
-  { id: "email_header",  label: "Email header",    hint: "Wide image with a headline",     mode: "image", placement: "email_header",   layout: "text_center", goal: "promo" },
+  { id: "web_banner",    label: "Website banner",  hint: "Wide image, text on one side",   mode: "post",  placement: "website_banner", layout: "text_left",   goal: "awareness" },
+  { id: "email_header",  label: "Email header",    hint: "Wide image with a headline",     mode: "post",  placement: "email_header",   layout: "text_center", goal: "promo" },
 ];
 
 /** Steps a person can skip: each has a default that produces a good image on its own. */
@@ -161,6 +166,16 @@ export function shortTitle(title: string): string {
   return t.length > 34 ? `${t.slice(0, 32)}…` : t;
 }
 export const isRebounder = (p: { title: string }) => /rebounder|trampoline/i.test(shortTitle(p.title));
+
+/** The colours the rebounder is sold in: on the bungees and the ring round the mat. The API holds the same list (reference-sets.ts). */
+export const FRAME_COLORS = [
+  { id: "green", hex: "#86bd3e" }, { id: "red", hex: "#ed462f" }, { id: "orange", hex: "#e98744" }, { id: "grey", hex: "#b0afab" },
+  { id: "blue", hex: "#2e98ec" }, { id: "pink", hex: "#d86090" }, { id: "purple", hex: "#5e3f9c" },
+] as const;
+
+/** Products not offered under Product & scene. 5812177345: its lead photo is a person on the rebounder, not the product. */
+const HIDDEN_PRODUCTS = new Set(["5812177345"]);
+export const isOffered = (p: { product_id: string }) => !HIDDEN_PRODUCTS.has(p.product_id);
 
 export function sizeFor(placements: Placement[], id: string): Placement["size"] {
   return placements.find(p => p.id === id)?.size ?? "1024x1024";
@@ -208,11 +223,23 @@ const DRAFTS_KEY = "lr-creator-drafts-v1";
 
 export interface Draft { id: string; name: string; savedAt: string; thumb: string | null; state: CreatorState }
 
+/**
+ * Saved work, brought up to date. "Image only" used to mean "no caption" and
+ * could still carry words, which is how banners and email headers were made.
+ * Those open as posts, so their words are still there.
+ */
+export function openState(saved: Partial<CreatorState>, isDraft = false): CreatorState {
+  const state = { ...INITIAL_STATE, ...saved };
+  if (state.mode !== "image" || saved.imageChosen !== undefined) return state;
+  const wordy = ["web_banner", "email_header"].includes(state.contentType) || (isDraft && state.layers.some(l => l.kind === "text" && l.text));
+  return { ...state, mode: wordy ? "post" : "image", imageChosen: false };
+}
+
 export function loadCurrent(): CreatorState | null {
   try {
     const raw = localStorage.getItem(CURRENT_KEY);
     if (!raw) return null;
-    return { ...INITIAL_STATE, ...(JSON.parse(raw) as Partial<CreatorState>) };
+    return openState(JSON.parse(raw) as Partial<CreatorState>);
   } catch { return null; }
 }
 export function saveCurrent(state: CreatorState): void {
@@ -223,7 +250,8 @@ export function listDrafts(): Draft[] {
 }
 /** The name a piece of work gets when nobody has typed one: its title or headline, else its idea, else its format and the date. */
 export function defaultName(state: CreatorState, now = new Date()): string {
-  const words = state.copy?.title?.trim() || state.headline.trim() || state.copy?.headline?.trim() || state.idea.trim();
+  // An image on its own is not named after post words that are not on show.
+  const words = state.mode === "image" ? state.idea.trim() : state.copy?.title?.trim() || state.headline.trim() || state.copy?.headline?.trim() || state.idea.trim();
   if (words) return words.length > 48 ? `${words.slice(0, 47).trimEnd()}…` : words.charAt(0).toUpperCase() + words.slice(1);
   const format = CONTENT_TYPES.find(c => c.id === state.contentType)?.label ?? "Image";
   return `${format}, ${now.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;

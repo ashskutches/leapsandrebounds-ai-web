@@ -78,8 +78,14 @@ test("studio: one screen, every section opens, nothing scrolls sideways", async 
   await page.goto("/studio");
   await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
   await expect(page.locator(".ws-formats button")).toHaveCount(7);
+  // The tiles, the toggle and the idea box share one right edge.
+  const right = async (sel: string) => { const b = (await page.locator(sel).first().boundingBox())!; return b.x + b.width; };
+  const edge = await right(".ws-sec textarea");
+  expect(Math.abs((await right(".ws-formats")) - edge)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await right(".ws-seg")) - edge)).toBeLessThanOrEqual(1);
+  expect(await page.locator(".ws-seg button").evaluateAll(bs => bs.every(b => b.scrollWidth <= b.clientWidth))).toBeTruthy();
   expect(await sidewaysScroll(page)).toEqual([]);
-  for (const name of ["Look", "Words on the image", "Goal and audience", "Prompt"]) {
+  for (const name of ["Product & scene", "Words on the image", "Goal and audience", "Prompt"]) {
     await page.locator(".ws-acc > summary", { hasText: name }).click();
     await page.waitForTimeout(250);
     expect(await sidewaysScroll(page), `after opening ${name}`).toEqual([]);
@@ -136,6 +142,171 @@ test("studio: generate, score, apply all, change the picture", async ({ page }) 
   await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByRole("dialog")).toContainText("Nothing is published from here");
   expect(await sidewaysScroll(page)).toEqual([]);
+});
+
+test("studio: Image only means no words anywhere, and the post comes back", async ({ page }) => {
+  const calls = await mockPaid(page);
+  const layouts: string[] = [];
+  page.on("request", r => { if (r.url().endsWith("/admin/studio/compose")) layouts.push(r.postDataJSON().brief.layout); });
+  await page.goto("/studio");
+  const go = page.locator(".ws-go .btn-primary");
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  const words = page.locator(".ws-acc > summary", { hasText: "Words on the image" });
+  const imageOnly = page.locator(".ws-seg button", { hasText: "Image only" });
+  const withCopy = page.locator(".ws-seg button", { hasText: "With post copy" });
+
+  // A post first, with the score and the Post copy tab open.
+  await go.click();
+  await expect(page.locator(".ws-shot")).toContainText("Bounce before breakfast", { timeout: 30_000 });
+  await expect(page.locator(".sc-ring strong")).toHaveText("78");
+  await page.getByRole("tab", { name: "Post copy" }).click();
+
+  // Image only: no words section, no words on the picture, no tools for them, no score for the post.
+  await imageOnly.click();
+  await expect(words).toHaveCount(0);
+  await expect(page.locator(".ws-shot")).not.toContainText("Bounce before breakfast");
+  await expect(page.locator(".ws-shot")).not.toContainText("Shop rebounders");
+  await expect(page.getByRole("button", { name: /Edit text/ })).toHaveCount(0);
+  await expect(page.locator(".sc-ring")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Confidence" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".ws-name")).not.toHaveAttribute("placeholder", /minute bounce/i);
+  await page.getByRole("button", { name: "Finish" }).click();
+  await expect(page.locator(".ic-modal-img")).not.toContainText("Bounce before breakfast");
+  await page.getByRole("button", { name: "Close" }).click();
+
+  // The next picture leaves no room for words, writes none, and keeps the choice across shapes.
+  await page.locator(".ws-formats button", { hasText: "Story or Reel" }).click();
+  await expect(imageOnly).toHaveAttribute("aria-pressed", "true");
+  await go.click();
+  await expect.poll(() => calls["generate"]).toBe(2);
+  await expect(page.locator(".ws-shot")).toBeVisible({ timeout: 30_000 });
+  expect(layouts.at(-1)).toBe("image_only");
+  expect(calls["copy"]).toBe(1);
+  await expect(page.locator(".ws-shot")).not.toContainText("Bounce");
+
+  // Back to a post: the section, the words and the button return.
+  await withCopy.click();
+  await expect(words).toBeVisible();
+  await expect(page.locator(".ws-shot")).toContainText("Bounce before breakfast");
+  await expect(page.locator(".ws-shot")).toContainText("Shop rebounders");
+
+  // Banners and email headers carry a headline, so they are posts. A product photo is not.
+  for (const [name, on] of [["Website banner", withCopy], ["Product photo", imageOnly], ["Email header", withCopy]] as const) {
+    await page.locator(".ws-formats button", { hasText: name }).click();
+    await expect(on).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
+test("studio: rebounder, colour and person choices", async ({ page }) => {
+  await mockPaid(page);
+  await page.goto("/studio");
+  const go = page.locator(".ws-go .btn-primary");
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  await page.locator(".ws-acc > summary", { hasText: "Product & scene" }).click();
+  const colour = (name: string) => page.locator(".ws-colors button", { hasText: name });
+  await expect(page.locator(".ws-colors button")).toHaveCount(7);
+  await colour("blue").click();
+  const cards = page.locator(".ic-cards .ic-card");
+  await expect(cards).toHaveCount(2);
+  await cards.nth(1).click();
+  await expect(colour("blue")).toHaveAttribute("aria-pressed", "true");
+  await colour("blue").click();
+  await expect(page.locator('.ws-colors [aria-pressed="true"]')).toHaveCount(0);
+  await cards.nth(1).click();
+  await expect(go).toBeDisabled();
+  await expect(go).toHaveText("Pick a rebounder");
+  await cards.nth(0).click();
+  await expect(go).toBeEnabled();
+
+  const people = page.locator(".ic-avatars .ic-avatar");
+  const cat = page.locator(".chip", { hasText: "A cat" });
+  await cat.click();
+  await expect(page.locator('.ic-avatars [aria-pressed="true"]')).toHaveCount(0);
+  await people.last().click();
+  await expect(cat).toHaveAttribute("aria-pressed", "false");
+  await expect(people.last()).toHaveAttribute("aria-pressed", "true");
+  const other = page.getByLabel("Describe what is in the picture instead of a person");
+  await other.pressSequentially("a tabby cat");
+  await expect(other).toHaveValue("a tabby cat");
+  await expect(people.last()).toHaveAttribute("aria-pressed", "false");
+});
+
+test("studio: a reworded prompt is the one that is sent, until the choices change", async ({ page }) => {
+  await mockPaid(page);
+  const REWORDED = "A reworded scene, for the test.";
+  await page.route("**/api/bot/admin/studio/compose", r => (r.request().postDataJSON().polish ? r.fulfill({ json: { scene: REWORDED, source: "reworded" } }) : r.continue()));
+  const sent: string[] = [];
+  page.on("request", r => { if (r.url().endsWith("/admin/generate/image")) sent.push(r.postDataJSON().prompt); });
+  await page.goto("/studio");
+  const go = page.locator(".ws-go .btn-primary");
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  const section = page.locator(".ws-acc > summary", { hasText: "Prompt" });
+  const prompt = page.getByLabel("Prompt", { exact: true });
+  await section.click();
+  await expect(prompt).not.toHaveValue("");
+  await page.getByRole("button", { name: "Reword" }).click();
+  await expect(prompt).toHaveValue(REWORDED);
+  await expect(section).toContainText("Reworded for you");
+  // Closing and opening the section keeps it.
+  await section.click(); await section.click();
+  await page.waitForTimeout(500);
+  await expect(prompt).toHaveValue(REWORDED);
+  await go.click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toBe(REWORDED);
+  // A new idea needs a new prompt.
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  await page.getByPlaceholder("e.g. a quick bounce before the school run").fill("a rainy afternoon");
+  await expect(section).toContainText("Written for you");
+  await go.click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).not.toBe(REWORDED);
+});
+
+test("studio: opening and closing sections moves nothing sideways", async ({ playwright, baseURL }) => {
+  // Its own browser: Playwright hides scrollbars, and the scrollbar is what used to push the page.
+  const browser = await playwright.chromium.launch({ channel: "chrome", ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
+    expect((await page.request.post("/api/auth/login", { data: { id: "e2e", password: localPassword() } })).ok()).toBeTruthy();
+    await mockPaid(page);
+    await page.goto("/studio");
+    await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
+    const measure = () => page.evaluate(() => [".ws-side", ".ws-canvas", ".ws-sec textarea", ".ws-formats"].map(q => {
+      const b = document.querySelector(q)!.getBoundingClientRect(); return [q, b.left, b.width];
+    }));
+    const before = await measure();
+    for (const name of ["Product & scene", "Words on the image", "Goal and audience", "Prompt"]) {
+      const section = page.locator(".ws-acc > summary", { hasText: name });
+      await section.click(); await page.waitForTimeout(250);
+      expect(await measure(), `${name} open`).toEqual(before);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${name} open: page height`).toBeLessThanOrEqual(0);
+      await section.click(); await page.waitForTimeout(250);
+      expect(await measure(), `${name} closed`).toEqual(before);
+    }
+  } finally { await browser.close(); }
+});
+
+test("studio: the drafts list closes on a click outside, on Escape and on its button", async ({ page }) => {
+  await mockPaid(page);
+  await page.goto("/studio");
+  await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Save draft" }).click();
+  const button = page.getByRole("button", { name: /^Drafts/ });
+  const list = page.locator(".ic-drafts");
+  await button.click();
+  await expect(list).toBeVisible();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(list).toHaveCount(0);
+  await button.click();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await button.click(); await button.click();
+  await expect(list).toHaveCount(0);
+  // A click inside does its job: deleting keeps the list open.
+  await button.click();
+  await list.getByRole("button", { name: /^Delete draft/ }).click();
+  await expect(list).toContainText("No drafts yet");
 });
 
 test("studio: a story shows whole, at its true tall shape", async ({ page }) => {
