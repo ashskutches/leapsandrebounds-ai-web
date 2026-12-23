@@ -127,3 +127,17 @@ html { scrollbar-gutter: stable; }
 
 /* Chevrons drawn from one icon, so they sit on whole pixels. */
 select.input { appearance: none; -webkit-appearance: none; padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2357575a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px 16px; }
+
+/* The one "make it with AI" action: charcoal running into the brand orange, with a slow sheen. White text stays readable across it. */
+.btn-ai { position: relative; overflow: hidden; border: 0; color: #fff; background: linear-gradient(115deg, #2e2e2f 0%, #4a3320 28%, #b5620c 62%, #e88d1f 88%, #f2a84a 100%); background-size: 135% 100%; background-position: 0% 50%; box-shadow: 0 6px 18px rgba(232, 141, 31, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14); transition: background-position .5s var(--ease), box-shadow .2s var(--ease), transform .12s var(--ease); }
+.btn-ai::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.26) 50%, transparent 70%); transform: translateX(-120%); animation: btn-ai-sheen 3.6s var(--ease) infinite; pointer-events: none; }
+.btn-ai > * { position: relative; }
+.btn-ai:hover:not(:disabled) { background-position: 100% 50%; box-shadow: 0 8px 24px rgba(232, 141, 31, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.btn-ai:active:not(:disabled) { transform: translateY(1px); }
+.btn-ai:disabled { box-shadow: none; opacity: 0.6; }
+.btn-ai:disabled::before { animation: none; }
+@keyframes btn-ai-sheen { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .btn-ai::before { animation: none; } .btn-ai { transition: none; } }
+/* "New" stands out a little from the other header actions. */
+.btn-new { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand-text); font-weight: 700; }
+.btn-new:hover { border-color: var(--brand); background: #ffedd6; }

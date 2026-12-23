@@ -13,7 +13,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, ExternalLink, Film, ImageIcon, Loader2, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { siFacebook, siInstagram, siPinterest, siThreads, siTiktok, siX, siYoutube } from "simple-icons";
-import { TTL, api, cached, post } from "@/app/lib/api";
+import { TTL, api, cached, post, remember } from "@/app/lib/api";
 
 type PostStatus = "queued" | "making" | "ready" | "approved" | "rejected" | "failed";
 interface CampaignPost { id: string; angle: string; status: PostStatus; image_url?: string; copy?: { title: string; description: string; hashtags: string[] }; confidence?: number; product_check?: number | null; error?: string }
@@ -58,10 +58,18 @@ export default function CampaignsPage() {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState("");
 
-  const load = useCallback(async () => {
-    try { setCampaigns((await api<{ campaigns: Campaign[] }>("/admin/campaigns")).campaigns); setError(null); }
+  // Read through the cache: coming back to this page asks the API for nothing. `force` is for the
+  // checks made while posts are still being made.
+  const load = useCallback(async (force = false) => {
+    try { setCampaigns((await cached<{ campaigns: Campaign[] }>("/admin/campaigns", TTL.list, { force })).campaigns); setError(null); }
     catch (err) { setError(err instanceof Error ? err.message : "Campaigns could not be loaded"); setCampaigns(c => c ?? []); }
   }, []);
+  /** Change the list on screen and in the cache together. */
+  const update = (change: (list: Campaign[]) => Campaign[]) => setCampaigns(list => {
+    const next = change(list ?? []);
+    remember("/admin/campaigns", { campaigns: next });
+    return next;
+  });
   const loadPlatforms = useCallback(async (force = false) => {
     try { setPlatforms(await cached<Platforms>("/admin/campaigns/platforms", TTL.figures, { force })); } catch { /* the panel says it could not check */ }
   }, []);
@@ -77,11 +85,11 @@ export default function CampaignsPage() {
   const anyRunning = !!campaigns?.some(c => c.status === "running");
   useEffect(() => {
     if (!anyRunning) return;
-    const t = setInterval(() => { void load(); }, 5000);
+    const t = setInterval(() => { void load(true); }, 5000);
     return () => clearInterval(t);
   }, [anyRunning, load]);
 
-  const replace = (c: Campaign) => setCampaigns(list => (list ?? []).map(x => (x.id === c.id ? c : x)));
+  const replace = (c: Campaign) => update(list => list.map(x => (x.id === c.id ? c : x)));
   const act = async (key: string, fn: () => Promise<void>) => {
     setBusy(key); setError(null);
     try { await fn(); } catch (err) { setError(err instanceof Error ? err.message : "That did not work. Try again."); }
@@ -96,7 +104,7 @@ export default function CampaignsPage() {
   };
   const create = () => act("create", async () => {
     const out = await post<{ campaign: Campaign }>("/admin/campaigns", form);
-    setCampaigns(list => [out.campaign, ...(list ?? [])]);
+    update(list => [out.campaign, ...list]);
     setOpenId(out.campaign.id); setCreating(false); setStep(0); setForm(f => ({ ...EMPTY, audience: f.audience, reference_set_id: f.reference_set_id }));
   });
   const review = (c: Campaign, p: CampaignPost, status: "approved" | "rejected" | "ready") => act(p.id, async () => {
@@ -105,7 +113,7 @@ export default function CampaignsPage() {
   const resume = (c: Campaign) => act(c.id, async () => { replace((await post<{ campaign: Campaign }>(`/admin/campaigns/${c.id}/run`, {})).campaign); });
   const remove = (c: Campaign) => act(c.id, async () => {
     await api(`/admin/campaigns/${c.id}`, { method: "DELETE" });
-    setCampaigns(list => (list ?? []).filter(x => x.id !== c.id)); setOpenId(null);
+    update(list => list.filter(x => x.id !== c.id)); setOpenId(null);
   });
 
   const linkedCount = platforms?.platforms.filter(p => p.linked).length ?? 0;
@@ -119,7 +127,7 @@ export default function CampaignsPage() {
           <p>Describe a campaign once and its posts are made for you in the background. Each one waits here for your approval.</p>
         </div>
         <div className="ic-head-actions">
-          <button type="button" className="btn" onClick={() => { setConnecting(true); void loadPlatforms(true); }}>
+          <button type="button" className="btn" onClick={() => { setConnecting(true); void loadPlatforms(); }}>
             <Plug size={16} /> Connect platforms{platforms ? <span className="cp-count">{linkedCount}</span> : null}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => { setCreating(true); setStep(0); }}><Plus size={16} /> New campaign</button>
@@ -274,7 +282,7 @@ export default function CampaignsPage() {
                     ))}
                   </div>
                   {!platforms && <p className="ic-note">Checking which accounts are connected.</p>}
-                  <button type="button" className="link" onClick={() => { setConnecting(true); void loadPlatforms(true); }}><Plug size={14} /> Connect more platforms</button>
+                  <button type="button" className="link" onClick={() => { setConnecting(true); void loadPlatforms(); }}><Plug size={14} /> Connect more platforms</button>
                   <div className="notice"><Check size={14} /><span>The posts are made in the background and wait for your approval. Nothing is posted automatically.</span></div>
                 </>
               )}

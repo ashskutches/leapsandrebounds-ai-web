@@ -616,7 +616,7 @@ export default function CreatorPage() {
             )}
           </div>
           <button type="button" className="btn btn-sm" onClick={doSaveDraft} data-tip="Keeps everything on this page in this browser, so you can come back to it." data-tip-side="bottom"><Save size={16} /> Save draft</button>
-          <button type="button" className="btn btn-sm" onClick={() => { startNew(); setEditText(false); }} data-tip="Clears the page and starts again. Saved drafts are kept." data-tip-side="bottom"><Plus size={16} /> New</button>
+          <button type="button" className="btn btn-sm btn-new" onClick={() => { startNew(); setEditText(false); }} data-tip="Clears the page and starts again. Saved drafts are kept." data-tip-side="bottom"><Plus size={16} /> New</button>
         </div>
       </header>
 
@@ -682,9 +682,9 @@ export default function CreatorPage() {
                       </div>
                     </div>
                   )}
-                  {(refSet || product) && <div className="ws-refs-head"><span>Frame colour</span>{s.color && <small>Bungees and mat ring</small>}</div>}
+                  {(refSet || product) && <div className="ws-refs-head"><span>Bungee colour</span>{s.color && <small>Bungees and mat ring</small>}</div>}
                   {(refSet || product) && (
-                    <div className="ws-colors" role="group" aria-label="Frame colour">
+                    <div className="ws-colors" role="group" aria-label="Bungee colour">
                       {FRAME_COLORS.map(c => (
                         <button key={c.id} type="button" aria-pressed={s.color === c.id} onClick={() => set({ color: s.color === c.id ? "" : c.id })}><i style={{ background: c.hex }} />{c.id}</button>
                       ))}
@@ -832,7 +832,7 @@ export default function CreatorPage() {
             <select className="input" value={s.drafts} onChange={e => set({ drafts: Number(e.target.value) })} aria-label="How many to make" data-tip="Make up to three versions and keep the one you like. Each is a separate paid generation.">
               {[1, 2, 3].map(n => <option key={n} value={n}>{n === 1 ? "1 image" : `${n} versions`}</option>)}
             </select>
-            <button type="button" className="btn btn-primary btn-lg" onClick={() => void quickCreate()} disabled={!!busy || !s.pick}>
+            <button type="button" className="btn btn-primary btn-lg btn-ai" onClick={() => void quickCreate()} disabled={!!busy || !s.pick}>
               {working ? <><Loader2 size={16} className="spin" /> Generating</> : !s.pick ? "Pick a rebounder" : <><Sparkles size={16} /> {image ? "Generate again" : "Generate"}</>}
             </button>
           </div>

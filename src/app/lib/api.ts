@@ -130,6 +130,9 @@ export function postCached<T>(path: string, body: unknown, ttl: number = TTL.der
 }
 
 /** Drop every stored answer whose key contains `part`. Call after a write. No argument clears everything. */
+/** Put a known-good answer into the cache, so a change made here does not need a refetch to show. */
+export const remember = (path: string, data: unknown): void => writeEntry(`${API}${path}`, data);
+
 export function invalidate(part = ""): void {
   for (const key of [...memory.keys()]) if (key.includes(part)) memory.delete(key);
   if (typeof window === "undefined") return;

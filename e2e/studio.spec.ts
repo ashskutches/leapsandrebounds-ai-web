@@ -438,3 +438,20 @@ test("sign-in asks for an ID and a password, and refuses a wrong one", async ({ 
   await expect(page.locator(".side-user-btn")).toContainText("someone");
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/signed-in.png` });
 });
+
+test("campaigns: coming back to the page asks the API for nothing", async ({ page }) => {
+  let listCalls = 0, platformCalls = 0;
+  await page.route("**/api/bot/admin/campaigns/platforms", r => { platformCalls += 1; return r.fulfill({ json: { platforms: [], publisher: { configured: true, reachable: true }, publishing: "off" } }); });
+  await page.route("**/api/bot/admin/campaigns", r => { listCalls += 1; return r.fulfill({ json: { campaigns: [] } }); });
+  await page.goto("/campaigns");
+  await expect(page.getByText("No campaigns yet")).toBeVisible();
+  expect(listCalls).toBe(1);
+  await page.locator(".side-link", { hasText: "Dashboard" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.locator(".side-link", { hasText: "Campaigns" }).click();
+  await expect(page.getByText("No campaigns yet")).toBeVisible();
+  await page.getByRole("button", { name: /Connect platforms/ }).click();
+  await page.waitForTimeout(500);
+  expect(listCalls).toBe(1);
+  expect(platformCalls).toBe(1);
+});
