@@ -8,13 +8,14 @@
  * a canvas, post copy, drafts and export.
  */
 
-export { TTL, api, cached, invalidate, post, postCached } from "@/app/lib/api";
+export { ApiError, TTL, api, cached, del, errorText, invalidate, patch, post, postCached } from "@/app/lib/api";
+import { shadeCss } from "./contrast";
 import type { Score } from "./ScorePanel";
 
 // ── API shapes ───────────────────────────────────────────────────────────────
 
 export interface Option { id: string; label: string; hint: string }
-export interface Placement extends Option { size: "1024x1024" | "1792x1024" | "1024x1792" }
+export interface Placement extends Option { size: "1024x1024" | "1792x1024" | "1024x1792" | "1024x1280" }
 export interface Layout extends Option { textBox: { x: number; y: number; w: number; align: "left" | "center" | "right" } | null }
 export interface StudioModel { id: string; label: string; hint: string }
 export interface StudioQuestion { id: string; label: string; help: string; allowCustom: boolean; options: { id: string; label: string }[] }
@@ -22,6 +23,8 @@ export interface StudioTheme { id: string; name: string; description: string; sw
 export interface StudioOptions {
   models: StudioModel[]; default_model: string; questions: StudioQuestion[]; themes: StudioTheme[];
   goals: Option[]; audiences: Option[]; placements: Placement[]; layouts: Layout[];
+  /** What the API has switched on. Missing on an older API: everything off. */
+  features?: { batches: boolean; research: boolean };
 }
 export interface StudioProduct { product_id: string; title: string; thumbnail: string | null; units: number | null; ref_count: number; colors: string[] }
 export interface ReferenceSet { id: string; name: string; thumbnail: string | null; colors: string[]; image_count: number; images: { id: string; url: string; view: string; color: string }[] }
@@ -60,6 +63,8 @@ export interface Layer {
   src?: string;
   round?: boolean;
   label?: string;
+  /** A soft shade behind the words, 0 to 1, for a photo they could not be read on. */
+  shade?: number;
 }
 
 export const FONTS: { id: string; label: string; family: string; google: string | null }[] = [
@@ -118,6 +123,12 @@ export interface CreatorState {
   /** The confidence score for what is on screen, and the one before it. */
   confidence: Score | null;
   confidenceBefore: number | null;
+  /** Batches: the choices a person made, so research may replace only defaults. */
+  touched?: string[];
+  /** Batches: words that came from research. */
+  fromResearch?: string[];
+  /** Batches: the post copy was changed by hand or rewritten, so it is kept for the next images. */
+  copyEdited?: boolean;
 }
 
 export const INITIAL_STATE: CreatorState = {
@@ -252,7 +263,7 @@ export function listDrafts(): Draft[] {
 export function defaultName(state: CreatorState, now = new Date()): string {
   // An image on its own is not named after post words that are not on show.
   const words = state.mode === "image" ? state.idea.trim() : state.copy?.title?.trim() || state.headline.trim() || state.copy?.headline?.trim() || state.idea.trim();
-  if (words) return words.length > 48 ? `${words.slice(0, 47).trimEnd()}…` : words.charAt(0).toUpperCase() + words.slice(1);
+  if (words) { const w = words.charAt(0).toUpperCase() + words.slice(1); return w.length > 48 ? `${w.slice(0, 47).trimEnd()}…` : w; }
   const format = CONTENT_TYPES.find(c => c.id === state.contentType)?.label ?? "Image";
   return `${format}, ${now.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
 }
@@ -309,6 +320,31 @@ export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth:
  * what is exported.
  */
 export async function renderComposite(background: string, layers: Layer[]): Promise<Blob> {
+  const canvas = await drawComposite(background, layers);
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error("The image could not be exported."))), "image/png"));
+}
+
+/** A small copy of the picture, to measure it. */
+export async function samplePicture(url: string, width = 160): Promise<ImageData> {
+  const img = await loadImage(url);
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = Math.max(1, Math.round(width * (img.naturalHeight / img.naturalWidth)));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+/** The finished post as a small JPEG data address, for the score: enough to judge, quick to send. */
+export async function compositeForScore(background: string, layers: Layer[], width = 900): Promise<string> {
+  const full = await drawComposite(background, layers);
+  const small = document.createElement("canvas");
+  small.width = Math.min(width, full.width); small.height = Math.round(full.height * (small.width / full.width));
+  small.getContext("2d")!.drawImage(full, 0, 0, small.width, small.height);
+  return small.toDataURL("image/jpeg", 0.85);
+}
+
+async function drawComposite(background: string, layers: Layer[]): Promise<HTMLCanvasElement> {
   const bg = await loadImage(background);
   const W = bg.naturalWidth, H = bg.naturalHeight;
   const canvas = document.createElement("canvas");
@@ -350,6 +386,13 @@ export async function renderComposite(background: string, layers: Layer[]): Prom
       ctx.fillStyle = l.fill;
       ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
     }
+    if (l.shade && !l.fill) {
+      const soft = shadeCss(l.color ?? "#ffffff", l.shade);
+      ctx.save();
+      ctx.fillStyle = soft; ctx.shadowColor = soft; ctx.shadowBlur = px * 0.8;
+      ctx.beginPath(); ctx.roundRect(x - px * 0.3, y - px * 0.1, w + px * 0.6, lines.length * lineH + px * 0.2, px * 0.3); ctx.fill();
+      ctx.restore();
+    }
     ctx.fillStyle = l.color ?? "#ffffff";
     if (l.shadow && !l.fill) { ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = px * 0.35; ctx.shadowOffsetY = px * 0.04; }
     const align = l.align ?? "left";
@@ -359,8 +402,7 @@ export async function renderComposite(background: string, layers: Layer[]): Prom
     ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   }
 
-  return new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(b => (b ? resolve(b) : reject(new Error("The image could not be exported."))), "image/png"));
+  return canvas;
 }
 
 export function download(blob: Blob, filename: string): void {

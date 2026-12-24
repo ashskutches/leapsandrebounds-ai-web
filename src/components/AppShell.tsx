@@ -9,8 +9,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronsUpDown, ImagePlus, LayoutDashboard, LogOut, Megaphone, type LucideIcon } from "lucide-react";
 import { TTL, invalidate, useCachedUrl } from "@/app/lib/api";
+import { StudioDone, useStudioActivity } from "./StudioActivity";
 
-interface Me { role: string | null; user: { username?: string; globalName?: string; avatarUrl?: string | null } | null }
+interface Me { role: string | null; user: { id?: string; username?: string; globalName?: string; avatarUrl?: string | null } | null }
 
 const NAV: { href: string; label: string; icon: LucideIcon; badge?: string }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -22,6 +23,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: me, loading } = useCachedUrl<Me>("/api/auth/me", TTL.list);
+
+  const activity = useStudioActivity(me?.user?.id);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -53,6 +56,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Link key={href} href={href} className="side-link" aria-current={pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined}>
               <Icon size={20} /><span>{label}</span>
               {badge && <span className="side-badge">{badge}</span>}
+              {href === "/studio" && activity.count > 0 && <span className="side-count" aria-label={`${activity.count} batch${activity.count === 1 ? "" : "es"} running`}>{activity.count}</span>}
             </Link>
           ))}
         </nav>
@@ -76,6 +80,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       <div className="main"><div className="main-panel">{children}</div></div>
+      {activity.done && <StudioDone row={activity.done} onClose={activity.dismiss} />}
     </div>
   );
 }

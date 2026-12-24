@@ -16,6 +16,7 @@ import {
   AlignCenter, AlignLeft, AlignRight, ArrowUpToLine, Copy, ImagePlus, Redo2, Trash2, Type, Undo2,
 } from "lucide-react";
 import { BRAND_COLORS, FONTS, fontFamily, uid, type Avatar, type Layer } from "./lib";
+import { shadeCss } from "./contrast";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -31,6 +32,7 @@ export function LayerView({ layer, height }: { layer: Layer; height: number }) {
       fontFamily: fontFamily(layer.font), fontSize: px, fontWeight: layer.weight ?? 700, color: layer.color ?? "#fff",
       textAlign: layer.align ?? "left", lineHeight: 1.2,
       ...(layer.fill ? { background: layer.fill, padding: `${px * 0.55}px ${px * 0.9}px`, borderRadius: px * 1.4 } : {}),
+      ...(layer.shade && !layer.fill ? { background: shadeCss(layer.color ?? "#ffffff", layer.shade), borderRadius: px * 0.3, boxShadow: `0 0 ${px * 0.5}px ${px * 0.3}px ${shadeCss(layer.color ?? "#ffffff", layer.shade)}` } : {}),
       ...(layer.shadow && !layer.fill ? { textShadow: `0 ${px * 0.04}px ${px * 0.35}px rgba(0,0,0,0.45)` } : {}),
     }}>{layer.text}</div>
   );
@@ -288,6 +290,7 @@ export default function CanvasEditor({ background, aspect, layers, onChange, ava
                   </button>
                 ))}
                 <button type="button" className="chip" aria-pressed={sel.shadow} onClick={() => patch(sel.id, { shadow: !sel.shadow })} title="Soft shadow, for text over a busy photo">Shadow</button>
+                <button type="button" className="chip" aria-pressed={!!sel.shade} onClick={() => patch(sel.id, { shade: sel.shade ? 0 : 0.5 })} title="A soft shade behind the words">Shade</button>
               </div>
             </div>
             <div className="cv-field">Button background

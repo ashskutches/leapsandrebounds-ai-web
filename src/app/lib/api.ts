@@ -6,8 +6,8 @@
  * never reach the browser.
  *
  * ── Caching ──────────────────────────────────────────────────────────────────
- * Most of what the screens read changes rarely: the studio's options never
- * change between deploys, the product list changes when someone adds a photo.
+ * Most of what the screens read changes rarely: the product list changes when
+ * someone adds a photo, the platforms only with a deploy.
  * Asking for them again on every page visit made each visit wait on the network.
  *
  *   cached()      a GET, kept for a time-to-live. One request per URL at a time:
@@ -30,6 +30,8 @@ export const API = "/api/bot";
 export const TTL = {
   /** Fixed lists that only change with a deploy. */
   static: 60 * 60_000,
+  /** The studio's options. They say which features are on, so an open tab must notice a change soon. */
+  options: 60_000,
   /** Lists people add to: products, reference photos, avatars. */
   list: 5 * 60_000,
   /** Figures: fresh enough to trust, short enough to move. */
@@ -38,7 +40,7 @@ export const TTL = {
   derived: 10 * 60_000,
 } as const;
 
-const STORE_PREFIX = "lr-cache-v2:";
+const STORE_PREFIX = "lr-cache-v3:";
 
 interface Entry { at: number; data: unknown }
 const memory = new Map<string, Entry>();
@@ -68,6 +70,12 @@ function writeEntry(key: string, data: unknown): void {
 
 const isFresh = (entry: Entry | undefined, ttl: number) => !!entry && Date.now() - entry.at < ttl;
 
+/** A refusal from the API. `code` is a name that does not change; `message` is for the person. Status 0 means nothing answered. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string) { super(message); }
+}
+export const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /**
@@ -79,15 +87,17 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
  */
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, init);
+    let res: Response;
+    try { res = await fetch(url, init); }
+    catch { throw new ApiError("You appear to be offline. Check your connection and try again.", 0, "offline"); }
     const json = await res.json().catch(() => ({}));
     if (res.ok) return json as T;
-    const error = (json as { error?: string }).error;
+    const { error, code, detail } = json as { error?: string; code?: string; detail?: string };
     if (error === "Bot unreachable") {
       if (attempt < 4) { await wait(2500); continue; }
-      throw new Error("The studio's server is not answering. Wait a moment and try again.");
+      throw new ApiError("The studio's server is not answering. Wait a moment and try again.", 0, "unreachable");
     }
-    throw new Error(error ?? `Request failed (${res.status})`);
+    throw new ApiError((error === "Forbidden" && detail) || error || `Request failed (${res.status})`, res.status, code ?? "");
   }
 }
 
@@ -96,6 +106,10 @@ export const api = <T,>(path: string, init?: RequestInit) => request<T>(`${API}$
 
 export const post = <T,>(path: string, body: unknown) =>
   api<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const patch = <T,>(path: string, body: unknown) =>
+  api<T>(path, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export const del = <T,>(path: string) => api<T>(path, { method: "DELETE" });
 
 /** What is stored for a key, whatever its age. */
 export function peek<T>(key: string): T | undefined {

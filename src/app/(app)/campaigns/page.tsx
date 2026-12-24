@@ -13,6 +13,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, ExternalLink, Film, ImageIcon, Loader2, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { siFacebook, siInstagram, siPinterest, siThreads, siTiktok, siX, siYoutube } from "simple-icons";
+import Dialog from "@/components/Dialog";
 import { TTL, api, cached, post, remember } from "@/app/lib/api";
 
 type PostStatus = "queued" | "making" | "ready" | "approved" | "rejected" | "failed";
@@ -77,7 +78,7 @@ export default function CampaignsPage() {
   useEffect(() => {
     // After the first render, not during it.
     void Promise.resolve().then(() => { void load(); void loadPlatforms(); });
-    void cached<Options>("/admin/studio/options", TTL.static).then(o => { setOptions(o); setForm(f => ({ ...f, audience: f.audience || o.audiences[0]?.id || "" })); }).catch(() => undefined);
+    void cached<Options>("/admin/studio/options", TTL.options).then(o => { setOptions(o); setForm(f => ({ ...f, audience: f.audience || o.audiences[0]?.id || "" })); }).catch(() => undefined);
     void cached<{ sets: RefSet[] }>("/admin/studio/reference-sets", TTL.list).then(r => { const usable = r.sets.filter(x => x.image_count > 0); setSets(usable); setForm(f => ({ ...f, reference_set_id: f.reference_set_id || usable[0]?.id || "" })); }).catch(() => undefined);
   }, [load, loadPlatforms]);
 
@@ -229,17 +230,23 @@ export default function CampaignsPage() {
 
       {/* ── New campaign ──────────────────────────────────────────────────── */}
       {creating && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="New campaign" onClick={() => setCreating(false)}>
-          <div className="modal-box cp-modal" onClick={e => e.stopPropagation()}>
-            <header className="modal-head"><h3>New campaign</h3><button type="button" className="icon-btn" onClick={() => setCreating(false)} aria-label="Close"><X size={18} /></button></header>
+        <Dialog label="New campaign" className="cp-modal" bodyClassName="cp-form" onClose={() => setCreating(false)} unsaved={!!(form.name.trim() || form.about.trim())}
+          intro={
             <ol className="cp-steps" aria-label="Steps">
               {STEPS.map((label, i) => (
                 <li key={label} className={i === step ? "is-current" : i < step ? "is-done" : ""} aria-current={i === step ? "step" : undefined}>
                   <span>{i < step ? <Check size={13} /> : i + 1}</span>{label}
                 </li>
               ))}
-            </ol>
-            <div className="modal-body cp-form">
+            </ol>}
+          footer={<>
+              <button type="button" className="btn" onClick={() => (step === 0 ? setCreating(false) : setStep(step - 1))}>{step === 0 ? "Cancel" : <><ArrowLeft size={16} /> Back</>}</button>
+              <span className="grow" />
+              <small className="cp-hint">{stepProblem(step) ?? `Step ${step + 1} of ${STEPS.length}`}</small>
+              {step < STEPS.length - 1
+                ? <button type="button" className="btn btn-primary" disabled={!!stepProblem(step)} onClick={() => setStep(step + 1)}>Continue <ArrowRight size={16} /></button>
+                : <button type="button" className="btn btn-primary" disabled={!!stepProblem(step) || busy === "create"} onClick={() => void create()}>{busy === "create" ? <><Loader2 size={16} className="spin" /> Starting</> : "Create and start"}</button>}
+            </>}>
               {step === 0 && (
                 <>
                   <div className="cp-q"><h4>What is this campaign called?</h4><p>A short name the team will recognise.</p></div>
@@ -286,25 +293,16 @@ export default function CampaignsPage() {
                   <div className="notice"><Check size={14} /><span>The posts are made in the background and wait for your approval. Nothing is posted automatically.</span></div>
                 </>
               )}
-            </div>
-            <footer className="modal-foot">
-              <button type="button" className="btn" onClick={() => (step === 0 ? setCreating(false) : setStep(step - 1))}>{step === 0 ? "Cancel" : <><ArrowLeft size={16} /> Back</>}</button>
-              <span className="grow" />
-              <small className="cp-hint">{stepProblem(step) ?? `Step ${step + 1} of ${STEPS.length}`}</small>
-              {step < STEPS.length - 1
-                ? <button type="button" className="btn btn-primary" disabled={!!stepProblem(step)} onClick={() => setStep(step + 1)}>Continue <ArrowRight size={16} /></button>
-                : <button type="button" className="btn btn-primary" disabled={!!stepProblem(step) || busy === "create"} onClick={() => void create()}>{busy === "create" ? <><Loader2 size={16} className="spin" /> Starting</> : "Create and start"}</button>}
-            </footer>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* ── Connect platforms ─────────────────────────────────────────────── */}
       {connecting && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Connect platforms" onClick={() => setConnecting(false)}>
-          <div className="modal-box cp-modal is-narrow" onClick={e => e.stopPropagation()}>
-            <header className="modal-head"><h3>Connect platforms</h3><button type="button" className="icon-btn" onClick={() => setConnecting(false)} aria-label="Close"><X size={18} /></button></header>
-            <div className="modal-body cp-form">
+        <Dialog label="Connect platforms" className="cp-modal is-narrow" bodyClassName="cp-form" onClose={() => setConnecting(false)} footer={<>
+              <button type="button" className="btn" onClick={() => void loadPlatforms(true)}><RefreshCw size={16} /> Check again</button>
+              <span className="grow" />
+              <button type="button" className="btn btn-primary" onClick={() => setConnecting(false)}>Done</button>
+            </>}>
               <p className="cp-lead">Social accounts are linked once at the publishing service, Upload-Post, and every account linked there shows as connected here.</p>
               {platforms && !platforms.publisher.configured && <div className="notice notice-bad"><AlertCircle size={14} /><span>The publishing service has no key set on this server, so connections cannot be checked.</span></div>}
               {platforms && platforms.publisher.configured && !platforms.publisher.reachable && <div className="notice notice-bad"><AlertCircle size={14} /><span>The publishing service did not answer, so connections could not be checked just now.</span></div>}
@@ -319,14 +317,7 @@ export default function CampaignsPage() {
                 ))}
                 {!platforms && [0, 1, 2].map(i => <li key={i}><div className="skeleton" style={{ height: 36, flex: 1 }} /></li>)}
               </ul>
-            </div>
-            <footer className="modal-foot">
-              <button type="button" className="btn" onClick={() => void loadPlatforms(true)}><RefreshCw size={16} /> Check again</button>
-              <span className="grow" />
-              <button type="button" className="btn btn-primary" onClick={() => setConnecting(false)}>Done</button>
-            </footer>
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

@@ -31,6 +31,7 @@
  * and a proxy holding a credential should not depend on someone else's matcher.
  */
 
+import { upstreamPathOf } from "../../../lib/upstream-path";
 import { NextRequest, NextResponse } from "next/server";
 import { COOKIE_NAME, roleFromToken, sessionFromToken } from "@/app/lib/session";
 import { isAgencyUpstream } from "@/app/lib/access";
@@ -159,6 +160,8 @@ const NOT_GUESTS: { pattern: RegExp; methods?: string[] }[] = [
      * open like every other GET; a guest has no /social page to read them from.
      */
     { pattern: /^admin\/social(\/|$)/, methods: ["POST", "PATCH", "PUT", "DELETE"] },
+    // Image Studio: deleting a batch removes it for the whole team.
+    { pattern: /^admin\/studio\/batches\/[^/]+$/, methods: ["DELETE"] },
 ];
 
 /** The two board-wide ones above are owner-only despite living in that list. */
@@ -278,6 +281,9 @@ const IDENTITY_STAMPED: { pattern: RegExp; fields: { id: string; name: string };
     // "Generate more" on a batch: who asked for the extra set.
     { pattern: /^admin\/fb-ads\/batches\/[^/]+\/more$/, fields: { id: "created_by_id", name: "created_by" }, optional: true },
     { pattern: /^admin\/fb-ads\/images\/[^/]+\/verdict$/, fields: { id: "verdict_by_id", name: "verdict_by" }, optional: true },
+    // Image Studio batches: who made it, who asked for images, whose research. Daily
+    // limits are counted per person, so a client must not be able to pick the name.
+    { pattern: /^admin\/studio\/(batches|batch-images|research)(\/|$)/, fields: { id: "actor_id", name: "actor_name" }, optional: true },
 ];
 
 async function proxy(req: NextRequest, path: string[]) {
@@ -297,7 +303,12 @@ async function proxy(req: NextRequest, path: string[]) {
     // The agency tier is an allowlist here too, not a list of exceptions: it is
     // people outside the company, and everything else behind this proxy (orders,
     // support tickets, revenue) is ours. Facebook Ads only.
-    const upstreamPath = path.join("/");
+    //
+    // Every rule here is matched against the address as the API will read it, not
+    // as it was typed: dots resolved, no trailing slash, and in lower case, because
+    // Express matches paths without regard to case and `Batches` reaches `batches`.
+    const target = new URL(`/${path.join("/")}`, BOT_ORIGIN);
+    const upstreamPath = upstreamPathOf(target);
     if (role === "agency" && !isAgencyUpstream(upstreamPath)) {
         return NextResponse.json(
             { error: "Forbidden", detail: "Agency access covers Facebook Ads only." },
@@ -339,7 +350,9 @@ async function proxy(req: NextRequest, path: string[]) {
         return NextResponse.json(
             {
                 error: "Forbidden",
-                detail: upstreamPath.startsWith("admin/social")
+                detail: upstreamPath.startsWith("admin/studio")
+                    ? "Deleting a batch needs dashboard access. Archive it instead."
+                    : upstreamPath.startsWith("admin/social")
                     ? "Social Studio needs dashboard access. Ask Ash to add you to the team directory."
                     : "Changing an insight needs dashboard access. Ask Ash to add you to the team directory.",
             },
@@ -350,14 +363,13 @@ async function proxy(req: NextRequest, path: string[]) {
     // Only /admin/* is reachable. The bot also serves /message (remote exec,
     // keyed on the Telegram token) and the OAuth callbacks; neither should be
     // reachable through a browser-facing proxy.
-    if (path[0] !== "admin") {
+    if (!upstreamPath.startsWith("admin/")) {
         return NextResponse.json(
             { error: "Forbidden", detail: "This proxy only forwards /admin/* requests." },
             { status: 403 },
         );
     }
 
-    const target = new URL(`/${path.join("/")}`, BOT_ORIGIN);
     target.search = req.nextUrl.search;
 
     const headers = new Headers();

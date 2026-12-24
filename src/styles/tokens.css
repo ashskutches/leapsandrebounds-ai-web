@@ -14,7 +14,7 @@
  * Contrast, measured against the surface each is used on:
  *   --ink on --surface           13.6 : 1
  *   --ink-2 on --surface          7.5 : 1
- *   --ink-3 on --surface          4.7 : 1   (smallest text that still passes AA)
+ *   --ink-3 on --surface          5.2 : 1   (4.8 on --canvas, so it passes AA there too)
  *   white on --ink (buttons)     13.6 : 1
  *   --brand-text on --surface     5.0 : 1   (orange for text is the darker one)
  *   --brand is never used behind text
@@ -30,7 +30,7 @@
   --ink: #2e2e2f;
   --ink-hover: #1b1b1c;
   --ink-2: #57575a;
-  --ink-3: #747478;
+  --ink-3: #6c6c70;
   --on-ink: #ffffff;
 
   /* surfaces */

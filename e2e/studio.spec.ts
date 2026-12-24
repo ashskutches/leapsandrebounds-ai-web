@@ -1,15 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-
-/** The local sign-in password, read from the developer's own env file. Never printed. */
-function localPassword(): string {
-  if (process.env.DASHBOARD_PASSWORD) return process.env.DASHBOARD_PASSWORD;
-  try {
-    const env = fs.readFileSync(path.join(__dirname, "..", ".env.local"), "utf8");
-    return (/^DASHBOARD_PASSWORD="?([^"\n]*)"?/m.exec(env) ?? [])[1] ?? "";
-  } catch { return ""; }
-}
+import { localPassword, sidewaysScroll, signIn } from "./helpers";
 
 // A 1x1 PNG, so no test depends on a stored image.
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -27,6 +17,14 @@ const SUGGESTIONS = [
 ];
 const COPY = { headline: "Bounce before breakfast", subline: "Ten minutes at home", cta: "Shop rebounders", title: "A ten minute bounce", description: "Ten minutes on the rebounder before the day starts.", keywords: ["rebounder"], hashtags: ["#rebounder"] };
 
+/** These cover the studio with batches off, whatever the API it runs against says. */
+async function oldStudio(page: Page) {
+  await page.route("**/api/bot/admin/studio/options", async r => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, json: { ...(await res.json()), features: { batches: false, research: false } } });
+  });
+}
+
 /** Answer every paid or model-backed call with a fixture, and count them. */
 async function mockPaid(page: Page) {
   const calls: Record<string, number> = {};
@@ -42,25 +40,10 @@ async function mockPaid(page: Page) {
   return calls;
 }
 
-/** Elements wider than their scroll container: the cause of a sideways scrollbar. */
-async function sidewaysScroll(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const doc = document.documentElement;
-    if (doc.scrollWidth > doc.clientWidth + 1) out.push(`page ${doc.scrollWidth} > ${doc.clientWidth}`);
-    for (const el of document.querySelectorAll<HTMLElement>("main, .ws-scroll, .ws-side, .ws-stage, .side, .modal-box")) {
-      if (el.scrollWidth > el.clientWidth + 1) out.push(`${el.className.split(" ")[0] || el.tagName} ${el.scrollWidth} > ${el.clientWidth}`);
-    }
-    return out;
-  });
-}
-
 test.beforeEach(async ({ page }) => {
-  const password = localPassword();
-  test.skip(!password, "No local DASHBOARD_PASSWORD to sign in with");
-  await page.goto("/login");
-  const res = await page.request.post("/api/auth/login", { data: { id: "e2e", password } });
-  expect(res.ok()).toBeTruthy();
+  test.skip(!localPassword(), "No local DASHBOARD_PASSWORD to sign in with");
+  await oldStudio(page);
+  await signIn(page);
   await page.evaluate(() => localStorage.removeItem("lr-creator-current-v1"));
 });
 
@@ -272,6 +255,7 @@ test("studio: opening and closing sections moves nothing sideways", async ({ pla
   try {
     const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
     expect((await page.request.post("/api/auth/login", { data: { id: "e2e", password: localPassword() } })).ok()).toBeTruthy();
+    await oldStudio(page);
     await mockPaid(page);
     await page.goto("/studio");
     await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });

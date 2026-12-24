@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { TTL, useCachedUrl } from "@/app/lib/api";
 
 export interface TourStep { target: string; title: string; body: string; points?: string[] }
 
@@ -24,6 +25,38 @@ export const STUDIO_TOUR: TourStep[] = [
   { target: ".ic-head-actions", title: "11. Name, drafts and new", body: "Every piece of work gets a name automatically. Save a draft to come back to it, open earlier drafts, or press New to start again." },
   { target: ".side-link[href='/campaigns']", title: "Campaigns: in progress", body: "Campaigns will plan a set of posts from one brief, make them in the background with AI agents, score each one, and hold them for your approval before anything is posted. It is still being built, so treat that page as a preview for now." },
 ];
+
+/** The same walk for a batch: work is saved for the team, and images are made in the background. */
+const RESEARCH_STEP: TourStep = { target: "[data-tour='research']", title: "6. Competitor research (optional)", body: "See what bellicon, JumpSport and BCAN are posting and advertising, pick up to five posts you like, and get three directions for this batch. Apply one and it shapes the picture and the words.", points: ["Nothing of theirs is copied: only the idea is used", "Your own choices are kept unless you say otherwise", "One run is shared by the whole team for a day"] };
+
+export const BATCH_TOUR: TourStep[] = STUDIO_TOUR.flatMap(step => (step.target === "[data-tour='prompt']" ? [RESEARCH_STEP, step] : [step])).map((step, i) => {
+  // Numbered by where it stands, so an added step does not throw the rest out.
+  const title = step.title.replace(/^\d+\./, `${i}.`);
+  if (step.target === ".ws") return { ...step, title, body: "This is one batch: everything you try for one post or picture, kept together and saved for the team. The choices are on the left, the results on the right. Everything has a sensible default, so you can press Generate straight away." };
+  if (step.target === ".ws-go") return { ...step, title, body: "Makes up to three images at a time, and writes the post copy. It usually takes a couple of minutes and runs in the background, so you can keep working, open another batch or close the page.", points: ["Generate again adds a new round; earlier images stay", "Changes you make meanwhile are for the next images"] };
+  if (step.target === ".ic-head-actions") return { ...step, title: `${i}. Saved as you go`, body: "Every change is saved by itself about a second after you stop typing, and a name is chosen for you. Batches, at the top left, lists everything the team has made." };
+  return { ...step, title };
+});
+
+/** Who the guided tour opens for by itself on a first visit, by sign-in ID. Everyone has the Tour guide button. */
+const TOUR_FOR = ["local:ash"];
+const TOUR_SEEN = "lr-studio-tour-seen-v1";
+
+/** Whether the tour is showing: from its button, from `?tour=1`, or by itself on that first visit. */
+export function useTour() {
+  const { data: me } = useCachedUrl<{ user: { id?: string } | null }>("/api/auth/me", TTL.list);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const forced = new URLSearchParams(window.location.search).get("tour") === "1";
+    const first = TOUR_FOR.includes(me?.user?.id ?? "") && !localStorage.getItem(TOUR_SEEN);
+    if (!forced && !first) return;
+    // After the page has drawn, so the first step has something to point at.
+    const t = setTimeout(() => setOpen(true), 500);
+    return () => clearTimeout(t);
+  }, [me]);
+  const close = useCallback(() => { setOpen(false); try { localStorage.setItem(TOUR_SEEN, "1"); } catch { /* storage blocked */ } }, []);
+  return { open, start: () => setOpen(true), close };
+}
 
 const PAD = 8, GAP = 14, CARD_W = 360;
 

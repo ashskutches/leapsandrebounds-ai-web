@@ -8,7 +8,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, RefreshCw } from "lucide-react";
 import { TTL, useCached, useCachedUrl } from "@/app/lib/api";
-import { listDrafts, type Draft } from "../studio/lib";
+import { listDrafts, type Draft, type StudioOptions } from "../studio/lib";
+import { rowName } from "../studio/_components/list/BatchRow";
+import StatusBadge from "../studio/_components/list/StatusBadge";
+import { ago, type BatchList } from "../studio/batches";
 
 interface Summary {
   days: number; made: number; waiting_review: number; approved: number; scored: number; pass_rate: number | null;
@@ -20,7 +23,35 @@ function greeting(): string {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
+/** The team's newest batches. Read fresh each visit: they move while somebody is working. */
+function RecentBatches() {
+  const { data, loading, error } = useCached<BatchList>("/admin/studio/batches?sort=newest", 5_000);
+  return (
+    <section className="dash-section">
+      <header><h3>Recent batches</h3><Link href="/studio" className="link">See all</Link></header>
+      {loading && <div className="skeleton" style={{ height: 180 }} aria-busy="true" />}
+      {error && !data && <div className="empty">The batches could not be loaded: {error}</div>}
+      {data && data.batches.length === 0 && <div className="empty">No batches yet. The first one you make in Image Studio appears here.</div>}
+      {data && data.batches.length > 0 && (
+        <div className="draft-list">
+          {data.batches.slice(0, 5).map(b => (
+            <Link key={b.id} href={`/studio/${b.id}`} className="draft-row">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {b.thumbnails[0]?.url ? <img src={b.thumbnails[0].url} alt="" /> : <span />}
+              <div className="grow"><strong>{rowName(b)}</strong><small>{[b.created_by, ago(b.created_at)].filter(Boolean).join(", ")}</small></div>
+              <StatusBadge status={b.status} />
+              <ArrowRight size={16} />
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function DashboardPage() {
+  const { data: options } = useCached<StudioOptions>("/admin/studio/options", TTL.options);
+  const batches = !!options?.features?.batches;
   const { data, loading, refreshing, error, refresh } = useCached<Summary>("/admin/studio/summary", TTL.figures);
   const { data: me } = useCachedUrl<{ user: { username?: string; globalName?: string } | null }>("/api/auth/me", TTL.list);
   const name = me?.user?.globalName || me?.user?.username || "";
@@ -85,7 +116,7 @@ export default function DashboardPage() {
         )}
       </section>
 
-      <section className="dash-section">
+      {batches ? <RecentBatches /> : <section className="dash-section">
         <header><h3>Your drafts</h3><span className="muted">Saved in this browser</span></header>
         {drafts.length === 0 ? (
           <div className="empty">No drafts yet. Save one from any step in Image Studio.</div>
@@ -101,7 +132,7 @@ export default function DashboardPage() {
             ))}
           </div>
         )}
-      </section>
+      </section>}
     </>
   );
 }

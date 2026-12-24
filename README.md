@@ -13,8 +13,9 @@ This repo is **public**. No keys, customer data or internal notes go in it.
 | Screen | Path | What it is for |
 |---|---|---|
 | Sign in | `/login` | Discord sign-in, with a team password as a fallback |
-| Dashboard | `/dashboard` | The last 30 days of image work, recent images, your drafts |
-| Image Studio | `/studio` | From "what are you making" to an exported image or post |
+| Dashboard | `/dashboard` | The last 30 days of image work, recent images, recent batches |
+| Image Studio | `/studio` | Every batch the team has made: search, filter, archive |
+| A batch | `/studio/new`, `/studio/[id]` | From "what are you making" to finished images and words. Saved as you type, made in the background |
 
 ## Run it locally
 
@@ -29,6 +30,10 @@ BOT_ORIGIN=http://localhost:8787 npm run dev    # http://localhost:3000
 Discord sign-in only works on addresses registered in the Discord developer portal
 (`localhost:3000` is one). The team password works anywhere.
 
+Batches and competitor research are switched on by the API (`features` in
+`/admin/studio/options`). With them off, `/studio` is the single workspace with drafts kept in
+the browser.
+
 ## Layout
 
 ```
@@ -39,11 +44,16 @@ src/
     ui.css                 shared components: button, input, chip, tile, modal, toast
     app.css                the frame, the sign-in screen, the dashboard
     studio.css             Image Studio and the canvas editor
+    batches.css            the batch list, rounds, competitor research
   components/AppShell.tsx  logo, navigation, who is signed in
+  components/Dialog.tsx    the one dialog: focus, Escape, unsaved changes
   app/
     (auth)/login/          the sign-in screen
     (app)/dashboard/       the dashboard
-    (app)/studio/          Image Studio: page, canvas editor, drafts and export
+    (app)/studio/          Image Studio
+      batches.ts, research.ts, contrast.ts, zip.ts   the rules, with no React or network, and tested
+      _hooks/              the form, saving a batch, the list, research
+      _components/         list, workspace, research
     api/auth/              Discord sign-in, password sign-in, sign out, who am I
     api/bot/[...path]/     the server-side proxy to the API
     lib/                   session, Discord, access rules, the API helper
@@ -65,4 +75,13 @@ src/
 npm run typecheck
 npm run lint
 npm test
+```
+
+Browser tests drive the Chrome on your machine and never spend money:
+
+```bash
+npm run test:e2e                                    # the studio with batches off, against npm run dev
+npm run studio:sandbox                              # in the API repo: real routes, stand-ins for paid services
+BOT_ORIGIN=http://localhost:8799 BOT_API_KEY=sandbox-admin npm run dev
+E2E_SANDBOX=http://localhost:8799 npm run test:e2e  # everything, with batches and research
 ```
