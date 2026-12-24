@@ -282,3 +282,11 @@
 .bv h4 { font-size: var(--text-sm); font-weight: 700; margin-top: var(--s-4); }
 .bv h4 + p { margin-top: 4px; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere; }
 .bv.modal-box { width: min(640px, 100%); }
+
+/* A larger preview of a batch's pictures beside its row, on hover or focus. Wide screens only. */
+.bl-pics { position: relative; min-width: 0; }
+.bl-peek { display: none; position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); z-index: 40; gap: 6px; padding: 8px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); pointer-events: none; }
+.bl-peek { width: max-content; }
+.bl-peek img { flex: none; width: 240px; height: 240px; object-fit: cover; border-radius: var(--r-md); background: var(--canvas); display: block; }
+.bl-peek img:not(:first-child) { width: 150px; }
+@media (min-width: 1041px) { .bl-pics:hover .bl-peek, .bl-pics:focus-within .bl-peek { display: flex; } }

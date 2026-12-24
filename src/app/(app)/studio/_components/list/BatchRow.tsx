@@ -25,15 +25,26 @@ export default function BatchRow({ b, onRename, onDuplicate, onArchive, onDelete
 
   return (
     <li className="bl-row" aria-busy={busy}>
-      <Link href={href} className="bl-thumbs" tabIndex={-1} aria-hidden="true">
-        {b.thumbnails.length === 0 && <span className="bl-thumb"><ImageIcon size={20} /></span>}
-        {b.thumbnails.map(t => (
-          <span key={t.id} className={`bl-thumb${imageWorking(t.status) ? " is-working" : ""}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {t.url ? <img src={t.url} alt="" loading="lazy" /> : <Loader2 size={16} className="spin" />}
-          </span>
-        ))}
-      </Link>
+      <div className="bl-pics">
+        <Link href={href} className="bl-thumbs" tabIndex={-1} aria-hidden="true">
+          {b.thumbnails.length === 0 && <span className="bl-thumb"><ImageIcon size={20} /></span>}
+          {b.thumbnails.map(t => (
+            <span key={t.id} className={`bl-thumb${imageWorking(t.status) ? " is-working" : ""}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {t.url ? <img src={t.url} alt="" loading="lazy" /> : <Loader2 size={16} className="spin" />}
+            </span>
+          ))}
+        </Link>
+        {/* A larger look at the pictures, on hover or keyboard focus of the row's pictures. */}
+        {b.thumbnails.some(t => t.url) && (
+          <div className="bl-peek" role="img" aria-label={`Preview of ${title}`}>
+            {b.thumbnails.filter(t => t.url).slice(0, 3).map(t => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={t.id} src={t.url!} alt="" loading="lazy" />
+            ))}
+          </div>
+        )}
+      </div>
       <div className="bl-main">
         {name === null
           ? <h2><Link href={href}>{title}</Link></h2>

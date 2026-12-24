@@ -447,3 +447,22 @@ test("the list and a finished batch pass the accessibility check", async ({ page
   await expect(page.locator(".bl-row").first()).toBeVisible({ timeout: 30_000 });
   expect(await accessibilityProblems(page)).toEqual([]);
 });
+
+test("hovering a batch's pictures in the list shows a larger preview", async ({ page }) => {
+  await signIn(page, `t${unique()}`);
+  const idea = `Preview me ${unique()}`;
+  await newBatch(page, idea);
+  await go(page).click();
+  await expect(page.locator(".ws-shot")).toBeVisible({ timeout: 30_000 });
+  await page.goto("/studio");
+  const row = page.locator(".bl-row", { hasText: idea });
+  await expect(row.locator(".bl-thumb img")).toBeVisible({ timeout: 15_000 });
+  await expect(row.locator(".bl-peek")).toBeHidden();
+  await row.locator(".bl-pics").hover();
+  const peek = row.locator(".bl-peek");
+  await expect(peek).toBeVisible();
+  const box = (await peek.locator("img").first().boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(200);
+  expect(await sidewaysScroll(page)).toEqual([]);
+  if (shots) await page.screenshot({ path: `${shots}/batch-peek.png` });
+});
