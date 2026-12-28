@@ -15,9 +15,9 @@ test("the stepper, the cards and the panel move together, and the address keeps 
 
   await page.locator(".vs-card").nth(3).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("See six preview images");
-  await expect(page.locator(".vs-stepper [aria-current=step]")).toContainText("Six previews");
+  await expect(page.locator(".vs-stepper [aria-current=step]")).toContainText("Previews");
   await page.reload();
-  await expect(page.locator(".vs-cards .is-current")).toContainText("Six previews");
+  await expect(page.locator(".vs-cards .is-current")).toContainText("Previews");
   await page.goBack();
   await expect(page.locator(".vs-cards .is-current")).toContainText("Choices");
 });
