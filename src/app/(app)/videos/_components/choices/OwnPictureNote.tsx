@@ -3,7 +3,7 @@
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import type { Avatar } from "../../../studio/lib";
 import { missing, whoKey, whoName } from "../../choices";
-import { PICTURE_PRICE, colorOf, ownPicture, type VideoDraft } from "../../draft";
+import { colorOf, ownPicture, type VideoDraft } from "../../draft";
 import { makeOwnPicture, useOwnPictureWork } from "../../_hooks/useOwnPicture";
 
 export default function OwnPictureNote({ draft, people }: { draft: VideoDraft; people: Avatar[] | undefined }) {
@@ -23,7 +23,7 @@ export default function OwnPictureNote({ draft, people }: { draft: VideoDraft; p
           : "Its place, light and mood are carried forward to the next steps."}</p>
         {error && !busy && <p className="chs-own-error" role="alert"><AlertCircle size={14} /> {error}</p>}
       </div>
-      {(differs || busy) && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void makeOwnPicture()}>{busy ? <><Loader2 size={15} className="spin" /> Updating</> : <><RefreshCw size={15} /> Update it, about {PICTURE_PRICE}</>}</button>}
+      {(differs || busy) && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void makeOwnPicture()}>{busy ? <><Loader2 size={15} className="spin" /> Updating</> : <><RefreshCw size={15} /> Update it</>}</button>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { AlertCircle, ImagePlus, Loader2, RefreshCw } from "lucide-react";
 import type { Avatar } from "../../../studio/lib";
 import { PhotoViewer } from "../../../studio/_components/workspace/stage";
 import { whoName } from "../../choices";
-import { OWN_MAX, PICTURE_PRICE, colorOf, ownMatches, ownPicture, typeOwn, backToOwn, type VideoDraft } from "../../draft";
+import { OWN_MAX, colorOf, ownMatches, ownPicture, typeOwn, backToOwn, type VideoDraft } from "../../draft";
 import { makeOwnPicture, useOwnPictureWork } from "../../_hooks/useOwnPicture";
 import { changeDraft } from "../../_hooks/useVideoDraft";
 import ProductCheck from "./ProductCheck";
@@ -25,7 +25,6 @@ export default function OwnStart({ draft, people }: { draft: VideoDraft; people:
             <button type="button" className={`btn btn-sm${matches ? "" : " btn-primary"}`} disabled={!typed || busy || !people} onClick={() => void makeOwnPicture()}>
               {busy ? <><Loader2 size={15} className="spin" /> Making the picture</> : matches ? <><RefreshCw size={15} /> Make another</> : <><ImagePlus size={15} /> {picture ? "Make the new picture" : "Create picture"}</>}
             </button>
-            <small>About {PICTURE_PRICE}</small>
           </div>
           <p className="scn-own-note">{busy ? "This takes a minute or two. You can carry on here, but keep this tab open."
             : picture && !matches && typed ? "You changed the text, so the picture no longer matches it."

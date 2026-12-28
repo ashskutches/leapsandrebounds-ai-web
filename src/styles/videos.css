@@ -88,7 +88,7 @@
 .scn-ways:has(> .is-wide) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .scn-own { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: var(--s-6); width: 100%; align-items: start; }
 .scn-own-text { display: grid; gap: var(--s-3); width: 100%; min-width: 0; }
-.scn-own-text .ic-inline small, .scn-own-note { color: var(--ink-3); font-size: var(--text-xs); }
+.scn-own-note { color: var(--ink-3); font-size: var(--text-xs); }
 .scn-own-shot { margin: 0; }
 .scn-own-shot.skeleton { aspect-ratio: 1; border-radius: var(--r-lg); }
 .scn-own-shot > button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--canvas); overflow: hidden; cursor: zoom-in; }

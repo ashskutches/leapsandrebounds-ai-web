@@ -30,8 +30,6 @@ export interface OwnPicture {
 }
 /** Paid for, so a few are kept and "Make another" loses nothing. */
 const OWN_KEPT = 6;
-/** What one picture costs, roughly (the architecture plan, section 1). */
-export const PICTURE_PRICE = "$0.03";
 
 export interface VideoDraft {
   /** Which way of starting is in use. The others keep what was put in them, so changing back loses nothing. */
