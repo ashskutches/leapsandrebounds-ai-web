@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   title: { default: "Leaps & Rebounds", template: "%s · Leaps & Rebounds" },
   description: "The Leaps & Rebounds content workspace.",
   robots: { index: false, follow: false },
+  // Proves to Google that the site is ours, so a wrong safety warning can be reviewed.
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

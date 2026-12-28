@@ -7,6 +7,7 @@
  * victim to log them into the attacker's account. Requiring the nonce cookie to match
  * means the callback only completes in the browser that began the flow.
  */
+import { safePath } from "./safe-path";
 
 const NONCE_COOKIE = "gc_oauth";
 const TEN_MINUTES = 60 * 10;
@@ -41,9 +42,7 @@ function key(secret: string, usage: "sign" | "verify") {
  * absolute URLs, which is an open redirect.
  */
 export function safeFrom(from: string | null | undefined): string {
-    if (!from || !from.startsWith("/")) return "/";
-    if (from.startsWith("//") || from.startsWith("/\\")) return "/";
-    return from;
+    return safePath(from, "/");
 }
 
 export interface StatePayload {

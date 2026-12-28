@@ -426,6 +426,20 @@ test("sign-in asks for an ID and a password, and refuses a wrong one", async ({ 
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/signed-in.png` });
 });
 
+test("sign-in never sends anybody to another site", async ({ page }) => {
+  for (const from of ["https://example.com/", "//example.com", "/\\example.com"]) {
+    await page.context().clearCookies();
+    await page.goto(`/login?from=${encodeURIComponent(from)}`);
+    await page.getByLabel("ID").fill("someone");
+    await page.locator('input[name="password"]').fill(localPassword());
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page, from).toHaveURL(/\/dashboard$/);
+  }
+  const headers = (await page.request.get("/login")).headers();
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-powered-by"]).toBeUndefined();
+});
+
 test("campaigns: coming back to the page asks the API for nothing", async ({ page }) => {
   let listCalls = 0, platformCalls = 0;
   await page.route("**/api/bot/admin/campaigns/platforms", r => { platformCalls += 1; return r.fulfill({ json: { platforms: [], publisher: { configured: true, reachable: true }, publishing: "off" } }); });

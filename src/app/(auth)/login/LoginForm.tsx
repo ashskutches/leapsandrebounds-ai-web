@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Loader2, Lock, UserRound } from "lucide-react";
+import { safePath } from "@/app/lib/safe-path";
 
 const ERRORS: Record<string, string> = {
   denied: "Sign-in was cancelled.",
@@ -16,7 +17,7 @@ const ERRORS: Record<string, string> = {
 export function LoginForm({ discord, password }: { discord: boolean; password: boolean }) {
   const params = useSearchParams();
   const router = useRouter();
-  const from = params.get("from") || "/dashboard";
+  const from = safePath(params.get("from"));
   const oauthError = params.get("error");
 
   const [id, setId] = useState("");

@@ -47,7 +47,10 @@ export default function LoginPage() {
         <Suspense fallback={null}>
           <LoginForm discord={discord} password={password} />
         </Suspense>
-        <p className="auth-foot">For the Leaps &amp; Rebounds team. If you cannot sign in, ask an admin for an account.</p>
+        <p className="auth-foot">
+          A private tool for the staff of <a href="https://leapsandrebounds.com" rel="noopener noreferrer">leapsandrebounds.com</a>. It is not a customer login and never asks for payment details.
+          Discord sign-in happens on discord.com, so never type a Discord password here. If you cannot sign in, ask an admin for an account.
+        </p>
       </section>
     </main>
   );
