@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { EMPTY, OWN_MAX, SCENES, parseDraft, reach, scenePicture, scenarioName, typeOwn, type VideoDraft } from "./draft.ts";
+import { EMPTY, OWN_MAX, SCENES, addOwnPicture, backToOwn, parseDraft, reach, scenarioMissing, scenePicture, scenarioName, typeOwn, type OwnPicture, type VideoDraft } from "./draft.ts";
 
 test("the next steps open only once a scenario is chosen", () => {
   assert.equal(reach(EMPTY, 8), 0);
@@ -13,11 +13,36 @@ test("the next steps open only once a scenario is chosen", () => {
 test("typing an idea chooses it, emptying it lets go, and neither touches another choice", () => {
   const scene: VideoDraft = { ...EMPTY, start: "scene", scene: "deck" };
   const typed = typeOwn(scene, "a mum takes ten minutes");
-  assert.equal(scenarioName(typed), "Your own idea");
+  assert.equal(typed.start, "own");
   assert.equal(typed.scene, "deck");
   assert.equal(typeOwn(typed, "").start, null);
   assert.equal(typeOwn(scene, "").start, "scene");
   assert.equal(typeOwn(EMPTY, "x".repeat(OWN_MAX + 50)).own.length, OWN_MAX);
+});
+
+const shot = (url: string, idea: string): OwnPicture => ({ url, idea, color: "green", who: "saved:1", whoName: "Maya", score: 86, passed: true, issue: null });
+
+test("the person's own words need their picture, and a new one when the words change", () => {
+  let d = typeOwn(EMPTY, "a mum rests ");
+  assert.equal(reach(d, 8), 0);
+  assert.equal(scenarioMissing(d), "Create the picture to continue");
+  d = addOwnPicture(d, shot("/1", "a mum rests"));
+  assert.equal(scenarioName(d), "Your own idea");
+  assert.equal(scenarioMissing(d), null);
+  d = typeOwn(d, "a dad rests");
+  assert.equal(scenarioMissing(d), "Make the new picture to continue");
+  assert.equal(reach(d, 8), 0);
+  // The new one is used, and the first can be had back with its words.
+  d = addOwnPicture(d, shot("/2", "a dad rests"));
+  assert.equal(d.ownUrl, "/2");
+  d = backToOwn(d, d.ownPictures[1]!);
+  assert.deepEqual([d.own, d.ownUrl, reach(d, 8)], ["a mum rests", "/1", 7]);
+  assert.deepEqual(parseDraft(JSON.stringify(d)), d);
+});
+
+test("a picture that arrives after another scenario was chosen does not take over", () => {
+  const d = addOwnPicture({ ...typeOwn(EMPTY, "a mum rests"), start: "scene", scene: "deck" }, shot("/1", "a mum rests"));
+  assert.equal(scenarioName(d), "Outdoors");
 });
 
 test("a saved draft comes back, and a damaged one opens empty", () => {

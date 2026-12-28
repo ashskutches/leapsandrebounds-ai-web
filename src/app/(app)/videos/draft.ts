@@ -23,22 +23,49 @@ export type Start = "scene" | "own" | "research" | "picture";
 /** A picture to start from. Only its place, light and mood are used, as words: the rebounder always comes from its own photos. */
 export interface StartPicture { thumb: string; note: string }
 
+/** A picture made from the person's own scenario, with what it was made from. */
+export interface OwnPicture {
+  url: string; idea: string; color: string; /** See whoKey. */ who: string; whoName: string;
+  /** The automatic product check. Null when it did not run. */ score: number | null; passed: boolean | null; issue: string | null;
+}
+/** Paid for, so a few are kept and "Make another" loses nothing. */
+const OWN_KEPT = 6;
+/** What one picture costs, roughly (the architecture plan, section 1). */
+export const PICTURE_PRICE = "$0.03";
+
 export interface VideoDraft {
   /** Which way of starting is in use. The others keep what was put in them, so changing back loses nothing. */
   start: Start | null;
   scene: string | null;
   own: string;
+  /** Newest first. `ownUrl` is the one in use. */
+  ownPictures: OwnPicture[]; ownUrl: string | null;
   research: AppliedResearch | null;
   picture: StartPicture | null;
   choices: Choices;
 }
-export const EMPTY: VideoDraft = { start: null, scene: null, own: "", research: null, picture: null, choices: DEFAULTS };
+export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, research: null, picture: null, choices: DEFAULTS };
+
+export const ownPicture = (d: VideoDraft): OwnPicture | undefined => d.ownPictures.find(p => p.url === d.ownUrl);
+/** Whether the picture in use was made from the words as they stand now. */
+export const ownMatches = (d: VideoDraft): boolean => !!d.own.trim() && ownPicture(d)?.idea === d.own.trim();
+/** A new picture arrives. It is used at once, unless the person has moved on to another way of starting. */
+export const addOwnPicture = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, ownPictures: [p, ...d.ownPictures.filter(x => x.url !== p.url)].slice(0, OWN_KEPT), ownUrl: p.url });
+/** Back to an earlier picture, together with the words it was made from. */
+export const backToOwn = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, start: "own", own: p.idea, ownUrl: p.url });
+
+/** What step 1 still needs, in a sentence, or null when a scenario is ready. */
+export function scenarioMissing(d: VideoDraft): string | null {
+  if (scenarioName(d)) return null;
+  if (d.start !== "own" || !d.own.trim()) return "Choose a scenario to continue";
+  return ownPicture(d) ? "Make the new picture to continue" : "Create the picture to continue";
+}
 
 /** What the chosen scenario is called, or null while nothing usable is chosen. */
 export function scenarioName(d: VideoDraft): string | null {
   switch (d.start) {
     case "scene": return SCENES.find(s => s.id === d.scene)?.title ?? null;
-    case "own": return d.own.trim() ? "Your own idea" : null;
+    case "own": return ownMatches(d) ? "Your own idea" : null;
     case "research": return d.research?.text.trim() ? "An idea from competitor analysis" : null;
     case "picture": return d.picture?.note.trim() ? "Your picture" : null;
     default: return null;
@@ -70,10 +97,13 @@ export function parseDraft(raw: string | null): VideoDraft {
     const d = JSON.parse(raw ?? "null") as Partial<VideoDraft> | null;
     if (!d || typeof d !== "object") return EMPTY;
     const text = (v: unknown): v is string => typeof v === "string";
+    const pictures = (Array.isArray(d.ownPictures) ? d.ownPictures : []).filter(p => p && [p.url, p.idea, p.color, p.who, p.whoName].every(text)).slice(0, OWN_KEPT)
+      .map(p => ({ url: p.url, idea: p.idea, color: p.color, who: p.who, whoName: p.whoName, score: typeof p.score === "number" ? p.score : null, passed: typeof p.passed === "boolean" ? p.passed : null, issue: text(p.issue) ? p.issue : null }));
     return {
       start: ["scene", "own", "research", "picture"].includes(d.start as string) ? d.start! : null,
       scene: SCENES.some(s => s.id === d.scene) ? d.scene! : null,
       own: text(d.own) ? d.own.slice(0, OWN_MAX) : "",
+      ownPictures: pictures, ownUrl: pictures.some(p => p.url === d.ownUrl) ? d.ownUrl! : null,
       research: d.research && text(d.research.text) && text(d.research.run_id) && Array.isArray(d.research.parts) && Array.isArray(d.research.picked) ? d.research : null,
       picture: d.picture && text(d.picture.thumb) && text(d.picture.note) ? { thumb: d.picture.thumb, note: d.picture.note } : null,
       choices: parseChoices(d.choices),

@@ -40,6 +40,11 @@ export const DEFAULTS: Choices = {
 export function savedPerson<P extends { id: string }>(who: Who, people: readonly P[]): P | null {
   return who.kind === "saved" ? people.find(p => p.id === who.id) ?? people.at(-1) ?? null : null;
 }
+/** The same for the same person or animal, whichever way it came to be chosen. */
+export function whoKey(who: Who, people: readonly { id: string }[]): string {
+  const person = savedPerson(who, people);
+  return person ? `saved:${person.id}` : who.kind === "animal" ? `animal:${who.text.trim().toLowerCase()}` : who.kind === "saved" ? "anyone" : who.kind;
+}
 export const isPerson = (who: Who) => who.kind === "saved" || who.kind === "anyone";
 /** What still has to be filled in before the prompt can be written, or null. */
 export const missing = (c: Choices): string | null => (c.who.kind === "animal" && !c.who.text.trim() ? "Say which animal to continue" : null);

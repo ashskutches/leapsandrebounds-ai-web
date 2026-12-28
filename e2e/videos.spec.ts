@@ -9,6 +9,21 @@ const PEOPLE = [{ id: "2", name: "Avatar 2", description: "a man", image_url: "/
 
 const next = (page: Page) => page.getByRole("button", { name: "Next: Choices" });
 const way = (page: Page, name: string) => page.getByRole("region", { name });
+/** Image Studio's own calls for one picture, answered without making one. Returns what was asked for. */
+async function fakePictures(page: Page) {
+  const asked: { compose: Record<string, unknown>; image: Record<string, unknown> }[] = [];
+  const pictures = ["living", "office", "cosy"];
+  let compose: Record<string, unknown> = {};
+  await page.route("**/api/bot/admin/studio/products", r => r.fulfill({ json: { products: [] } }));
+  await page.route("**/api/bot/admin/studio/reference-sets", r => r.fulfill({ json: { sets: [{ id: "set-1", name: "Rebounder", thumbnail: null, colors: ["black"], image_count: 8, images: [] }] } }));
+  await page.route("**/api/bot/admin/studio/compose", r => { compose = r.request().postDataJSON(); return r.fulfill({ json: { scene: `SCENE ${String(compose.idea)}` } }); });
+  await page.route("**/api/bot/admin/generate/image", async r => {
+    asked.push({ compose, image: r.request().postDataJSON() });
+    await new Promise(done => setTimeout(done, 500));
+    await r.fulfill({ json: { url: "x", variants: [{ url: `/brand/scenarios/${pictures[asked.length - 1]}.webp`, accuracy: { score: 86, verdict: "pass", issues: [] } }] } });
+  });
+  return asked;
+}
 /** The API's answers, so these tests need no server behind the web app and spend nothing. */
 async function fakeApi(page: Page, features: { batches: boolean; research: boolean }) {
   await page.route("**/api/bot/admin/studio/options", r => r.fulfill({ json: { features, layouts: [],
@@ -53,6 +68,7 @@ test("the stepper, the cards and the panel move together, and the address keeps 
 test("your own words choose themselves, and changing your mind loses nothing", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
+  const asked = await fakePictures(page);
   await page.goto("/videos");
   await page.getByRole("button", { name: /Living room/ }).click();
   const box = page.getByLabel("Describe your own scenario", { exact: true });
@@ -61,9 +77,43 @@ test("your own words choose themselves, and changing your mind loses nothing", a
   await expect(page.getByRole("button", { name: /Living room/ })).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: /Work break/ }).click();
   await expect(box).toHaveValue("a mum takes ten minutes for herself");
-  await way(page, "Describe your own").getByRole("button", { name: "Use this instead" }).click();
+  const mine = way(page, "Describe your own"), note = page.locator(".vs-note");
+  await mine.getByRole("button", { name: "Use this instead" }).click();
+  // The words alone are not enough: they become a picture first, and only when asked.
+  await expect(note).toHaveText("Create the picture to continue");
+  await expect(next(page)).toBeDisabled();
+  await expect(mine).toContainText("green bungees and Maya");
+  expect(asked).toHaveLength(0);
+  await mine.getByRole("button", { name: "Create picture" }).click();
+  await expect(mine.getByRole("button", { name: "Making the picture" })).toBeDisabled();
+  await expect(note).toHaveText("Chosen: Your own idea");
+  await expect(mine).toContainText("Product check 86");
+  expect(asked[0]!.compose).toMatchObject({ idea: "a mum takes ten minutes for herself", answers: {}, avatar_id: "1" });
+  expect(asked[0]!.image).toMatchObject({ prompt: "SCENE a mum takes ten minutes for herself", engine: "gpt-image-2", reference_set_id: "set-1", color: "green", person_reference_url: "/brand/scenarios/living.webp", count: 1, realism: true, full_product: true });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own.png` });
   await page.reload();
-  await expect(page.locator(".vs-note")).toHaveText("Chosen: Your own idea");
+  await expect(note).toHaveText("Chosen: Your own idea");
+  // Different words need a new picture. The first one can be had back.
+  await box.fill("a dad takes ten minutes for himself");
+  await expect(note).toHaveText("Make the new picture to continue");
+  await expect(next(page)).toBeDisabled();
+  await mine.getByRole("button", { name: "Make the new picture" }).click();
+  await expect(next(page)).toBeEnabled();
+  await mine.getByRole("button", { name: /^Picture 1:/ }).click();
+  await expect(box).toHaveValue("a mum takes ten minutes for herself");
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  // Another colour in step 2 asks, and does not make one by itself.
+  await next(page).click();
+  const own = page.locator(".chs-own");
+  await expect(own).toContainText("carried forward");
+  await page.getByRole("group", { name: "Bungee colour" }).getByRole("button", { name: "blue" }).click();
+  await expect(own).toContainText("It shows green and Maya. You have now chosen blue and Maya.");
+  expect(asked).toHaveLength(2);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-choices.png` });
+  await own.getByRole("button", { name: /Update it/ }).click();
+  await expect(own.getByRole("button")).toHaveCount(0);
+  expect(asked[2]!.image).toMatchObject({ color: "blue" });
+  await page.getByRole("button", { name: "Back" }).click();
   await box.fill("");
   await expect(next(page)).toBeDisabled();
   await expect(way(page, "Competitor analysis")).toContainText("Not turned on for this server yet.");
@@ -147,6 +197,35 @@ test("a new person is added to the list and chosen", async ({ page }) => {
   expect(asked).toEqual({ name: "Nora", description: "a white woman in her early 60s with a silver bob and glasses, slim build" });
   await expect(page.getByRole("button", { name: "Nora" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".vs-note")).toContainText("Nora");
+});
+
+test("a picture that fails says so, and nothing is lost", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await fakePictures(page);
+  await page.route("**/api/bot/admin/generate/image", r => r.fulfill({ status: 500, json: { error: "The image service is busy." } }));
+  await page.goto("/videos");
+  await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum rests");
+  await page.getByRole("button", { name: "Create picture" }).click();
+  await expect(way(page, "Describe your own").getByRole("alert")).toContainText("The image service is busy.");
+  await expect(page.getByRole("button", { name: "Create picture" })).toBeEnabled();
+  await expect(next(page)).toBeDisabled();
+});
+
+test("the API really makes the picture that is asked for", async ({ page }) => {
+  test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
+  await signIn(page);
+  await page.goto("/videos");
+  await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum takes ten minutes for herself while the kids do homework");
+  const answer = page.waitForResponse(r => r.url().endsWith("/admin/generate/image"));
+  await page.getByRole("button", { name: "Create picture" }).click();
+  const made = await (await answer).json() as { product_identity: { used: boolean; references: unknown[]; compiled_prompt: string } };
+  // The product lock was on, with the photos and the words that go with the colour.
+  expect(made.product_identity.used).toBe(true);
+  expect(made.product_identity.references.length).toBeGreaterThan(0);
+  expect(made.product_identity.compiled_prompt).toContain("the GREEN variant");
+  expect(made.product_identity.compiled_prompt).toContain("A mum takes ten minutes for herself while the kids do homework.");
+  await expect(next(page)).toBeEnabled({ timeout: 30_000 });
 });
 
 test("competitor research gives one idea", async ({ page }) => {

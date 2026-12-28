@@ -5,6 +5,7 @@ import { LENGTHS, SHAPES, VOICES, rebounderPicture, type Choices } from "../../c
 import { colorOf, type VideoDraft } from "../../draft";
 import { changeDraft } from "../../_hooks/useVideoDraft";
 import MoreOptions from "./MoreOptions";
+import OwnPictureNote from "./OwnPictureNote";
 import Pick from "./Pick";
 import WhoPicker from "./WhoPicker";
 
@@ -17,6 +18,7 @@ export default function ChoicesStep({ draft, people, suggestions, peopleError, o
   const set = (change: Partial<Choices>) => changeDraft(d => ({ ...d, choices: { ...d.choices, ...change } }));
   return (
     <div className="chs">
+      <OwnPictureNote draft={draft} people={people} />
       <div className="chs-two">
         <div className="chs-col">
           <figure className="chs-hero">

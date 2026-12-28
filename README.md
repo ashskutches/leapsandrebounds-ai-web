@@ -16,7 +16,7 @@ This repo is **public**. No keys, customer data or internal notes go in it.
 | Dashboard | `/dashboard` | The last 30 days of image work, recent images, recent batches |
 | Image Studio | `/studio` | Every batch the team has made: search, filter, archive |
 | A batch | `/studio/new`, `/studio/[id]` | From "what are you making" to finished images and words. Saved as you type, made in the background |
-| Video Studio | `/videos` | The eight steps from an idea to a finished video. Steps 1 and 2, Scenario and Choices, are built and kept in the browser; the other steps are still to come |
+| Video Studio | `/videos` | The eight steps from an idea to a finished video. Steps 1 and 2, Scenario and Choices, are built and kept in the browser. A person's own scenario is made into a picture first, with Image Studio's calls; the other steps are still to come |
 
 ## Run it locally
 

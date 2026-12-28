@@ -9,7 +9,7 @@ import { useSearchParams } from "next/navigation";
 import { TTL, invalidate, useCached } from "@/app/lib/api";
 import type { Avatar } from "../../studio/lib";
 import { missing } from "../choices";
-import { reach, scenarioName, summary } from "../draft";
+import { reach, scenarioMissing, scenarioName, summary } from "../draft";
 import { STEPS, stepIndex } from "../steps";
 import { readDraft, useVideoDraft } from "../_hooks/useVideoDraft";
 import ChoicesStep from "./choices/ChoicesStep";
@@ -51,7 +51,7 @@ export default function VideoStudio() {
   const addPerson = (a: Avatar) => { invalidate("/admin/studio/avatars"); setAdded(x => [a, ...x]); };
 
   const chosen = scenarioName(draft);
-  const note = current === 0 ? (chosen ? `Chosen: ${chosen}` : "Choose a scenario to continue") : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : "";
+  const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : "";
   return (
     <div className="vs">
       <header className="vs-head">
@@ -61,7 +61,7 @@ export default function VideoStudio() {
       <Stepper current={current} last={last} onOpen={open} />
       <StepCards current={current} last={last} onOpen={open} />
       <StepPanel current={current} last={last} headingRef={heading} onWalk={walk} note={note}>
-        {current === 0 ? <ScenarioStep draft={draft} />
+        {current === 0 ? <ScenarioStep draft={draft} people={people} />
           : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} />
           : <div className="empty">This step is not ready yet.</div>}
       </StepPanel>

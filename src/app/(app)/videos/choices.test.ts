@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { DEFAULTS, missing, parseChoices, rebounderPicture, savedPerson, whoName, type Choices } from "./choices.ts";
+import { DEFAULTS, missing, parseChoices, rebounderPicture, savedPerson, whoKey, whoName, type Choices } from "./choices.ts";
 import { EMPTY, SCENES, colorOf, parseDraft, reach, summary, type VideoDraft } from "./draft.ts";
 
 const people = [{ id: "3", name: "Newest" }, { id: "1", name: "Maya" }];
@@ -27,6 +27,12 @@ test("the first saved person is the default, also when the chosen one was delete
   assert.equal(savedPerson({ kind: "saved", id: "gone", name: "Old" }, people)?.name, "Maya");
   assert.equal(savedPerson({ kind: "dog" }, people), null);
   assert.equal(whoName(DEFAULTS.who, []), "Anyone");
+});
+
+test("the same person has the same key, whether chosen or the default", () => {
+  assert.equal(whoKey(DEFAULTS.who, people), whoKey({ kind: "saved", id: "1", name: "Maya" }, people));
+  assert.notEqual(whoKey(DEFAULTS.who, people), whoKey({ kind: "saved", id: "3", name: "Newest" }, people));
+  assert.equal(whoKey(DEFAULTS.who, []), whoKey({ kind: "anyone" }, []));
 });
 
 test("the choices read as one line", () => {
