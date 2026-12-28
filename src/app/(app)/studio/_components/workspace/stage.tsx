@@ -3,8 +3,9 @@
 import { useState, type CSSProperties } from "react";
 import { Save, Download, Loader2, Maximize2, PenLine, RefreshCw, Wand2 } from "lucide-react";
 import Dialog from "@/components/Dialog";
+import { Tip } from "@/components/create/parts";
 import { Composite } from "../../CanvasEditor";
-import { ProductCheck, ScorePanel, Tip, type Factor, type Score, type Suggestion } from "../../ScorePanel";
+import { ProductCheck, ScorePanel, type Factor, type Score, type Suggestion } from "../../ScorePanel";
 import { copyAsText, type GeneratedImage, type Layer, type PostCopy } from "../../lib";
 import { CopyButton, CopyIcon } from "./bits";
 

@@ -1,39 +1,10 @@
 "use client";
 /** Small pieces the studio's sections share. */
-import { useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, ImageIcon } from "lucide-react";
-import { Tip } from "../../ScorePanel";
-import { smallPhoto } from "../../photos";
-
-/** A photo in a tile: the small copy, then the original if that cannot be had, then an icon. Never a blank or broken picture. */
-export function Photo({ src, alt, width }: { src: string; alt: string; /** How wide to ask for: about twice the tile. */ width: number }) {
-  const [failed, setFailed] = useState<{ src: string; times: number }>({ src, times: 0 });
-  const times = failed.src === src ? failed.times : 0, small = smallPhoto(src, width);
-  if (times > 1 || (times === 1 && small === src)) return <span role="img" aria-label={alt || "Photo not available"}><ImageIcon size={20} /></span>;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={times ? src : small} alt={alt} decoding="async" onError={() => setFailed({ src, times: times + 1 })} />;
-}
+import { useEffect, useState } from "react";
+import { Check, Copy } from "lucide-react";
 
 /** A new image cannot be made with no rebounder chosen. */
-export const NEEDS_REBOUNDER = "Pick a rebounder under Product & scene first.";
-export const SCENE_QUESTIONS = ["setting", "person", "light"];
-/** Ends a subject that is not a person, so the image model adds no one. */
-export const NO_PEOPLE = "No people in the photograph.";
-export const OTHER_SUBJECTS = [
-  { label: "A dog", text: `A friendly golden retriever sits on the floor beside the rebounder, looking at the camera. ${NO_PEOPLE}` },
-  { label: "A cat", text: `A tabby cat sits on the mat of the rebounder, looking at the camera. ${NO_PEOPLE}` },
-  { label: "A child's toys", text: `A few children's toys lie on the floor near the rebounder. ${NO_PEOPLE}` },
-];
-
-export function Field({ label, hint, tip, children }: { label: string; hint?: string; tip?: string; children: ReactNode }) {
-  return (
-    <div className="ic-field">
-      <div className="ic-field-head"><span>{label}{tip && <Tip text={tip} />}</span>{hint && <small>{hint}</small>}</div>
-      {children}
-    </div>
-  );
-}
-
+export const NEEDS_REBOUNDER = "Pick a rebounder first.";
 /** A small copy icon beside one field: copies just that field, and shows a tick when it has. */
 export function CopyIcon({ text, what }: { text: string; what: string }) {
   const [done, setDone] = useState(false);

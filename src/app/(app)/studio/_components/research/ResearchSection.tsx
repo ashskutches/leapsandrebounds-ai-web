@@ -34,7 +34,13 @@ function Running({ run, usual, onCancel, busy }: { run: Run; usual: number; onCa
   );
 }
 
-export default function ResearchSection({ r, applied, onView }: { r: ResearchHandle; applied: boolean; onView: () => void }) {
+/** Where it stands, in a few words. */
+export function researchStatus({ latest, error }: ResearchHandle, applied: boolean) {
+  const { active = null, run = null, failed = null } = latest ?? {};
+  return !latest ? (error ? "Could not load" : "") : active ? "Running" : applied ? "Applied" : run ? (!run.fresh ? `Last run ${ago(run.finished_at ?? run.created_at)}` : "Ready to use") : failed ? "Did not finish" : latest.ready ? "Not run yet" : "Not set up";
+}
+
+export default function ResearchSection({ r, onView }: { r: ResearchHandle; onView: () => void }) {
   const { latest, error, busy } = r;
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -42,13 +48,10 @@ export default function ResearchSection({ r, applied, onView }: { r: ResearchHan
   const old = run && !run.fresh;
   const by = run?.requested_by ? ` by ${run.requested_by}` : "";
   const when = run ? ago(run.finished_at ?? run.created_at) : "";
-  const summary = !latest ? (error ? "Could not load" : "") : active ? "Running" : applied ? "Applied" : run ? (old ? `Last run ${when}` : "Ready to use") : failed ? "Did not finish" : latest.ready ? "Not run yet" : "Not set up";
   const start = (fresh: boolean) => { void r.start(fresh, files); setFiles([]); };
   const starting = busy === "start";
 
   return (
-    <details className="ws-acc" data-tour="research">
-      <summary><span>Competitor research</span><small>{summary}</small></summary>
       <div className="ws-acc-body rs">
         {error && <div className="notice notice-bad" role="alert"><AlertCircle size={14} /><span>{error}</span>{latest ? <button type="button" onClick={() => r.setError(null)} aria-label="Dismiss"><X size={16} /></button> : <button type="button" className="btn btn-sm" onClick={() => void r.reload()}>Try again</button>}</div>}
         {!latest && !error && <div className="skeleton" style={{ height: 80 }} aria-busy="true" />}
@@ -82,6 +85,5 @@ export default function ResearchSection({ r, applied, onView }: { r: ResearchHan
           </div>
         )}
       </div>
-    </details>
   );
 }

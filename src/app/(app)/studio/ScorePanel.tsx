@@ -10,7 +10,8 @@
  * or like count.
  */
 import { useEffect, useRef, useState } from "react";
-import { Info, Loader2, RefreshCw, ShieldCheck, Wand2 } from "lucide-react";
+import { Loader2, RefreshCw, ShieldCheck, Wand2 } from "lucide-react";
+import { Tip } from "@/components/create/parts";
 
 export interface Suggestion { id: string; field: string; problem: string; change: string; gain: number }
 export interface Score {
@@ -24,11 +25,6 @@ export interface Score {
   model: string;
 }
 export interface Factor { id: string; label: string; help: string }
-
-/** An info mark that explains the thing beside it, on hover and on keyboard focus. */
-export function Tip({ text, side }: { text: string; side?: "bottom" | "right" }) {
-  return <span className="tip" tabIndex={0} role="note" aria-label={text} data-tip={text} data-tip-side={side}><Info size={14} /></span>;
-}
 
 /** Close a popover on Escape or a click outside it. */
 export function useDismiss(open: boolean, close: () => void) {

@@ -80,13 +80,13 @@ export default function Dialog({ label, title, onClose, children, footer, classN
           {intro}
           <div className={`modal-body ${bodyClassName}`}>{children}</div>
           {asking && (
-            <div className="notice dlg-ask" role="alert">
-              <span>Close without keeping your changes?</span>
+            <div className="modal-foot dlg-ask" role="alert">
+              <span className="grow">Close without keeping your changes?</span>
               <button type="button" className="btn btn-sm" onClick={() => setAsking(false)}>Keep editing</button>
-              <button type="button" className="btn btn-sm" onClick={onClose}>Discard changes</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={onClose}>Discard changes</button>
             </div>
           )}
-          {footer && <footer className="modal-foot">{typeof footer === "function" ? footer(tryClose) : footer}</footer>}
+          {footer && !asking && <footer className="modal-foot">{typeof footer === "function" ? footer(tryClose) : footer}</footer>}
         </div>
       )}
     </div>, document.body);

@@ -19,24 +19,30 @@ import { Compare, Gallery, Item, Patterns, Social, Sources, shotName } from "./e
 const TABS = [["posts", "Recent posts"], ["works", "What works"], ["ads", "Ads"], ["social", "Social media"], ["compare", "Compare"], ["sources", "Sources"]] as const;
 const KIND = { proven: "Close to what works", fresh: "A fresh angle", bold: "Bolder" };
 type Draft = { text: string; words: ResearchWords | null };
+/** Everything done in this window for one report. */
+export interface Kept { picks: Pick[]; known: Record<string, Creative>; found: { list: Direction[]; taste: string; key: string } | null; chosen: string | null; edits: Record<string, Draft> }
 
-export default function ResearchDialog({ runId, r, form, brief, options, startLayout, onApply, onClose }: {
-  runId: string; r: ResearchHandle; form: Form; brief: Brief; options: StudioOptions; startLayout: string; onApply: (next: Form) => void; onClose: () => void;
+export default function ResearchDialog({ runId, r, form, brief, options, startLayout, keep, onApply, onClose }: {
+  runId: string; r: ResearchHandle; form: Form; brief: Brief; options: StudioOptions; startLayout: string; keep: Map<string, Kept>; onApply: (next: Form) => void; onClose: () => void;
 }) {
   const kept = form.research?.run_id === runId ? form.research : null;
+  /** As it was left, if it was closed without applying. */
+  const [left] = useState(() => keep.get(runId));
   const [tab, setTab] = useState<typeof TABS[number][0]>("posts");
   const [side, setSide] = useState<"see" | "use">("see"); // phones show one at a time
   const [d, setD] = useState<FullReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [item, setItem] = useState<Creative | null>(null);
-  const [picks, setPicks] = useState<Pick[]>(kept?.picked ?? []);
+  const [picks, setPicks] = useState<Pick[]>(left?.picks ?? kept?.picked ?? []);
   /** The picked posts themselves, which the report may not hold. */
-  const [known, setKnown] = useState<Record<string, Creative>>({});
-  const [found, setFound] = useState<{ list: Direction[]; taste: string; key: string } | null>(null);
-  const [writing, setWriting] = useState(false);
+  const [known, setKnown] = useState<Record<string, Creative>>(left?.known ?? {});
+  const [found, setFound] = useState(left?.found ?? null);
+  // Busy from the start: opening looks for directions written before.
+  const [writing, setWriting] = useState(!left?.found);
   const [dirError, setDirError] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [edits, setEdits] = useState<Record<string, Draft>>({});
+  const [chosen, setChosen] = useState(left?.chosen ?? null);
+  const [edits, setEdits] = useState<Record<string, Draft>>(left?.edits ?? {});
+  useEffect(() => { keep.set(runId, { picks, known, found, chosen, edits }); }, [keep, runId, picks, known, found, chosen, edits]);
   const [asking, setAsking] = useState<"" | "apply" | "write">("");
   const [writeFresh, setWriteFresh] = useState(false);
   const [preview, setPreview] = useState<{ key: string; merge: Merge } | null>(null);
@@ -60,7 +66,7 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
   // On opening, only what was written before for the same question. New ones are written when asked for.
   const begun = useRef(false);
   useEffect(() => {
-    const t = setTimeout(() => { if (begun.current) return; begun.current = true; void load(); void write(false, true); }, 0);
+    const t = setTimeout(() => { if (begun.current) return; begun.current = true; void load(); if (!left?.found) void write(false, true); }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -94,10 +100,10 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
   const run = d?.run;
 
   return (
-    <Dialog label="Competitor research" className="rd-box" bodyClassName="rx" onClose={onClose} unsaved={Object.keys(edits).length > 0 || key !== picksKey(kept?.picked ?? [])}
+    <Dialog label="Competitor research" className="rd-box" bodyClassName="rx" onClose={onClose}
       title={<>Competitor research {run && <small>Researched {ago(run.finished_at ?? run.created_at)}{run.requested_by ? ` by ${run.requested_by}` : ""}. Studied {d!.counts.studied} posts, ads and pages.</small>}</>}
       intro={<div className="rx-switch" role="group" aria-label="Show"><button type="button" className="chip" aria-pressed={side === "see"} onClick={() => setSide("see")}>The research</button><button type="button" className="chip" aria-pressed={side === "use"} onClick={() => setSide("use")}>Use it{picks.length ? ` (${picks.length} picked)` : ""}</button></div>}
-      footer={close => <><span className="grow rx-note">{direction && stale ? "You changed your picks. Update the directions to use them." : ""}</span><button type="button" className="btn" onClick={close}>Close</button><button type="button" className="btn btn-primary" onClick={tryApply} disabled={!next || writing}>Apply to batch</button></>}>
+      footer={<><span className="grow rx-note">{direction && stale ? "You changed your picks. Update the directions to use them." : ""}</span><button type="button" className="btn" onClick={onClose}>Close</button><button type="button" className="btn btn-primary" onClick={tryApply} disabled={!next || writing}>Apply to batch</button></>}>
       <section className={`rx-see${side === "see" ? " is-on" : ""}`} aria-label="The research">
         <div className="rx-tabs" role="tablist" aria-label="Research" onKeyDown={e => {
           const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;

@@ -1,10 +1,9 @@
 /** Competitor research in a real browser, against the API sandbox (see batches.spec.ts). Instagram itself is played by a small page. */
 import { test, expect, type Page } from "@playwright/test";
-import { accessibilityProblems, localPassword, sidewaysScroll, signIn } from "./helpers";
+import { accessibilityProblems, localPassword, sidewaysScroll, signIn, closePart, openPart } from "./helpers";
 
 const SANDBOX = process.env.E2E_SANDBOX ?? "";
 const shots = process.env.E2E_SHOTS;
-const section = (page: Page, name: string) => page.locator(".ws-acc > summary", { hasText: name });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Competitor research" });
 
 // One research run is shared by everybody, so these go in order.
@@ -20,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openReport(page: Page) {
-  await section(page, "Competitor research").click();
+  await openPart(page, "Competitor research");
   await page.getByRole("button", { name: "View research" }).click();
   // Opening spends nothing: directions are written when asked for, unless the same question was answered before.
   await expect(dialog(page)).toBeVisible();
@@ -33,7 +32,7 @@ async function openReport(page: Page) {
 test("research runs with its steps shown, and is there for everybody", async ({ page }) => {
   await page.request.post(`${SANDBOX}/sandbox/sql`, { data: "truncate studio_research_runs, studio_research_spend cascade", headers: { "content-type": "text/plain" } });
   await page.reload();
-  await section(page, "Competitor research").click();
+  await openPart(page, "Competitor research");
   await page.getByRole("button", { name: "Start research" }).click();
   await expect(page.locator(".rs-steps .is-now")).toBeVisible({ timeout: 10_000 });
   await expect(page.locator(".rs")).toContainText("You can keep working or leave");
@@ -65,10 +64,11 @@ test("five posts are picked, the directions follow them, and one is applied and 
   await expect(page.locator("#ws-research")).toBeFocused();
   await expect(page.locator("#ws-research")).toHaveValue(/bright home office/);
   await expect(page.locator(".bw-research")).toHaveText("Research applied");
-  await section(page, "Words on the image").click();
+  await openPart(page, "Words on the image");
   await expect(page.locator("#ws-cta")).toHaveValue("See the colours");
   await expect(page.locator(".ws-from").first()).toBeVisible();
   // Typed after Apply: Undo must leave it alone.
+  await closePart(page);
   await page.getByPlaceholder("e.g. a quick bounce before the school run").fill("typed after applying");
   await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("#ws-research")).toHaveCount(0);
@@ -77,12 +77,14 @@ test("five posts are picked, the directions follow them, and one is applied and 
 });
 
 test("a choice of the person's own is kept, the disagreement is shown, and the full prompt holds one place", async ({ page }) => {
-  await section(page, "Words on the image").click();
+  await openPart(page, "Words on the image");
   await page.locator("#ws-headline").fill("My own headline");
   await openReport(page);
   await dialog(page).getByRole("button", { name: "Apply to batch" }).click();
+  await openPart(page, "Words on the image");
   await expect(page.locator("#ws-headline")).toHaveValue("My own headline");
   await expect(page.getByRole("button", { name: /^Research suggests: Two minutes/ })).toBeVisible();
+  await openPart(page, "Prompt");
   await page.getByLabel("Prompt", { exact: true }).fill("A person bounces in a sunny kitchen.");
   const conflict = page.locator(".rs-conflict").first();
   await expect(conflict).toContainText("sunny kitchen", { timeout: 15_000 });
@@ -95,14 +97,14 @@ test("a choice of the person's own is kept, the disagreement is shown, and the f
   await page.locator(".ws-go .btn-primary").click();
   await expect(page.locator(".rd-tile img")).toHaveCount(1, { timeout: 50_000 });
   await page.reload();
-  await section(page, "Prompt").click({ timeout: 30_000 });
+  await openPart(page, "Prompt");
   await expect(page.locator("#ws-research")).toHaveValue(/bright home office/);
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.locator(".bw-research")).toHaveCount(0);
 });
 
 test("Keep mine and Use research settle a disagreement about a chosen place", async ({ page }) => {
-  await section(page, "Product & scene").click();
+  await openPart(page, "Scene");
   const setting = page.getByRole("button", { name: "Kitchen", exact: true });
   await setting.click();
   await openReport(page);
@@ -190,4 +192,32 @@ test("every tab opens, fits every width, and works from the keyboard", async ({ 
   }
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
+});
+
+test("Close closes at once, from every way out, and what was picked is still there", async ({ page }) => {
+  await openReport(page);
+  const d = dialog(page), first = d.locator(".rp-card input").first(), was = await first.isChecked();
+  await first.setChecked(!was);
+  await d.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(d).toHaveCount(0);
+  await openReport(page);
+  expect(await first.isChecked()).toBe(!was);
+  await d.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(d).toHaveCount(0);
+  await openReport(page);
+  await page.keyboard.press("Escape");
+  await expect(d).toHaveCount(0);
+});
+
+test("ads show whole on square cards, and posts without a picture show their words", async ({ page }) => {
+  await openReport(page);
+  const d = dialog(page);
+  await d.getByRole("tab", { name: "What works" }).click();
+  const img = d.locator(".rg-shot img").first();
+  await expect.poll(() => img.evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const box = (await img.boundingBox())!;
+  expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
+  const notes = await d.locator(".rg-notes button span").allTextContents();
+  expect(notes.length).toBeGreaterThan(0);
+  expect(notes.every(t => t.trim().length > 0)).toBeTruthy();
 });

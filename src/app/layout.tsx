@@ -4,6 +4,7 @@ import "@/styles/ui.css";
 import "@/styles/app.css";
 import "@/styles/studio.css";
 import "@/styles/batches.css";
+import "@/styles/create.css";
 import Tooltips from "@/components/Tooltips";
 
 export const metadata: Metadata = {

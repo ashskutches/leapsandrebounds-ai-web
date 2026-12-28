@@ -5,12 +5,10 @@ import { Loader2, Lock, RefreshCw, Wand2 } from "lucide-react";
 import type { StudioForm } from "../../_hooks/useStudioForm";
 
 export default function PromptSection({ f, children }: { f: StudioForm; /** The research direction, when there is one. */ children?: ReactNode }) {
-  const { s, set, busy, compose, reworded, lock, promptOpen, setPromptOpen } = f;
+  const { s, set, busy, compose, lock } = f;
   const [showFull, setShowFull] = useState(false);
   return (
-    <details className="ws-acc" data-tour="prompt" open={promptOpen} onToggle={e => setPromptOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary><span>Prompt</span><small>{s.sceneEdited ? "Edited by you" : reworded ? "Reworded for you" : "Written for you"}</small></summary>
-      <div className="ws-acc-body">
+    <>
         <textarea className="input ic-prompt" rows={7} maxLength={6000} value={s.scene} onChange={e => set({ scene: e.target.value, sceneEdited: true })} placeholder="Writing your prompt…" aria-label="Prompt" />
         <div className="ic-inline">
           <button type="button" className="btn btn-sm" onClick={() => void compose(true)} disabled={busy === "compose"}>{busy === "compose" ? <Loader2 size={15} className="spin" /> : <Wand2 size={15} />} Reword</button>
@@ -26,7 +24,8 @@ export default function PromptSection({ f, children }: { f: StudioForm; /** The 
             {lock && showFull && <pre>{lock.prompt}</pre>}
           </div>
         </div>}
-      </div>
-    </details>
+    </>
   );
 }
+
+export const promptStatus = (f: StudioForm) => (f.s.sceneEdited ? "Edited by you" : f.reworded ? "Reworded for you" : "Written for you");

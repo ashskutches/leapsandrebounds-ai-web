@@ -7,7 +7,7 @@
  *          E2E_SANDBOX=http://localhost:8799 npm run test:e2e
  */
 import { test, expect, type Page } from "@playwright/test";
-import { accessibilityProblems, localPassword, sidewaysScroll, signIn } from "./helpers";
+import { accessibilityProblems, localPassword, sidewaysScroll, signIn, closePart, openPart } from "./helpers";
 
 const SANDBOX = process.env.E2E_SANDBOX ?? "";
 const shots = process.env.E2E_SHOTS;
@@ -15,7 +15,6 @@ const IDEA = "e.g. a quick bounce before the school run";
 const unique = () => Math.random().toString(36).slice(2, 8);
 const go = (page: Page) => page.locator(".ws-go .btn-primary");
 const saved = (page: Page) => expect(page.locator(".bw-save")).toHaveText("Saved", { timeout: 10_000 });
-const section = (page: Page, name: string) => page.locator(".ws-acc > summary", { hasText: name });
 const sql = async <T,>(page: Page, q: string) => (await (await page.request.post(`${SANDBOX}/sandbox/sql`, { data: q, headers: { "content-type": "text/plain" } })).json()) as T[];
 
 async function newBatch(page: Page, idea: string) {
@@ -35,11 +34,12 @@ test.beforeEach(async ({ page }, info) => {
 test("nothing is saved until something is typed, then typing is never interrupted", async ({ page }) => {
   await page.goto("/studio/new");
   await expect(go(page)).toBeEnabled({ timeout: 30_000 });
-  await section(page, "Prompt").click();
+  await openPart(page, "Prompt");
   await expect(page.getByLabel("Prompt", { exact: true })).not.toHaveValue("");
   await page.waitForTimeout(1500);
   await expect(page).toHaveURL(/\/studio\/new$/);
   await expect(page.locator(".bw-save")).toHaveText("Nothing saved yet");
+  await closePart(page);
   const box = page.getByPlaceholder(IDEA), text = `slow typing on the patio before breakfast ${unique()}`;
   await box.pressSequentially(text, { delay: 60 });
   await expect(box).toHaveValue(text);
@@ -52,7 +52,7 @@ test("nothing is saved until something is typed, then typing is never interrupte
 
 test("a batch started in one browser opens in another", async ({ page, browser }) => {
   const idea = `from another browser ${unique()}`, id = await newBatch(page, idea);
-  await section(page, "Product & scene").click();
+  await openPart(page, "Rebounder");
   await page.locator(".ws-colors button", { hasText: "blue" }).click();
   await saved(page);
   const other = await (await browser.newContext()).newPage();
@@ -61,7 +61,7 @@ test("a batch started in one browser opens in another", async ({ page, browser }
   await other.locator(".bl-row h2 a").click();
   await expect(other).toHaveURL(new RegExp(id));
   await expect(other.getByPlaceholder(IDEA)).toHaveValue(idea, { timeout: 30_000 });
-  await section(other, "Product & scene").click();
+  await openPart(other, "Rebounder");
   await expect(other.locator(".ws-colors button", { hasText: "blue" })).toHaveAttribute("aria-pressed", "true");
   await other.context().close();
 });
@@ -95,7 +95,7 @@ test("words, thumbs, change and redo on a finished picture survive a reload", as
   await newBatch(page, `improve it ${unique()}`);
   await go(page).click();
   await expect(page.locator(".ws-shot")).toContainText("Bounce before breakfast", { timeout: 45_000 });
-  await section(page, "Words on the image").click();
+  await openPart(page, "Words on the image");
   await page.locator("#ws-headline").fill("Morning moves");
   await expect(page.locator(".ws-shot")).toContainText("Morning moves");
   await page.getByRole("button", { name: /Edit text/ }).click();
@@ -252,9 +252,10 @@ test("a refresh brings the current rebounders and people, whatever the tab had s
   });
   await page.route("**/api/bot/admin/studio/avatars", r => r.fulfill({ json: { avatars: [{ id: "a1", name: "Broken", description: "A person", image_url: "https://nowhere.invalid/b.png" }], suggestions: [] } }));
   await page.reload();
-  await section(page, "Product & scene").click({ timeout: 30_000 });
+  await openPart(page, "Rebounder");
   await expect(page.locator(".ic-card", { hasText: "Studio rebounder" })).toBeVisible();
   await expect(page.locator(".ic-card", { hasText: "Out of date" })).toHaveCount(0);
+  await openPart(page, "Person");
   // A photo that cannot be loaded shows an icon, not a broken picture.
   await expect(page.locator(".ic-avatar", { hasText: "Broken" }).locator("span svg")).toBeVisible();
 });
@@ -264,7 +265,7 @@ test("a batch saved with no rebounder opens with one, its photos and its colours
   await page.goto("/studio");
   await sql(page, `update studio_batches set brief = jsonb_set(brief, '{pick}', 'null') where id = '${id}'`);
   await page.goto(`/studio/${id}`);
-  await section(page, "Product & scene").click({ timeout: 30_000 });
+  await openPart(page, "Rebounder");
   await expect(page.locator('.ic-card[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator(".ws-refs-grid button")).toHaveCount(3);
   await expect(page.locator(".ws-colors button")).toHaveCount(7);
@@ -341,7 +342,7 @@ test("earlier images can be seen and started from", async ({ page }) => {
   await page.goto("/studio?view=earlier");
   await page.getByRole("button", { name: "Start a batch from this" }).click();
   await expect(page).toHaveURL(/\/studio\/[0-9a-f-]{36}$/, { timeout: 15_000 });
-  await section(page, "Prompt").click();
+  await openPart(page, "Prompt");
   await expect(page.getByLabel("Prompt", { exact: true })).toHaveValue("An old sunlit hallway.", { timeout: 30_000 });
 });
 
@@ -388,7 +389,7 @@ test("words typed into the prompt are kept when the written one arrives late", a
   await page.goto("/studio/new");
   await expect(go(page)).toBeEnabled({ timeout: 30_000 });
   const asked = page.waitForRequest("**/api/bot/admin/studio/compose");
-  await section(page, "Prompt").click(); await asked;
+  await openPart(page, "Prompt"); await asked;
   const prompt = page.getByLabel("Prompt", { exact: true });
   await prompt.fill("My own words about a sunny patio.");
   const late = page.waitForResponse("**/api/bot/admin/studio/compose");
@@ -413,7 +414,7 @@ test("the tour points at something on every step", async ({ page }) => {
 test("approved images come as one zip, the brief of a round can be read, and 4:5 is offered", async ({ page }) => {
   const idea = `keep these ${unique()}`;
   await newBatch(page, idea);
-  await section(page, "Goal and audience").click();
+  await openPart(page, "Goal and audience");
   await page.getByRole("button", { name: "Tall feed post" }).click();
   await saved(page);
   await page.getByLabel("How many to make").selectOption("2");
@@ -440,9 +441,12 @@ test("the list and a finished batch pass the accessibility check", async ({ page
   await newBatch(page, `for everybody ${unique()}`);
   await go(page).click();
   await expect(page.locator(".sc-ring strong")).toBeVisible({ timeout: 50_000 });
-  for (const name of ["Product & scene", "Words on the image", "Goal and audience", "Competitor research", "Prompt"]) await section(page, name).click();
-  await page.waitForTimeout(1200);
   expect(await accessibilityProblems(page)).toEqual([]);
+  for (const name of ["Format", "Rebounder", "Person", "Scene", "Words on the image", "Goal and audience", "Competitor research", "Prompt"]) {
+    await openPart(page, name);
+    await page.waitForTimeout(name === "Words on the image" ? 1200 : 200);
+    expect(await accessibilityProblems(page, ".ws-side"), name).toEqual([]);
+  }
   await page.goto("/studio");
   await expect(page.locator(".bl-row").first()).toBeVisible({ timeout: 30_000 });
   expect(await accessibilityProblems(page)).toEqual([]);

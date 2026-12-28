@@ -53,10 +53,14 @@ export function Item({ c, onClose }: { c: Creative; onClose: () => void }) {
   );
 }
 
-/** Posts whose picture we may not copy, as plain links. */
-function PostLinks({ list, onOpen }: { list: Creative[]; onOpen: (c: Creative) => void }) {
+/** Posts whose picture we may not copy: what they say, to open. */
+function PostNotes({ list, onOpen }: { list: Creative[]; onOpen: (c: Creative) => void }) {
   if (!list.length) return null;
-  return <div className="rg-links">{list.slice(0, 6).map(c => <button key={c.id} type="button" className="link" onClick={() => onOpen(c)}>{brandName(c.competitor)} {ORIGIN[c.origin]}</button>)}</div>;
+  return (
+    <div className="rg-notes">{list.slice(0, 6).map(c => (
+      <button key={c.id} type="button" onClick={() => onOpen(c)}><small><strong>{brandName(c.competitor)}</strong> {ORIGIN[c.origin]}</small><span>{shotWords(c)}</span></button>
+    ))}</div>
+  );
 }
 
 /** How many are picked, the same on every tab. */
@@ -75,7 +79,7 @@ export function Patterns({ d, onOpen, picks, onToggle }: { d: FullReport; onOpen
           <p>{p.what} {p.why}</p>
           <small>Seen in {p.count} of {p.of} items, from {p.brands.map(brandName).join(" and ")}</small>
           <div className="rg-row">{items(p.creative_ids).filter(c => c.image_url).slice(0, 8).map(c => <Shot key={c.id} c={c} onOpen={() => onOpen(c)} picks={picks} onToggle={onToggle} />)}</div>
-          <PostLinks list={items(p.creative_ids).filter(c => !c.image_url)} onOpen={onOpen} />
+          <PostNotes list={items(p.creative_ids).filter(c => !c.image_url)} onOpen={onOpen} />
         </section>
       ))}
       {report.all_do.length > 0 && <section><h4>What all three do</h4><p>Repeating these makes us look like everybody else.</p><ul>{report.all_do.map(x => <li key={x.key}>{x.text}</li>)}</ul></section>}

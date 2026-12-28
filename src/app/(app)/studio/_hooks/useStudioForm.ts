@@ -10,7 +10,7 @@ import {
   type Avatar, type CreatorState, type Layer, type PostCopy,
 } from "../lib";
 import type { StudioData } from "./useStudioData";
-import { NO_PEOPLE } from "../_components/workspace/bits";
+import { isOtherSubject } from "@/components/create/pickers";
 
 export type Busy = "" | "compose" | "generate" | "copy" | "inspiration" | "avatar" | "export" | "edit";
 export type WordField = "headline" | "subline" | "cta";
@@ -47,10 +47,10 @@ export const isReworded = (s: CreatorState) => !s.sceneEdited && !!s.scene.trim(
 export function useStudioForm(host: FormHost) {
   const { s, set, setQuiet, data, setData, copy, editLayers, busy, setBusy, setError, onMode, fullPrompt, promptKey } = host;
   const { options, products, sets, avatars } = data;
-  const [promptOpen, setPromptOpen] = useState(false);
-  const [wordsOpen, setWordsOpen] = useState(false);
+  /** The choice open on the left. Empty for the short list. */
+  const [part, setPart] = useState("");
+  const promptOpen = part === "prompt", wordsOpen = part === "words";
   const [lock, setLock] = useState<Lock | null>(null);
-  const [newAvatar, setNewAvatar] = useState("");
   const [ideas, setIdeas] = useState<Record<WordField, string[]> | null>(null);
   const [ideasBusy, setIdeasBusy] = useState(false);
 
@@ -61,7 +61,7 @@ export function useStudioForm(host: FormHost) {
   const layout = options.layouts.find(l => l.id === s.layout);
   const size = sizeFor(options.placements, s.placement);
   /** Something typed or picked in place of a person: a pet, an object. */
-  const customSubject = !!s.answers.person && s.answers.person.endsWith(NO_PEOPLE);
+  const customSubject = isOtherSubject(s.answers.person);
   const noPerson = s.answers.person === "none" || customSubject;
   // Photos of the chosen colour when there are any, else all of them: the colour is then carried by the prompt.
   const colorPhotos = refSet?.images.filter(i => i.color === s.color) ?? [];
@@ -169,7 +169,6 @@ export function useStudioForm(host: FormHost) {
    */
   const switchMode = (mode: CreatorState["mode"]): Partial<CreatorState> => {
     if (mode === s.mode) return {};
-    setWordsOpen(false);
     return { mode, scene: "", sceneEdited: false, ...onMode?.(mode) };
   };
   const chooseMode = (mode: CreatorState["mode"]) => set({ ...switchMode(mode), imageChosen: mode === "image" });
@@ -192,19 +191,21 @@ export function useStudioForm(host: FormHost) {
     setData(prev => (prev ? { ...prev, avatars: [a, ...prev.avatars] } : prev));
     invalidate("/admin/studio/avatars"); pickPerson(a.id);
   };
-  const makeAvatar = async () => {
-    if (!newAvatar.trim() || busy) return;
+  const makeAvatar = async (description: string): Promise<boolean> => {
+    if (busy) return false;
+    let made = false;
     setBusy("avatar"); setError(null);
-    try { addAvatar((await post<{ avatar: Avatar }>("/admin/studio/avatars/generate", { description: newAvatar })).avatar); setNewAvatar(""); }
-    catch (err) { setError(errorText(err, "Could not make the avatar")); }
+    try { addAvatar((await post<{ avatar: Avatar }>("/admin/studio/avatars/generate", { description })).avatar); made = true; }
+    catch (err) { setError(errorText(err, "Could not make the person")); }
     setBusy("");
+    return made;
   };
-  const uploadAvatar = async (file: File) => {
+  const uploadAvatar = async (file: File, description: string) => {
     setBusy("avatar"); setError(null);
     try {
       const form = new FormData();
       form.append("file", file); form.append("name", file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 40));
-      form.append("description", newAvatar.trim() || "the person in the reference image");
+      form.append("description", description || "the person in the reference image");
       addAvatar((await api<{ avatar: Avatar }>("/admin/studio/avatars/upload", { method: "POST", body: form })).avatar);
     } catch (err) { setError(errorText(err, "Upload failed")); }
     setBusy("");
@@ -214,8 +215,8 @@ export function useStudioForm(host: FormHost) {
     s, set, setQuiet, copy, editLayers, busy, options, products, sets, avatars, refSet, product, avatar, theme, layout, size, aspect: aspectOf(size),
     placementLabel: options.placements.find(p => p.id === s.placement)?.label ?? "", hasText: !!layout?.textBox,
     customSubject, noPerson, refPhotos, isPost, brief, productFields, choices, reworded, composeScene, currentScene, compose, lock,
-    promptOpen, setPromptOpen, setWordsOpen, writeCopy, ideas, ideasBusy, loadIdeas, setWord, switchMode, chooseMode,
-    readInspiration, pickPerson, pickSubject, newAvatar, setNewAvatar, makeAvatar, uploadAvatar,
+    part, setPart, writeCopy, ideas, ideasBusy, loadIdeas, setWord, switchMode, chooseMode,
+    readInspiration, pickPerson, pickSubject, makeAvatar, uploadAvatar,
   };
 }
 export type StudioForm = ReturnType<typeof useStudioForm>;

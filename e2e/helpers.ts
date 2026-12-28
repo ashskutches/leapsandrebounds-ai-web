@@ -38,3 +38,19 @@ export async function accessibilityProblems(page: Page, within?: string): Promis
     return out.violations.flatMap(v => v.nodes.slice(0, 4).map(n => `${v.id}: ${n.target.join(" ")} ${(n.failureSummary ?? "").split("\n")[1]?.trim().slice(0, 140) ?? ""}`));
   }, within);
 }
+
+/** The row on the left for one choice, by its label. */
+export const partRow = (page: Page, name: string) => page.locator(".ws-row").filter({ has: page.locator(".ws-row-label", { hasText: new RegExp(`^${name}$`) }) });
+/** Back to the short list, from whatever is open. */
+export async function closePart(page: Page) {
+  const back = page.locator(".ws-drill:visible .ws-back");
+  if (await back.count()) await back.click();
+}
+/** Open one choice on the left, from wherever the panel is. */
+export async function openPart(page: Page, name: string) {
+  await expect(page.locator(".ws-go .btn-primary")).toBeVisible({ timeout: 30_000 });
+  await closePart(page);
+  const row = partRow(page, name);
+  if (!(await row.isVisible())) await page.locator(".ws-more > summary").click();
+  await row.click();
+}

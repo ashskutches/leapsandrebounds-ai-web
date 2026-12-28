@@ -6,7 +6,7 @@
  * To be deleted with the drafts code in lib.ts once batches are on for everyone.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { AlertCircle, Check, Compass, Download, Eye, FolderOpen, ImageIcon, Loader2, PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, Compass, Download, Eye, FolderOpen, Loader2, PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, X } from "lucide-react";
 import CanvasEditor from "../../CanvasEditor";
 import Tour, { STUDIO_TOUR, useTour } from "../../Tour";
 import { useDismiss, type Factor, type Score, type Suggestion } from "../../ScorePanel";
@@ -17,8 +17,10 @@ import {
   renderComposite, saveCurrent, saveDraft, slug, type CreatorState, type Draft, type GeneratedImage, type Layer, type PostCopy,
 } from "../../lib";
 import { Elapsed, NEEDS_REBOUNDER } from "./bits";
-import PromptSection from "./PromptSection";
-import { FormatSection, GoalSection, IdeaSection, ProductSection, WordsSection } from "./sections";
+import Composer from "@/components/create/Composer";
+import StartIdeas from "@/components/create/StartIdeas";
+import PromptSection, { promptStatus } from "./PromptSection";
+import { IDEA_HINT, startIdeas, studioParts } from "./sections";
 import { FinishDialog, ImprovePanel, PhotoViewer, PostViewer, Shot } from "./stage";
 
 /** What was being made, or the draft the dashboard linked to. */
@@ -268,11 +270,11 @@ export default function BrowserWorkspace({ data, setData }: { data: StudioData; 
       <header className="page-head">
         <div>
           <h1>Image Studio</h1>
-          <p>Pick an aspect ratio, press Generate, then fine-tune.</p>
+          <p>Describe it, or just press Generate.</p>
         </div>
         <div className="ic-head-actions">
           <input className="input ws-name" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={defaultName(s)} aria-label="Name" data-tip="The name this is saved and downloaded under. Leave it and a name is chosen for you." data-tip-side="bottom" />
-          <button type="button" className="btn btn-sm" onClick={tour.start} data-tip="A two minute walk through every feature on this page." data-tip-side="bottom"><Compass size={16} /> Tour guide</button>
+          <button type="button" className="btn btn-sm" onClick={() => { f.setPart(""); tour.start(); }} data-tip="A two minute walk through every feature on this page." data-tip-side="bottom"><Compass size={16} /> Tour guide</button>
           <div className="ic-pop" ref={draftsRef}>
             <button type="button" className="btn btn-sm" onClick={() => setDraftsOpen(v => !v)} aria-expanded={draftsOpen}><FolderOpen size={16} /> Drafts{drafts.length ? ` (${drafts.length})` : ""}</button>
             {draftsOpen && (
@@ -297,15 +299,10 @@ export default function BrowserWorkspace({ data, setData }: { data: StudioData; 
       </header>
 
       <div className="ws">
-        <aside className="ws-side" aria-label="What to make">
-          <div className="ws-scroll">
-            <FormatSection f={f} locked={!!busy || applying !== null} />
-            <IdeaSection f={f} />
-            <ProductSection f={f} onZoom={setZoom} />
-            {isPost && <WordsSection f={f} />}
-            <GoalSection f={f} />
-            <PromptSection f={f} />
-          </div>
+        <Composer idea={s.idea} onIdea={idea => set({ idea, sceneEdited: false })} placeholder={IDEA_HINT} part={f.part} setPart={f.setPart} parts={[
+          ...studioParts(f, { locked: !!busy || applying !== null, onZoom: setZoom }),
+          { id: "prompt", label: "Prompt", extra: true, value: promptStatus(f), body: <PromptSection f={f} /> },
+        ]}>
           <div className="ws-go">
             <select className="input" value={s.drafts} onChange={e => set({ drafts: Number(e.target.value) })} aria-label="How many to make" data-tip="Make up to three versions and keep the one you like. Each is a separate paid generation.">
               {[1, 2, 3].map(n => <option key={n} value={n}>{n === 1 ? "1 image" : `${n} versions`}</option>)}
@@ -314,7 +311,7 @@ export default function BrowserWorkspace({ data, setData }: { data: StudioData; 
               {working ? <><Loader2 size={16} className="spin" /> Generating</> : !s.pick ? "Pick a rebounder" : <><Sparkles size={16} /> {image ? "Generate again" : "Generate"}</>}
             </button>
           </div>
-        </aside>
+        </Composer>
 
         <section className="ws-stage" aria-label="Result">
           {error && <div className="notice notice-bad" role="alert"><AlertCircle size={14} /><span>{error}</span><button type="button" onClick={() => setError(null)} aria-label="Dismiss"><X size={16} /></button></div>}
@@ -333,11 +330,7 @@ export default function BrowserWorkspace({ data, setData }: { data: StudioData; 
                     ? <CanvasEditor background={image.url} aspect={aspect} layers={s.layers} onChange={layers => set({ layers })} avatars={f.avatars} defaultFont={s.font} />
                     : <Shot image={image} layers={shownLayers} shape={shape} onZoom={() => setZoom("post")} />
                 ) : (
-                  <div className="ic-placeholder ws-empty" style={{ aspectRatio: String(aspect) }}>
-                    <ImageIcon size={26} />
-                    <strong>Your {isPost ? "post" : "image"} will appear here</strong>
-                    <small>{placementLabel} · {size.replace("x", " × ")}. Press Generate when you are ready.</small>
-                  </div>
+                  <StartIdeas {...startIdeas(f)} />
                 )}
               </div>
               {image && !working && (
@@ -380,7 +373,7 @@ export default function BrowserWorkspace({ data, setData }: { data: StudioData; 
       )}
       {zoom === "post" && image && <PostViewer image={image.url} layers={shownLayers} shape={shape} onClose={() => setZoom(null)} />}
       {zoom && zoom !== "post" && <PhotoViewer url={zoom} onClose={() => setZoom(null)} />}
-      {tour.open && <Tour steps={isPost ? STUDIO_TOUR : STUDIO_TOUR.filter(x => x.target !== "[data-tour='words']")} onClose={tour.close} />}
+      {tour.open && <Tour steps={isPost ? STUDIO_TOUR : STUDIO_TOUR.filter(x => x.only !== "words")} onClose={tour.close} />}
       {toast && <div className="toast" role="status"><Check size={16} /> {toast}</div>}
     </div>
   );

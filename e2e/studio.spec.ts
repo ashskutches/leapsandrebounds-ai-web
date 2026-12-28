@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { localPassword, sidewaysScroll, signIn } from "./helpers";
+import { closePart, localPassword, openPart, partRow, sidewaysScroll, signIn } from "./helpers";
 
 // A 1x1 PNG, so no test depends on a stored image.
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -60,16 +60,20 @@ test("studio: one screen, every section opens, nothing scrolls sideways", async 
   await mockPaid(page);
   await page.goto("/studio");
   await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
+  // Nothing has to be opened first: one idea box, five rows, and Generate.
+  await expect(page.locator(".ws-row:visible")).toHaveCount(5);
+  await expect(page.locator(".ws-start-grid button")).toHaveCount(6);
+  const edge = await page.locator(".ws-sec textarea").boundingBox().then(b => b!.x + b!.width);
+  await openPart(page, "Format");
   await expect(page.locator(".ws-formats button")).toHaveCount(7);
   // The tiles, the toggle and the idea box share one right edge.
   const right = async (sel: string) => { const b = (await page.locator(sel).first().boundingBox())!; return b.x + b.width; };
-  const edge = await right(".ws-sec textarea");
   expect(Math.abs((await right(".ws-formats")) - edge)).toBeLessThanOrEqual(1);
   expect(Math.abs((await right(".ws-seg")) - edge)).toBeLessThanOrEqual(1);
   expect(await page.locator(".ws-seg button").evaluateAll(bs => bs.every(b => b.scrollWidth <= b.clientWidth))).toBeTruthy();
   expect(await sidewaysScroll(page)).toEqual([]);
-  for (const name of ["Product & scene", "Words on the image", "Goal and audience", "Prompt"]) {
-    await page.locator(".ws-acc > summary", { hasText: name }).click();
+  for (const name of ["Rebounder", "Person", "Scene", "Goal and audience", "Prompt", "Words on the image"]) {
+    await openPart(page, name);
     await page.waitForTimeout(250);
     expect(await sidewaysScroll(page), `after opening ${name}`).toEqual([]);
   }
@@ -137,7 +141,7 @@ test("studio: Image only means no words anywhere, and the post comes back", asyn
   await page.goto("/studio");
   const go = page.locator(".ws-go .btn-primary");
   await expect(go).toBeEnabled({ timeout: 30_000 });
-  const words = page.locator(".ws-acc > summary", { hasText: "Words on the image" });
+  const words = partRow(page, "Words on the image");
   const imageOnly = page.locator(".ws-seg button", { hasText: "Image only" });
   const withCopy = page.locator(".ws-seg button", { hasText: "With post copy" });
 
@@ -148,6 +152,7 @@ test("studio: Image only means no words anywhere, and the post comes back", asyn
   await page.getByRole("tab", { name: "Post copy" }).click();
 
   // Image only: no words section, no words on the picture, no tools for them, no score for the post.
+  await openPart(page, "Format");
   await imageOnly.click();
   await expect(words).toHaveCount(0);
   await expect(page.locator(".ws-shot")).not.toContainText("Bounce before breakfast");
@@ -161,6 +166,7 @@ test("studio: Image only means no words anywhere, and the post comes back", asyn
   await page.getByRole("button", { name: "Close" }).click();
 
   // The next picture leaves no room for words, writes none, and keeps the choice across shapes.
+  await openPart(page, "Format");
   await page.locator(".ws-formats button", { hasText: "Story or Reel" }).click();
   await expect(imageOnly).toHaveAttribute("aria-pressed", "true");
   await go.click();
@@ -172,7 +178,7 @@ test("studio: Image only means no words anywhere, and the post comes back", asyn
 
   // Back to a post: the section, the words and the button return.
   await withCopy.click();
-  await expect(words).toBeVisible();
+  await expect(words).toHaveCount(1);
   await expect(page.locator(".ws-shot")).toContainText("Bounce before breakfast");
   await expect(page.locator(".ws-shot")).toContainText("Shop rebounders");
 
@@ -188,7 +194,7 @@ test("studio: rebounder, colour and person choices", async ({ page }) => {
   await page.goto("/studio");
   const go = page.locator(".ws-go .btn-primary");
   await expect(go).toBeEnabled({ timeout: 30_000 });
-  await page.locator(".ws-acc > summary", { hasText: "Product & scene" }).click();
+  await openPart(page, "Rebounder");
   const colour = (name: string) => page.locator(".ws-colors button", { hasText: name });
   await expect(page.locator(".ws-colors button")).toHaveCount(7);
   await colour("blue").click();
@@ -204,6 +210,7 @@ test("studio: rebounder, colour and person choices", async ({ page }) => {
   await cards.nth(0).click();
   await expect(go).toBeEnabled();
 
+  await openPart(page, "Person");
   const people = page.locator(".ic-avatars .ic-avatar");
   const cat = page.locator(".chip", { hasText: "A cat" });
   await cat.click();
@@ -226,24 +233,25 @@ test("studio: a reworded prompt is the one that is sent, until the choices chang
   await page.goto("/studio");
   const go = page.locator(".ws-go .btn-primary");
   await expect(go).toBeEnabled({ timeout: 30_000 });
-  const section = page.locator(".ws-acc > summary", { hasText: "Prompt" });
+  const row = partRow(page, "Prompt");
   const prompt = page.getByLabel("Prompt", { exact: true });
-  await section.click();
+  await openPart(page, "Prompt");
   await expect(prompt).not.toHaveValue("");
   await page.getByRole("button", { name: "Reword" }).click();
   await expect(prompt).toHaveValue(REWORDED);
-  await expect(section).toContainText("Reworded for you");
+  await expect(row).toContainText("Reworded for you");
   // Closing and opening the section keeps it.
-  await section.click(); await section.click();
+  await closePart(page); await openPart(page, "Prompt");
   await page.waitForTimeout(500);
   await expect(prompt).toHaveValue(REWORDED);
   await go.click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toBe(REWORDED);
   // A new idea needs a new prompt.
+  await closePart(page);
   await expect(go).toBeEnabled({ timeout: 30_000 });
   await page.getByPlaceholder("e.g. a quick bounce before the school run").fill("a rainy afternoon");
-  await expect(section).toContainText("Written for you");
+  await expect(row).toContainText("Written for you");
   await go.click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).not.toBe(REWORDED);
@@ -259,16 +267,15 @@ test("studio: opening and closing sections moves nothing sideways", async ({ pla
     await mockPaid(page);
     await page.goto("/studio");
     await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
-    const measure = () => page.evaluate(() => [".ws-side", ".ws-canvas", ".ws-sec textarea", ".ws-formats"].map(q => {
+    const measure = () => page.evaluate(() => [".ws-side", ".ws-canvas"].map(q => {
       const b = document.querySelector(q)!.getBoundingClientRect(); return [q, b.left, b.width];
     }));
     const before = await measure();
-    for (const name of ["Product & scene", "Words on the image", "Goal and audience", "Prompt"]) {
-      const section = page.locator(".ws-acc > summary", { hasText: name });
-      await section.click(); await page.waitForTimeout(250);
+    for (const name of ["Rebounder", "Person", "Scene", "Words on the image", "Goal and audience", "Prompt"]) {
+      await openPart(page, name); await page.waitForTimeout(250);
       expect(await measure(), `${name} open`).toEqual(before);
       expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${name} open: page height`).toBeLessThanOrEqual(0);
-      await section.click(); await page.waitForTimeout(250);
+      await closePart(page); await page.waitForTimeout(250);
       expect(await measure(), `${name} closed`).toEqual(before);
     }
   } finally { await browser.close(); }
@@ -300,6 +307,7 @@ test("studio: a story shows whole, at its true tall shape", async ({ page }) => 
   await mockPaid(page);
   await page.goto("/studio");
   await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
+  await openPart(page, "Format");
   await page.locator(".ws-formats button", { hasText: "Story or Reel" }).click();
   await page.locator(".ws-go .btn-primary").click();
   await expect(page.locator(".ws-shot")).toBeVisible({ timeout: 30_000 });
@@ -317,7 +325,7 @@ test("screens for review", async ({ page }) => {
   await mockPaid(page);
   await page.goto("/studio");
   await expect(page.locator(".ws-go .btn-primary")).toBeEnabled({ timeout: 30_000 });
-  await page.locator(".ws-acc > summary", { hasText: "Words on the image" }).click();
+  await openPart(page, "Words on the image");
   await expect(page.locator(".chip.is-idea").first()).toBeVisible();
   await page.screenshot({ path: `${process.env.E2E_SHOTS}/studio-words.png` });
   await page.locator(".ws-go .btn-primary").click();

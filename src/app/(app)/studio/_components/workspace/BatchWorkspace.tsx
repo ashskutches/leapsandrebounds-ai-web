@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, CloudOff, Compass, Download, Eye, ImageIcon, Loader2, PenLine, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, CloudOff, Compass, Download, Eye, Loader2, PenLine, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import CanvasEditor from "../../CanvasEditor";
 import Tour, { BATCH_TOUR, useTour } from "../../Tour";
 import type { Factor, Score, Suggestion } from "../../ScorePanel";
@@ -25,13 +25,15 @@ import {
   type CreatorState, type Layer, type PostCopy,
 } from "../../lib";
 import { NEEDS_REBOUNDER } from "./bits";
-import PromptSection from "./PromptSection";
+import Composer from "@/components/create/Composer";
+import StartIdeas from "@/components/create/StartIdeas";
+import PromptSection, { promptStatus } from "./PromptSection";
 import BriefDialog from "./BriefDialog";
 import Rounds from "./Rounds";
-import { FormatSection, GoalSection, IdeaSection, ProductSection, WordsSection } from "./sections";
-import ResearchSection from "../research/ResearchSection";
+import { IDEA_HINT, startIdeas, studioParts } from "./sections";
+import ResearchSection, { researchStatus } from "../research/ResearchSection";
 import ResearchField, { type Merge } from "../research/ResearchField";
-import ResearchDialog from "../research/ResearchDialog";
+import ResearchDialog, { type Kept } from "../research/ResearchDialog";
 import { clearerLayout, readable } from "../../contrast";
 import { zip, type ZipEntry } from "../../zip";
 import { removeResearch, suggestions, undoResearch, type Form } from "../../research";
@@ -99,11 +101,13 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
   const study = useResearch(canResearch);
   const [reading, setReading] = useState<string | null>(null); // the run whose report is open
   const [merge, setMerge] = useState<Merge | null>(null);
+  /** What was picked and edited in the research window, so closing it loses nothing. */
+  const [keep] = useState(() => new Map<string, Kept>());
   const startLayout = CONTENT_TYPES.find(c => c.id === s.contentType)?.layout ?? "text_top";
   const viewRun = research?.run_id ?? study.latest?.run?.id ?? null;
   const applyResearch = (next: Form) => {
     const before: Form = { s, research };
-    b.setForm(next); setReading(null); f.setPromptOpen(true);
+    b.setForm(next); setReading(null); if (reading) keep.delete(reading); f.setPart("prompt");
     flash("Research applied", () => b.setForm(x => undoResearch(x, before, next)));
     // After the dialog has gone and given the focus back.
     setTimeout(() => { const el = document.getElementById("ws-research"); el?.scrollIntoView({ block: "center" }); el?.focus(); }, 120);
@@ -327,12 +331,12 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
       <header className="page-head">
         <div>
           <Link href="/studio" className="link bw-back"><ArrowLeft size={15} /> Batches</Link>
-          <h1 className="bw-title">{s.name.trim() || (b.id ? title : "New batch")}</h1>
+          <h1 className="sr-only">{s.name.trim() || (b.id ? title : "New batch")}</h1>
+          <input className="ws-name ws-title" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={title} aria-label="Name" data-tip="Click to rename. Leave it and a name is chosen for you." data-tip-side="bottom" />
         </div>
         <div className="ic-head-actions">
           <span role="status"><Saved state={b.saveState} error={b.saveError} onRetry={() => void b.save()} /></span>
-          <input className="input ws-name" value={s.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={title} aria-label="Name" data-tip="The name this batch is saved and downloaded under. Leave it and a name is chosen for you." data-tip-side="bottom" />
-          <button type="button" className="btn btn-sm" onClick={tour.start} data-tip="A two minute walk through every feature on this page." data-tip-side="bottom"><Compass size={16} /> Tour guide</button>
+          <button type="button" className="btn btn-sm" onClick={() => { f.setPart(""); tour.start(); }} data-tip="A two minute walk through every feature on this page." data-tip-side="bottom"><Compass size={16} /> Tour guide</button>
         </div>
       </header>
 
@@ -352,18 +356,15 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
       )}
 
       <div className="ws">
-        <aside className="ws-side" aria-label="What to make">
-          <div className="ws-scroll">
-            <FormatSection f={f} locked={false} />
-            <IdeaSection f={f} />
-            <ProductSection f={f} onZoom={setZoom} />
-            {isPost && <WordsSection f={f} suggested={suggestions(s, research)} />}
-            <GoalSection f={f} />
-            {canResearch && <ResearchSection r={study} applied={!!research?.enabled} onView={() => setReading(study.latest?.run?.id ?? viewRun)} />}
+        <Composer idea={s.idea} onIdea={idea => set({ idea, sceneEdited: false })} placeholder={IDEA_HINT} part={f.part} setPart={f.setPart} parts={[
+          ...studioParts(f, { locked: false, onZoom: setZoom, suggested: suggestions(s, research) }),
+          ...(canResearch ? [{ id: "research", label: "Competitor research", extra: true, value: researchStatus(study, !!research?.enabled), body: <ResearchSection r={study} onView={() => setReading(study.latest?.run?.id ?? viewRun)} /> }] : []),
+          { id: "prompt", label: "Prompt", extra: true, value: promptStatus(f), body: (
             <PromptSection f={f}>
               {research && <ResearchField value={research} merge={merge} onChange={b.setResearch} onView={() => setReading(viewRun)} onRemove={dropResearch} />}
             </PromptSection>
-          </div>
+          ) },
+        ]}>
           {b.working && <p className="bw-next">Changes here apply to the next images. The ones being made keep their settings.</p>}
           {research?.enabled && <p className="bw-next bw-research"><Check size={14} /> Research applied</p>}
           <div className="ws-go">
@@ -374,7 +375,7 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
               {asking ? <><Loader2 size={16} className="spin" /> Starting</> : !s.pick ? "Pick a rebounder" : <><Sparkles size={16} /> {rounds.length ? "Generate again" : "Generate"}</>}
             </button>
           </div>
-        </aside>
+        </Composer>
 
         <section className="ws-stage" aria-label="Result">
           {error && <div className="notice notice-bad" role="alert"><AlertCircle size={14} /><span>{error}</span><button type="button" onClick={() => setError(null)} aria-label="Dismiss"><X size={16} /></button></div>}
@@ -405,11 +406,7 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
                     <button type="button" className="btn btn-sm" onClick={() => void retry()} disabled={asking}><RefreshCw size={15} /> Retry failed</button>
                   </div>
                 ) : (
-                  <div className="ic-placeholder ws-empty" style={{ aspectRatio: String(shape.aspect) }}>
-                    <ImageIcon size={26} />
-                    <strong>Your {isPost ? "post" : "image"} will appear here</strong>
-                    <small>{shape.placementLabel} · {shape.size.replace("x", " × ")}. Press Generate when you are ready.</small>
-                  </div>
+                  <StartIdeas {...startIdeas(f)} />
                 )}
               </div>
 
@@ -422,10 +419,10 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
                   {!editText && <>
                     <button type="button" className="icon-btn" aria-pressed={image.verdict === "approved"} aria-label="Thumbs up" data-tip="A good one. It becomes the batch's cover." onClick={() => setVerdict("approved")}><ThumbsUp size={16} /></button>
                     <button type="button" className="icon-btn" aria-pressed={image.verdict === "rejected"} aria-label="Thumbs down" data-tip="Not this one." onClick={() => setVerdict("rejected")}><ThumbsDown size={16} /></button>
-                    {round?.size && <button type="button" className="btn btn-sm" onClick={() => void addFrom("redo")} disabled={asking} data-tip="Makes this picture again with the same settings. A paid generation."><RefreshCw size={15} /> Redo</button>}
+                    {round?.size && <button type="button" className="icon-btn" onClick={() => void addFrom("redo")} disabled={asking} aria-label="Redo" data-tip="Makes this picture again with the same settings. A paid generation."><RefreshCw size={16} /></button>}
                   </>}
                   <span className="grow" />
-                  <button type="button" className="btn btn-sm" onClick={() => void exportImage()} disabled={busy === "export"}>{busy === "export" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Download</button>
+                  <button type="button" className="icon-btn" onClick={() => void exportImage()} disabled={busy === "export"} aria-label="Download" data-tip="Download the image">{busy === "export" ? <Loader2 size={16} className="spin" /> : <Download size={16} />}</button>
                   <button type="button" className="btn btn-sm btn-primary" onClick={() => setReviewOpen(true)}><Eye size={15} /> Finish</button>
                 </div>
               )}
@@ -444,7 +441,7 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
         </section>
       </div>
 
-      {reading && <ResearchDialog key={reading} runId={reading} r={study} form={{ s, research }} brief={(JSON.parse(b.packedJson()) as { brief: Brief }).brief} options={options} startLayout={startLayout} onApply={applyResearch} onClose={() => setReading(null)} />}
+      {reading && <ResearchDialog key={reading} runId={reading} r={study} form={{ s, research }} brief={(JSON.parse(b.packedJson()) as { brief: Brief }).brief} options={options} startLayout={startLayout} keep={keep} onApply={applyResearch} onClose={() => setReading(null)} />}
       {briefOf && <BriefDialog round={briefOf} options={options} onClose={() => setBriefOf(null)} />}
       {reviewOpen && image && (
         <FinishDialog image={generated} layers={shown} shape={shape} isPost={isPost} score={shownScore} copy={copy} name={s.name} namePlaceholder={title} setName={name => set({ name })}
@@ -452,7 +449,7 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
       )}
       {zoom === "post" && image && <PostViewer image={image.url!} layers={shown} shape={shape} onClose={() => setZoom(null)} />}
       {zoom && zoom !== "post" && <PhotoViewer url={zoom} onClose={() => setZoom(null)} />}
-      {tour.open && <Tour steps={BATCH_TOUR.filter(x => (isPost || x.target !== "[data-tour='words']") && (canResearch || x.target !== "[data-tour='research']"))} onClose={tour.close} />}
+      {tour.open && <Tour steps={BATCH_TOUR.filter(x => (isPost || x.only !== "words") && (canResearch || x.only !== "research"))} onClose={tour.close} />}
       {toast && <div className="toast" role="status"><Check size={16} /> {toast.text}{toast.undo && <button type="button" className="link" onClick={() => { toast.undo!(); setToast(null); }}>Undo</button>}</div>}
     </div>
   );
