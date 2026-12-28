@@ -1,0 +1,46 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { DEFAULTS, missing, parseChoices, rebounderPicture, savedPerson, whoName, type Choices } from "./choices.ts";
+import { EMPTY, SCENES, colorOf, parseDraft, reach, summary, type VideoDraft } from "./draft.ts";
+
+const people = [{ id: "3", name: "Newest" }, { id: "1", name: "Maya" }];
+const draft = (choices: Partial<Choices> = {}, more: Partial<VideoDraft> = {}): VideoDraft => ({ ...EMPTY, start: "scene", scene: "deck", ...more, choices: { ...DEFAULTS, ...choices } });
+
+test("the colour follows the scenario until somebody presses one", () => {
+  assert.equal(colorOf(draft()), "red");
+  assert.equal(colorOf(draft({}, { scene: "fresh" })), "blue");
+  assert.equal(colorOf(draft({ color: "pink" }, { scene: "fresh" })), "pink");
+  assert.equal(colorOf(draft({}, { start: "own", own: "a mum" })), "green");
+});
+
+test("everything is chosen already, and only an unnamed animal holds the next step back", () => {
+  assert.equal(missing(DEFAULTS), null);
+  assert.equal(reach(draft(), 8), 7);
+  assert.equal(reach(draft({ who: { kind: "animal", text: " " } }), 8), 1);
+  assert.equal(reach(draft({ who: { kind: "animal", text: "a rabbit" } }), 8), 7);
+});
+
+test("the first saved person is the default, also when the chosen one was deleted", () => {
+  assert.equal(savedPerson(DEFAULTS.who, people)?.name, "Maya");
+  assert.equal(savedPerson({ kind: "saved", id: "3", name: "Newest" }, people)?.name, "Newest");
+  assert.equal(savedPerson({ kind: "saved", id: "gone", name: "Old" }, people)?.name, "Maya");
+  assert.equal(savedPerson({ kind: "dog" }, people), null);
+  assert.equal(whoName(DEFAULTS.who, []), "Anyone");
+});
+
+test("the choices read as one line", () => {
+  assert.equal(summary(draft(), people), "Red, Maya, 15 seconds, Reels and TikTok, warm female");
+});
+
+test("saved choices come back, and what is no longer offered goes to its default", () => {
+  const c: Choices = { ...DEFAULTS, color: "blue", length: 30, who: { kind: "animal", text: "a rabbit" }, offer: "20% off" };
+  assert.deepEqual(parseChoices(JSON.parse(JSON.stringify(c))), c);
+  assert.deepEqual(parseChoices({ color: "teal", length: 7, shape: "4:5", voice: 3, who: { kind: "robot" } }), DEFAULTS);
+  // A draft saved before step 2 existed.
+  assert.deepEqual(parseDraft('{"start":"scene","scene":"deck"}').choices, DEFAULTS);
+});
+
+test("every colour a scenario starts with has its product photo", () => {
+  for (const c of [...SCENES.map(s => s.color), "grey"]) assert.ok(existsSync(`public${rebounderPicture(c)}`), c);
+});

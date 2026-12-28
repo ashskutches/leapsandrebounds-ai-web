@@ -3,6 +3,7 @@
  * next one opens. No network and no React, so the rules can be tested.
  */
 import type { AppliedResearch } from "../studio/batches";
+import { DEFAULTS, SHAPES, VOICES, missing, parseChoices, whoName, type Choices, type Item } from "./choices.ts";
 
 /** A ready-made scenario. `place` is what the prompt will say, and `color` the rebounder step 2 starts with. */
 export interface Scene { id: string; title: string; hint: string; place: string; color: string }
@@ -29,8 +30,9 @@ export interface VideoDraft {
   own: string;
   research: AppliedResearch | null;
   picture: StartPicture | null;
+  choices: Choices;
 }
-export const EMPTY: VideoDraft = { start: null, scene: null, own: "", research: null, picture: null };
+export const EMPTY: VideoDraft = { start: null, scene: null, own: "", research: null, picture: null, choices: DEFAULTS };
 
 /** What the chosen scenario is called, or null while nothing usable is chosen. */
 export function scenarioName(d: VideoDraft): string | null {
@@ -43,8 +45,19 @@ export function scenarioName(d: VideoDraft): string | null {
   }
 }
 
-/** The furthest step that can be opened. Everything after the first needs a scenario. */
-export const reach = (d: VideoDraft, steps: number) => (scenarioName(d) ? steps - 1 : 0);
+/** The furthest step that can be opened. Everything after the first needs a scenario, and everything after the second finished choices. */
+export const reach = (d: VideoDraft, steps: number) => (!scenarioName(d) ? 0 : missing(d.choices) ? 1 : steps - 1);
+
+/** The bungee colour: the one pressed, or the scenario's own. */
+export const colorOf = (d: VideoDraft): string => d.choices.color ?? (d.start === "scene" ? SCENES.find(s => s.id === d.scene)?.color : undefined) ?? "green";
+
+const label = (list: readonly Item[], id: string) => list.find(x => x.id === id)?.label ?? id;
+/** The choices in one line, for the bar at the bottom. */
+export function summary(d: VideoDraft, people: readonly { id: string; name: string }[]): string {
+  const c = d.choices;
+  const line = [colorOf(d), whoName(c.who, people), `${c.length} seconds`, label(SHAPES, c.shape).split(",")[0], label(VOICES, c.voice).replace(",", "").toLowerCase()].join(", ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
 
 /** Typing an idea chooses it. Emptying the box lets go of it. */
 export const typeOwn = (d: VideoDraft, text: string): VideoDraft => ({
@@ -63,6 +76,7 @@ export function parseDraft(raw: string | null): VideoDraft {
       own: text(d.own) ? d.own.slice(0, OWN_MAX) : "",
       research: d.research && text(d.research.text) && text(d.research.run_id) && Array.isArray(d.research.parts) && Array.isArray(d.research.picked) ? d.research : null,
       picture: d.picture && text(d.picture.thumb) && text(d.picture.note) ? { thumb: d.picture.thumb, note: d.picture.note } : null,
+      choices: parseChoices(d.choices),
     };
   } catch { return EMPTY; }
 }

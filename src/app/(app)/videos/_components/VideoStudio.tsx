@@ -4,11 +4,15 @@
  * step's panel under them. The open step is in the address (?step=prompt), so
  * refresh, Back and a shared link all keep the person's place.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { reach, scenarioName } from "../draft";
+import { TTL, invalidate, useCached } from "@/app/lib/api";
+import type { Avatar } from "../../studio/lib";
+import { missing } from "../choices";
+import { reach, scenarioName, summary } from "../draft";
 import { STEPS, stepIndex } from "../steps";
 import { readDraft, useVideoDraft } from "../_hooks/useVideoDraft";
+import ChoicesStep from "./choices/ChoicesStep";
 import ScenarioStep from "./scenario/ScenarioStep";
 import StepCards from "./StepCards";
 import StepPanel from "./StepPanel";
@@ -40,7 +44,14 @@ export default function VideoStudio() {
     heading.current?.focus();
   }, [current]);
 
+  const saved = useCached<{ avatars: Avatar[]; suggestions?: string[] }>("/admin/studio/avatars", TTL.list);
+  // Added on this page. The stored list is dropped, so the next visit reads the new one.
+  const [added, setAdded] = useState<Avatar[]>([]);
+  const people = saved.data && [...added.filter(a => !saved.data!.avatars.some(x => x.id === a.id)), ...saved.data.avatars];
+  const addPerson = (a: Avatar) => { invalidate("/admin/studio/avatars"); setAdded(x => [a, ...x]); };
+
   const chosen = scenarioName(draft);
+  const note = current === 0 ? (chosen ? `Chosen: ${chosen}` : "Choose a scenario to continue") : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : "";
   return (
     <div className="vs">
       <header className="vs-head">
@@ -49,8 +60,10 @@ export default function VideoStudio() {
       </header>
       <Stepper current={current} last={last} onOpen={open} />
       <StepCards current={current} last={last} onOpen={open} />
-      <StepPanel current={current} last={last} headingRef={heading} onWalk={walk} note={current > 0 ? "" : chosen ? `Chosen: ${chosen}` : "Choose a scenario to continue"}>
-        {current === 0 ? <ScenarioStep draft={draft} /> : <div className="empty">This step is not ready yet.</div>}
+      <StepPanel current={current} last={last} headingRef={heading} onWalk={walk} note={note}>
+        {current === 0 ? <ScenarioStep draft={draft} />
+          : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} />
+          : <div className="empty">This step is not ready yet.</div>}
       </StepPanel>
     </div>
   );

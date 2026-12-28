@@ -14,11 +14,13 @@ export interface Step {
   /** Heading and introduction of the panel under the cards. */
   title: string;
   intro: string;
+  /** The button that leads on, when it does more than open the next step. */
+  go?: string;
 }
 
 export const STEPS: readonly Step[] = [
   { id: "scenario", label: "Scenario", blurb: "Pick a picture of what the video should show, or describe your own.", title: "Choose a scenario", intro: "You start with pictures, not a form. Pick one and carry on." },
-  { id: "choices", label: "Choices", blurb: "Pick the rebounder, the colour, the person and the length.", title: "Pick the rebounder, colour and person", intro: "Everything is already chosen for you. Change only what you want." },
+  { id: "choices", label: "Choices", blurb: "Pick the rebounder, the colour, the person and the length.", title: "Pick the rebounder, colour and person", intro: "Everything is already chosen for you. Change only what you want.", go: "Write my prompt" },
   { id: "prompt", label: "Prompt", blurb: "Read the prompt and the short script. Change anything you like.", title: "Review the prompt", intro: "The studio turns your choices into a clear prompt and a short script. You can change it, add to it, or ask for a new one." },
   { id: "previews", label: "Previews", blurb: "See six images in the order of the video, before paying for any video.", title: "See six preview images", intro: "Always six, in the order of the video. This is where you judge if it is on the right track." },
   { id: "decision", label: "Decision", blurb: "Approve the previews, or say what to change.", title: "Approve or reject", intro: "Video is only made after you approve, with the price shown first." },

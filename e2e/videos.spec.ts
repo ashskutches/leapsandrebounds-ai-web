@@ -5,11 +5,16 @@ import { accessibilityProblems, sidewaysScroll, signIn } from "./helpers";
 const PICTURE = "public/brand/logo.png";
 const NOTE = "A bright kitchen with soft window light, calm and tidy.";
 
+const PEOPLE = [{ id: "2", name: "Avatar 2", description: "a man", image_url: "/brand/scenarios/deck.webp" }, { id: "1", name: "Maya", description: "a woman", image_url: "/brand/scenarios/living.webp" }];
+
 const next = (page: Page) => page.getByRole("button", { name: "Next: Choices" });
 const way = (page: Page, name: string) => page.getByRole("region", { name });
 /** The API's answers, so these tests need no server behind the web app and spend nothing. */
 async function fakeApi(page: Page, features: { batches: boolean; research: boolean }) {
-  await page.route("**/api/bot/admin/studio/options", r => r.fulfill({ json: { features, layouts: [] } }));
+  await page.route("**/api/bot/admin/studio/options", r => r.fulfill({ json: { features, layouts: [],
+    questions: [{ id: "light", options: [{ id: "golden", label: "Golden hour" }] }, { id: "mood", options: [{ id: "calm", label: "Calm" }] }],
+    themes: [{ id: "golden_hour", name: "Golden hour", description: "Warm", swatches: ["#f0c080", "#a06030"] }], goals: [{ id: "lifestyle", label: "Lifestyle", hint: "" }, { id: "promo", label: "Sale or offer", hint: "" }] } }));
+  await page.route("**/api/bot/admin/studio/avatars", r => r.fulfill({ json: { avatars: PEOPLE, suggestions: ["a white woman in her early 60s with a silver bob and glasses, slim build"] } }));
   await page.route("**/api/bot/admin/studio/summary", r => r.fulfill({ json: { recent: [{ id: "a", image_url: "/brand/scenarios/deck.webp" }] } }));
   await page.route("**/api/bot/admin/studio/inspiration", r => r.fulfill({ json: { note: NOTE } }));
 }
@@ -84,6 +89,66 @@ test("a picture is read into words that can be changed", async ({ page }) => {
   await expect(next(page)).toBeEnabled();
 });
 
+test("the choices are made already, follow the scenario, and are remembered", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await next(page).click();
+  const group = (name: string) => page.getByRole("group", { name, exact: true }), note = page.locator(".vs-note"), go = page.getByRole("button", { name: "Write my prompt" });
+  await expect(note).toHaveText("Outdoors. Red, Maya, 15 seconds, Reels and TikTok, warm female");
+  await expect(go).toBeEnabled();
+
+  await group("Bungee colour").getByRole("button", { name: "blue" }).click();
+  await expect(page.getByAltText("The rebounder with blue bungees")).toBeVisible();
+  await group("Length").getByRole("button", { name: "30 s" }).click();
+  await group("Who is in it").getByRole("button", { name: "Other animal" }).click();
+  await expect(note).toHaveText("Say which animal to continue");
+  await expect(go).toBeDisabled();
+  await page.getByLabel("Which animal").fill("a white rabbit");
+  await page.getByText("More options").click();
+  await expect(group("What the person does")).toHaveCount(0);
+  await group("Light").getByRole("button", { name: "Golden hour" }).click();
+  await page.getByLabel("Offer").fill("20% off");
+  await expect(page.locator(".chs-more summary")).toContainText("2 changed");
+
+  await page.reload();
+  await expect(note).toHaveText("Outdoors. Blue, a white rabbit, 30 seconds, Reels and TikTok, warm female");
+  // A colour that was pressed stays when the scenario changes.
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: /Living room/ }).click();
+  await next(page).click();
+  await expect(note).toContainText("Living room. Blue");
+  await go.click();
+  await expect(page).toHaveURL(/step=prompt/);
+});
+
+test("a new person is added to the list and chosen", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  let asked: unknown = null;
+  await page.route("**/api/bot/admin/studio/avatars/generate", async r => {
+    asked = r.request().postDataJSON();
+    await r.fulfill({ status: 201, json: { avatar: { id: "9", name: "Nora", description: "x", image_url: "/brand/scenarios/cosy.webp" } } });
+  });
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await next(page).click();
+  await page.getByRole("button", { name: "New person" }).click();
+  const dialog = page.getByRole("dialog", { name: "New person" }), create = dialog.getByRole("button", { name: "Create person" });
+  await expect(create).toBeDisabled();
+  await dialog.getByLabel("Name").fill("Nora");
+  await dialog.getByRole("button", { name: /silver bob/ }).click();
+  await page.waitForTimeout(300); // the button's colour finishes changing
+  expect(await accessibilityProblems(page, ".modal-box")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/choices-person.png` });
+  await create.click();
+  await expect(dialog).toHaveCount(0);
+  expect(asked).toEqual({ name: "Nora", description: "a white woman in her early 60s with a silver bob and glasses, slim build" });
+  await expect(page.getByRole("button", { name: "Nora" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".vs-note")).toContainText("Nora");
+});
+
 test("competitor research gives one idea", async ({ page }) => {
   test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
   test.setTimeout(120_000);
@@ -97,8 +162,8 @@ test("competitor research gives one idea", async ({ page }) => {
     await status.getByRole("button", { name: "Start research" }).click();
     await status.getByRole("button", { name: "View research" }).click({ timeout: 90_000 });
   }
-  await expect(report.getByRole("button", { name: "Use this idea" })).toBeDisabled();
-  await report.getByRole("button", { name: "Write directions" }).click();
+  // Ideas written before for the same question are shown at once, and then there is nothing to press.
+  await report.getByRole("button", { name: "Write directions" }).click({ timeout: 3_000 }).catch(() => {});
   await expect(report.locator(".rx-card")).toHaveCount(3, { timeout: 20_000 });
   await expect(report.locator(".rx-changes")).toHaveCount(0);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/scenario-research.png` });
@@ -117,8 +182,9 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await page.route("**/api/bot/admin/studio/research/latest", r => r.fulfill({ json: { active: null, run: null, failed: null, usual: { seconds: 300 }, ready: true, missing: [], brands: [] } }));
     await page.goto("/videos");
     await page.getByRole("button", { name: /Living room/ }).click();
-    for (const step of ["scenario", "previews"]) {
+    for (const step of ["scenario", "choices", "previews"]) {
       await page.goto(`/videos?step=${step}`);
+      if (step === "choices") { await page.getByText("More options").click(); await page.evaluate(() => window.scrollTo(0, 0)); }
       const open = page.locator(".vs-cards .is-current");
       await expect(open).toBeInViewport();
       await page.waitForTimeout(600); // the cards finish growing
@@ -133,7 +199,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
       expect(await page.locator(".vs-stepper").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
       expect(await accessibilityProblems(page, ".vs")).toEqual([]);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}.png` });
-      if (process.env.SHOTS && step === "scenario") {
+      if (process.env.SHOTS && step !== "previews") {
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         await page.waitForTimeout(200);
         await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}-end.png` });

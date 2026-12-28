@@ -19,7 +19,7 @@ export default function StepPanel({ current, last, headingRef, onWalk, note, chi
       <footer>
         {current > 0 && <button type="button" className="btn" onClick={() => onWalk(current - 1)}><ArrowLeft size={16} /> Back</button>}
         <p className="vs-note" role="status">{note}</p>
-        {next && <button type="button" className="btn btn-primary" disabled={current >= last} onClick={() => onWalk(current + 1)}>Next: {next.label} <ArrowRight size={16} /></button>}
+        {next && <button type="button" className="btn btn-primary" disabled={current >= last} onClick={() => onWalk(current + 1)}>{step.go ?? `Next: ${next.label}`} <ArrowRight size={16} /></button>}
       </footer>
     </section>
   );
