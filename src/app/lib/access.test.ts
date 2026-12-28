@@ -2,11 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canAccess, landingFor, isAgencyUpstream, HOME } from "./access.ts";
 
-test("every signed-in tier opens the dashboard and the studio", () => {
+test("every signed-in tier opens the dashboard and both studios", () => {
   for (const tier of ["guest", "teammate", "admin"] as const) {
     assert.equal(canAccess(tier, "/dashboard"), true);
     assert.equal(canAccess(tier, "/studio"), true);
     assert.equal(canAccess(tier, "/studio/anything"), true);
+    assert.equal(canAccess(tier, "/videos"), true);
   }
 });
 

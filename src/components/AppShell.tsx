@@ -1,13 +1,13 @@
 "use client";
 /**
- * The frame around every signed-in page: the logo, two destinations, and who is
- * signed in. Version 2 has two screens, so the navigation is two links and is
- * not built to scroll, collapse or nest.
+ * The frame around every signed-in page: the logo, the destinations, and who is
+ * signed in. Version 2 has a handful of screens, so the navigation is a short
+ * list of links and is not built to scroll, collapse or nest.
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronsUpDown, ImagePlus, LayoutDashboard, LogOut, Megaphone, type LucideIcon } from "lucide-react";
+import { ChevronsUpDown, Clapperboard, ImagePlus, LayoutDashboard, LogOut, Megaphone, type LucideIcon } from "lucide-react";
 import { TTL, invalidate, useCachedUrl } from "@/app/lib/api";
 import { StudioDone, useStudioActivity } from "./StudioActivity";
 
@@ -16,6 +16,7 @@ interface Me { role: string | null; user: { id?: string; username?: string; glob
 const NAV: { href: string; label: string; icon: LucideIcon; badge?: string }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/studio", label: "Image Studio", icon: ImagePlus },
+  { href: "/videos", label: "Video Studio", icon: Clapperboard },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone, badge: "In progress" },
 ];
 

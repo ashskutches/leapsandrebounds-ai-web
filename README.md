@@ -16,6 +16,7 @@ This repo is **public**. No keys, customer data or internal notes go in it.
 | Dashboard | `/dashboard` | The last 30 days of image work, recent images, recent batches |
 | Image Studio | `/studio` | Every batch the team has made: search, filter, archive |
 | A batch | `/studio/new`, `/studio/[id]` | From "what are you making" to finished images and words. Saved as you type, made in the background |
+| Video Studio | `/videos` | The eight steps from an idea to a finished video. The frame is built; each step's own screen is still to come |
 
 ## Run it locally
 
@@ -45,6 +46,7 @@ src/
     app.css                the frame, the sign-in screen, the dashboard
     studio.css             Image Studio and the canvas editor
     batches.css            the batch list, rounds, competitor research
+    videos.css             Video Studio: the stepper, the step cards and the open step
   components/AppShell.tsx  logo, navigation, who is signed in
   components/Dialog.tsx    the one dialog: focus, Escape, unsaved changes
   app/

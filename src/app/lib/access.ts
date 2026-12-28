@@ -1,8 +1,8 @@
 /**
  * Who can open what, in version 2.
  *
- * Two screens, Dashboard and Image Studio, open to every signed-in person.
- * Neither shows revenue or staff data, so the guest, teammate and admin tiers
+ * Every screen (see `MIN_TIER`) is open to every signed-in person.
+ * None shows revenue or staff data, so the guest, teammate and admin tiers
  * see the same thing. The tier is still read at sign-in and kept on the
  * session, so a screen that needs a higher tier can be added to
  * `MIN_TIER` without touching the sign-in flow.
@@ -21,6 +21,7 @@ const RANK: Record<Tier, number> = { agency: 0, guest: 1, teammate: 2, admin: 3 
 export const MIN_TIER: Record<string, Tier> = {
   "/dashboard": "guest",
   "/studio": "guest",
+  "/videos": "guest",
   "/campaigns": "guest",
 };
 
