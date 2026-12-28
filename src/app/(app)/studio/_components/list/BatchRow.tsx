@@ -1,8 +1,8 @@
 "use client";
-/** One batch in the list. */
+/** One batch in the list. The title's link covers the whole card; the menu and Retry sit above it. */
 import { useState } from "react";
 import Link from "next/link";
-import { Archive, ArchiveRestore, Copy, ImageIcon, Loader2, MoreHorizontal, PenLine, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Copy, ImageIcon, Loader2, MoreVertical, PenLine, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { CONTENT_TYPES, INITIAL_STATE, defaultName } from "../../lib";
 import { useDismiss } from "../../ScorePanel";
 import { ago, imageWorking, isWorking, statusMeta, timeLeft, type BatchRow as Row } from "../../batches";
@@ -57,13 +57,11 @@ export default function BatchRow({ b, onRename, onDuplicate, onArchive, onDelete
         <StatusBadge status={b.status} />
         {count && <span>{count}</span>}
         {isWorking(b.status) && b.seconds_left !== null && <span>{timeLeft(b.seconds_left)}</span>}
+        {attention && !b.archived_at && <button type="button" className="btn btn-sm" onClick={onRetry} disabled={busy}><RefreshCw size={15} /> Retry failed</button>}
       </div>
       <div className="bl-actions">
-        {attention && !b.archived_at
-          ? <button type="button" className="btn btn-sm" onClick={onRetry} disabled={busy}><RefreshCw size={15} /> Retry failed</button>
-          : <Link href={href} className="btn btn-sm" aria-label={`${meta.action}: ${title}`}>{meta.action}</Link>}
         <div className="ic-pop" ref={ref}>
-          <button type="button" className="icon-btn" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(v => !v)}><MoreHorizontal size={18} /></button>
+          <button type="button" className="icon-btn" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(v => !v)}><MoreVertical size={18} /></button>
           {menu && (
             <div className="bl-menu" role="menu">
               <button type="button" role="menuitem" autoFocus onClick={act(() => setName(b.name))}><PenLine size={15} /> Rename</button>

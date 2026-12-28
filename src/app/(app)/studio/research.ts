@@ -24,7 +24,7 @@ export interface Reading {
   message: { hook: string; audience: string; promise: string; topic: string; format: string; tone: string }; stopping: { catches: string; weakens: string };
 }
 export interface Creative {
-  id: string; competitor: string; origin: "website" | "instagram" | "google_ads" | "youtube" | "tiktok" | "added_by_user"; media_type: string; permalink: string | null;
+  id: string; competitor: string; origin: "website" | "instagram" | "google_ads" | "youtube" | "tiktok" | "added_by_user"; media_type: string; /** What a carousel holds, when its page said. */ slides?: { photos: number; videos: number } | null; permalink: string | null;
   image_url: string | null; caption: string | null; picture_note: string | null; published_at: string | null; published_by: string; author: string | null; is_pinned: boolean;
   likes: number | null; views: number | null; popularity: string | null; reason: string | null; quote: string | null; page_url: string | null; reading: Reading | null; status: string; note: string | null; fetched_at: string | null;
 }
@@ -138,6 +138,37 @@ export function toggleBorrow(picks: Pick[], id: string, what: string): Pick[] {
   });
 }
 export const picksKey = (p: Pick[]) => JSON.stringify(p.map(x => [x.creative_id, x.borrow]));
+
+type Media = { media_type: string; slides?: { photos: number; videos: number } | null };
+export type PostKind = "image" | "video";
+/** What a post shows. A carousel counts as what its slides are, and as both when it has both. One whose slides could not be read counts as neither: it is only under all posts, and the page says so. */
+export function postKinds(c: Media): PostKind[] {
+  if (c.media_type === "video") return ["video"];
+  if (c.media_type !== "carousel") return ["image"];
+  if (!c.slides) return [];
+  return [...(c.slides.photos ? ["image" as const] : []), ...(c.slides.videos ? ["video" as const] : [])];
+}
+const many = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+export function kindLabel(c: Media): string {
+  if (c.media_type === "video") return "Video";
+  if (c.media_type !== "carousel") return "Photo";
+  if (!c.slides) return "Carousel, slides not known";
+  return `Carousel of ${[c.slides.photos ? many(c.slides.photos, "photo") : "", c.slides.videos ? many(c.slides.videos, "video") : ""].filter(Boolean).join(" and ")}`;
+}
+
+export interface NoPosts { title: string; text: string; action: { label: string; to: "all" | PostKind | "everyone" | "newest" } | null }
+/** Why a brand has nothing to show under the filters chosen, and the one step that shows something. `posts` is before the image or video filter. */
+export function whyEmpty(b: { id: string; name: string; total: number; posts: Media[] }, o: { kind: PostKind | ""; by: string; sort: string }): NoPosts {
+  if (!b.total) return { title: `No ${b.name} posts could be read`, text: b.id === "bcan" ? "Instagram may have refused, or none of its newest posts shows a rebounder. New research may find some." : "Instagram did not give its posts this time. New research may find them.", action: null };
+  if (!b.posts.length && o.by) return { title: `No creator posts about ${b.name}`, text: `Only posts by ${b.name} itself fit the filters.`, action: { label: "Include brand posts", to: "everyone" } };
+  if (!b.posts.length) return { title: `No pinned ${b.name} posts`, text: "None of its newest posts looks pinned.", action: { label: "Show newest", to: "newest" } };
+  const n = b.posts.length, unsorted = b.posts.filter(c => !postKinds(c).length).length, rest = n - unsorted;
+  const [what, other] = o.kind === "image" ? ["image", "video"] as const : ["video", "image"] as const;
+  const held = b.posts.some(c => c.media_type === "carousel" && c.slides) ? `, or carousels of ${other === "video" ? "videos" : "photos"}` : "";
+  const text = !unsorted ? (n === 1 ? `The one post found is ${other === "video" ? "a video" : "an image"}.` : `All ${n} posts found are ${other}s${held}.`)
+    : `${rest ? `${many(rest, `${other} post`)} and ` : ""}${many(unsorted, "carousel")} found. What the ${unsorted === 1 ? "carousel holds" : "carousels hold"} could not be read.`;
+  return { title: `No ${what} posts from ${b.name}`, text, action: unsorted ? { label: "Show all posts", to: "all" } : { label: `Show ${other}s`, to: other } };
+}
 
 /** Instagram's own embed for a post, or null when the link is not one. */
 export function embedUrl(permalink: string | null): string | null {

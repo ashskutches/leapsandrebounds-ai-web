@@ -123,6 +123,38 @@ test("a blocked embed shows the words instead", async ({ page }) => {
   await expect(card.getByRole("link", { name: "Open on Instagram" })).toHaveAttribute("href", /instagram\.com/);
 });
 
+test("posts are narrowed to images or videos, with carousels under what their slides are", async ({ page }) => {
+  await openReport(page);
+  const d = dialog(page), kind = d.getByRole("group", { name: "Type of post" }), cards = d.locator(".rp-card"), brand = (n: string) => d.getByRole("region", { name: n });
+  await expect(cards.first()).toBeVisible();
+  const all = await cards.count();
+  await cards.first().getByRole("checkbox").check(); // a carousel of videos
+  await expect(cards.first()).toContainText("Carousel of 8 videos");
+  await kind.getByRole("button", { name: "Images" }).click();
+  await expect(brand("JumpSport").locator(".rp-card")).toHaveCount(1);
+  await expect(brand("JumpSport").locator(".rp-card")).toContainText("Carousel of 7 photos");
+  // One bellicon carousel could not be read, so it is not called an image.
+  await expect(brand("bellicon").locator(".rp-card")).toHaveCount(0);
+  await expect(brand("bellicon").locator(".rp-none")).toContainText("11 video posts and 1 carousel found.");
+  await expect(brand("BCAN").locator(".rp-none")).toContainText("All 2 posts found are videos.");
+  await expect(kind.getByRole("button", { name: "Images" })).toHaveText("Images1");
+  await page.waitForTimeout(300); // the buttons fade from one colour to the other
+  expect(await accessibilityProblems(page, ".rd-box")).toEqual([]);
+  await expect(d.locator(".rp-head .tag")).toHaveText("1 of 5 picked"); // a pick stays while it is out of view
+  if (shots) await page.screenshot({ path: `${shots}/research-images.png` });
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await sidewaysScroll(page)).toEqual([]);
+  if (shots) await page.screenshot({ path: `${shots}/research-images-360.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await brand("BCAN").getByRole("button", { name: "Show videos" }).click();
+  await expect(kind.getByRole("button", { name: "Videos" })).toHaveAttribute("aria-pressed", "true");
+  await expect(kind).toBeFocused();
+  await expect(cards).toHaveCount(all - 2);
+  await expect(brand("bellicon")).toContainText("1 carousel is left out");
+  await kind.getByRole("button", { name: "All posts" }).click();
+  await expect(cards).toHaveCount(all);
+});
+
 test("ads and posts are picked into one list of five, and an ad shapes the directions", async ({ page }) => {
   await openReport(page);
   const d = dialog(page), count = d.locator(".rp-head .tag"), ads = d.locator(".rg-tile input"), posts = d.locator(".rp-card input");

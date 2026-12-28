@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyDirection, embedUrl, isEdited, removeResearch, suggestions, toggleBorrow, togglePick, undoResearch, type Direction, type Pick, withoutCodes } from "./research.ts";
+import { applyDirection, embedUrl, isEdited, kindLabel, postKinds, removeResearch, suggestions, toggleBorrow, togglePick, undoResearch, type Direction, type Pick, whyEmpty, withoutCodes } from "./research.ts";
 import type { CreatorState } from "./lib.ts";
 
 const s = (o: Partial<CreatorState> = {}) => ({ mode: "post", headline: "", subline: "", cta: "", layout: "text_top", touched: [], fromResearch: [], ...o }) as unknown as CreatorState;
@@ -85,4 +85,30 @@ test("codes in the directions become whose post or ad it is", () => {
   const items = [{ id: "66335850-aaaa", competitor: "bellicon", origin: "instagram" }, { id: "96bb5e4b-bbbb", competitor: "jumpsport", origin: "google_ads" }];
   assert.equal(withoutCodes("Pick 66335850 is playful, while 96bb5e4b is calm. Pick 96bb5e4b helps.", items), "The bellicon post is playful, while the JumpSport ad is calm. The JumpSport ad helps.");
   assert.equal(withoutCodes("Nothing here, 12345678 stays.", items), "Nothing here, 12345678 stays.");
+});
+
+test("a carousel is an image or a video post by what its slides are, both when mixed, and neither when that is not known", () => {
+  const carousel = (slides?: { photos: number; videos: number } | null) => ({ media_type: "carousel", slides });
+  assert.deepEqual(postKinds({ media_type: "video" }), ["video"]);
+  assert.deepEqual(postKinds({ media_type: "photo" }), ["image"]);
+  assert.deepEqual(postKinds(carousel({ photos: 7, videos: 0 })), ["image"]);
+  assert.deepEqual(postKinds(carousel({ photos: 0, videos: 8 })), ["video"]);
+  assert.deepEqual(postKinds(carousel({ photos: 1, videos: 3 })), ["image", "video"]);
+  assert.deepEqual(postKinds(carousel(null)), []);
+  assert.deepEqual(postKinds(carousel()), []);
+  assert.equal(kindLabel(carousel({ photos: 1, videos: 3 })), "Carousel of 1 photo and 3 videos");
+  assert.equal(kindLabel(carousel(null)), "Carousel, slides not known");
+});
+
+test("an empty brand says why, and offers the step that shows something", () => {
+  const video = { media_type: "video" }, photo = { media_type: "photo" }, unread = { media_type: "carousel", slides: null }, clips = { media_type: "carousel", slides: { photos: 0, videos: 8 } };
+  const why = (posts: { media_type: string }[], o: object = {}, total = 12) => whyEmpty({ id: "bellicon", name: "bellicon", total, posts }, { kind: "image", by: "", sort: "newest", ...o });
+  assert.deepEqual(why([video, clips]), { title: "No image posts from bellicon", text: "All 2 posts found are videos, or carousels of videos.", action: { label: "Show videos", to: "video" } });
+  assert.equal(why([video]).text, "The one post found is a video.");
+  assert.deepEqual(why([video, unread, unread]), { title: "No image posts from bellicon", text: "1 video post and 2 carousels found. What the carousels hold could not be read.", action: { label: "Show all posts", to: "all" } });
+  assert.equal(why([unread]).text, "1 carousel found. What the carousel holds could not be read.");
+  assert.deepEqual(why([photo, photo], { kind: "video" }).action, { label: "Show images", to: "image" });
+  assert.equal(why([], { by: "creator" }).action?.to, "everyone");
+  assert.equal(why([], { sort: "pinned" }).action?.to, "newest");
+  assert.equal(why([], {}, 0).action, null);
 });

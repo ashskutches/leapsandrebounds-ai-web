@@ -99,11 +99,11 @@ export const imageWorking = (status: ImageStatus) => status === "pending" || sta
 export const roundWorking = (r: Round) => r.images.some(i => imageWorking(i.status)) || (["pending", "writing"].includes(r.copy_status) && r.images.some(i => i.status === "ready"));
 
 export type StatusTone = "" | "ok" | "warn" | "bad" | "run";
-export function statusMeta(status: BatchStatus): { label: string; tone: StatusTone; action: string } {
-  if (status === "draft") return { label: "Draft", tone: "", action: "Continue" };
-  if (isWorking(status)) return { label: "In progress", tone: "run", action: "Open" };
-  if (status === "completed") return { label: "Completed", tone: "ok", action: "Open" };
-  return { label: "Needs attention", tone: status === "failed" ? "bad" : "warn", action: "Retry failed" };
+export function statusMeta(status: BatchStatus): { label: string; tone: StatusTone } {
+  if (status === "draft") return { label: "Draft", tone: "" };
+  if (isWorking(status)) return { label: "In progress", tone: "run" };
+  if (status === "completed") return { label: "Completed", tone: "ok" };
+  return { label: "Needs attention", tone: status === "failed" ? "bad" : "warn" };
 }
 
 /** "about 2 min left". Never a zero while something is unfinished. */

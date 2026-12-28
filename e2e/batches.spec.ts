@@ -370,6 +370,22 @@ test("list and workspace fit every width, and work from the keyboard", async ({ 
   await expect(filters).toBeFocused();
 });
 
+test("the whole card opens the batch, and its menu does not", async ({ page }) => {
+  await newBatch(page, `card ${unique()}`);
+  await page.goto("/studio");
+  const row = page.locator(".bl-row").first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByText(/^(Open|Continue)$/)).toHaveCount(0);
+  await row.getByRole("button", { name: /^More for/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await expect(page).toHaveURL(/\/studio$/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  const box = (await row.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height - 6);
+  await expect(page).toHaveURL(/\/studio\/[0-9a-f-]{36}$/);
+});
+
 test("the list fills the page on a wide screen, with the same space left and right", async ({ page }) => {
   await newBatch(page, `wide ${unique()}`);
   await page.setViewportSize({ width: 1920, height: 900 });
