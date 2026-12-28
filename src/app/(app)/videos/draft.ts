@@ -3,6 +3,7 @@
  * next one opens. No network and no React, so the rules can be tested.
  */
 import type { AppliedResearch } from "../studio/batches";
+import { NO_PREVIEWS, allMade, parsePreviews, type Previews } from "./previews.ts";
 import { parseVersions, promptMissing, type Version } from "./prompt.ts";
 import { DEFAULTS, SHAPES, VOICES, missing, parseChoices, whoName, type Choices, type Item } from "./choices.ts";
 
@@ -44,8 +45,9 @@ export interface VideoDraft {
   choices: Choices;
   /** Step 3: every version of the prompt and script, oldest first, and the one in use. */
   versions: Version[]; versionAt: number;
+  /** Step 4. */ previews: Previews;
 }
-export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1 };
+export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1, previews: NO_PREVIEWS };
 
 export const ownPicture = (d: VideoDraft): OwnPicture | undefined => d.ownPictures.find(p => p.url === d.ownUrl);
 /** Whether the picture in use was made from the words as they stand now. */
@@ -73,8 +75,8 @@ export function scenarioName(d: VideoDraft): string | null {
   }
 }
 
-/** The furthest step that can be opened. Each step needs the one before it: a scenario, finished choices, then a prompt with its script. */
-export const reach = (d: VideoDraft, steps: number) => (!scenarioName(d) ? 0 : missing(d.choices) ? 1 : promptMissing(d) ? 2 : steps - 1);
+/** The furthest step that can be opened. Each step needs the one before it: a scenario, finished choices, then a prompt with its script, then all its pictures. */
+export const reach = (d: VideoDraft, steps: number) => (!scenarioName(d) ? 0 : missing(d.choices) ? 1 : promptMissing(d) ? 2 : !allMade(d) ? 3 : steps - 1);
 
 /** The bungee colour: the one pressed, or the scenario's own. */
 export const colorOf = (d: VideoDraft): string => d.choices.color ?? (d.start === "scene" ? SCENES.find(s => s.id === d.scene)?.color : undefined) ?? "green";
@@ -107,7 +109,7 @@ export function parseDraft(raw: string | null): VideoDraft {
       ownPictures: pictures, ownUrl: pictures.some(p => p.url === d.ownUrl) ? d.ownUrl! : null,
       research: d.research && text(d.research.text) && text(d.research.run_id) && Array.isArray(d.research.parts) && Array.isArray(d.research.picked) ? d.research : null,
       picture: d.picture && text(d.picture.thumb) && text(d.picture.note) ? { thumb: d.picture.thumb, note: d.picture.note } : null,
-      choices: parseChoices(d.choices), ...parseVersions(d.versions, d.versionAt),
+      choices: parseChoices(d.choices), ...parseVersions(d.versions, d.versionAt), previews: parsePreviews(d.previews),
     };
   } catch { return EMPTY; }
 }

@@ -17,10 +17,27 @@ async function fakeWriter(page: Page, checks: { id: string; ok: boolean | null; 
     const body = r.request().postDataJSON(); asked.push(body);
     await new Promise(done => setTimeout(done, 300));
     await r.fulfill({ json: {
-      prompt: body.mode === "write" ? `Prompt number ${asked.length}. A quiet moment at home.` : body.prompt, reviewed: true, checks,
+      look: "A plain gray tee.", prompt: body.mode === "write" ? `Prompt number ${asked.length}. A quiet moment at home.` : body.prompt, reviewed: true, checks,
       beats: names.map((name, i) => ({ name, shows: `Picture ${i + 1} of answer ${asked.length}.`, caption: i === 5 ? "Find your bounce" : "Step on", says: "Start small", camera: "still", seconds: seconds[i], ...(body.mode === "check" ? body.beats[i] : {}) })),
     } });
   });
+  return asked;
+}
+/** The server making previews: one more is ready each time it is asked. Returns what was asked for. */
+async function fakePreviews(page: Page, wrong: number[] = []) {
+  const asked: { id: string; only: number[]; keep: { n: number; url: string }[]; beats: { shows: string }[]; choices: { color: string } }[] = [];
+  const pictures = ["living", "office", "bedroom", "deck", "cosy"];
+  let looked = 0;
+  const answer = () => {
+    const a = asked.at(-1)!, done = looked >= a.only.length;
+    return {
+      id: a.id, status: done ? "done" : "running", together: { ok: true, note: "" },
+      shots: [...a.keep.map(k => ({ n: k.n, state: "ready", url: k.url, score: null, ok: true, note: "" })),
+        ...a.only.map((n, i) => ({ n, state: i < looked ? "ready" : i === looked ? "making" : "waiting", url: i < looked ? `/brand/scenarios/${pictures[n - 1]}.webp?${asked.length}` : null, score: 86, ok: asked.length > 1 || !wrong.includes(n), note: asked.length === 1 && wrong.includes(n) ? "One foot is off the mat." : "" }))],
+    };
+  };
+  await page.route("**/api/bot/admin/studio/videos/previews", r => { asked.push(r.request().postDataJSON()); looked = 0; return r.fulfill({ status: 202, json: answer() }); });
+  await page.route("**/api/bot/admin/studio/videos/previews/*", r => { looked++; return r.fulfill({ json: answer() }); });
   return asked;
 }
 /** From an open Video Studio with a scenario to a written prompt. */
@@ -280,6 +297,122 @@ test("a choice changed later keeps the person's words and says what no longer ma
   expect(asked).toHaveLength(1);
 });
 
+test("six previews are made once, one can be marked and made again, and the rest stay", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await fakeWriter(page);
+  const asked = await fakePreviews(page, [4]);
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await writePrompt(page);
+  await page.getByRole("button", { name: "Show me 6 previews" }).click();
+  const note = page.locator(".vs-note"), decide = page.getByRole("button", { name: "Next: Decision" }), image = (n: number) => page.getByRole("listitem", { name: new RegExp(`^Image ${n},`) });
+  await expect(note).toHaveText("Making your previews");
+  await expect(decide).toBeDisabled();
+  await expect(image(1)).toContainText("Being made");
+  // Refreshing the page finds the work again and starts nothing new.
+  await page.reload();
+  await expect(image(5).locator("img")).toBeVisible({ timeout: 40_000 });
+  await expect(note).toHaveText("Ready for your decision", { timeout: 10_000 });
+  await expect(decide).toBeEnabled();
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatchObject({ only: [1, 2, 3, 4, 5], keep: [], choices: { color: "red" }, scenario: { kind: "scene", id: "deck" } });
+  await expect(image(6)).toContainText("Find your bounce");
+
+  await expect(image(4)).toContainText("One foot is off the mat.");
+  await page.getByRole("button", { name: "Something is wrong with image 4" }).click();
+  await expect(note).toHaveText("1 marked");
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/previews-marked.png`, fullPage: true });
+  await image(4).getByRole("button", { name: "Make it again" }).click();
+  await expect(note).toHaveText("Ready for your decision", { timeout: 20_000 });
+  expect(asked[1]!.only).toEqual([4]);
+  expect(asked[1]!.keep.map(k => k.n)).toEqual([1, 2, 3, 5]);
+  await expect(image(4)).not.toContainText("One foot");
+
+  // A new picture is needed only for what can be seen.
+  await page.getByRole("button", { name: "Back" }).click();
+  const second = page.getByRole("listitem", { name: "Part 2, First bounce" });
+  await second.getByLabel("On screen").fill("New words");
+  await second.getByLabel("What we see").fill("Another moment by the window.");
+  await page.getByRole("button", { name: "Next: Previews" }).click();
+  await expect(page.locator(".pv .notice")).toContainText("image 2 no longer matches");
+  await expect(decide).toBeDisabled();
+  await expect(image(2)).toContainText("New words");
+  expect(asked).toHaveLength(2);
+  await page.getByRole("button", { name: "Make it again" }).click();
+  await expect(decide).toBeEnabled({ timeout: 20_000 });
+  expect(asked[2]).toMatchObject({ only: [2], look: "A plain gray tee." });
+  expect(asked[2]!.beats[1]!.shows).toBe("Another moment by the window.");
+});
+
+test("the free preview plays through and can be moved by hand", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await fakeWriter(page);
+  await fakePreviews(page);
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await writePrompt(page);
+  await page.getByRole("button", { name: "Show me 6 previews" }).click();
+  await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 40_000 });
+  const bar = page.getByRole("slider", { name: "Move through the preview" }), side = page.locator(".pv-side");
+  // Tall like the video, and large enough to judge; the end card fills its picture.
+  const screen = (await page.locator(".pv-screen").boundingBox())!;
+  expect(screen.height).toBeGreaterThan(400);
+  expect(screen.width / screen.height).toBeCloseTo(9 / 16, 1);
+  const card = (await page.locator(".pv-six .pv-end").boundingBox())!, photo = (await page.locator(".pv-six .pv-end-photo").boundingBox())!;
+  expect(photo.width).toBeGreaterThan(card.width * 0.7);
+  await page.getByRole("button", { name: "Play preview" }).click();
+  await expect(side).toContainText("Part 2", { timeout: 6_000 });
+  await page.getByRole("button", { name: "Pause" }).click();
+  const at = await bar.inputValue();
+  await page.waitForTimeout(400);
+  expect(await bar.inputValue()).toBe(at);
+  await bar.fill("14");
+  await expect(side).toContainText("Part 6");
+  await expect(page.locator(".pv-screen .pv-layer[data-on] .pv-end")).toBeVisible();
+  await page.getByRole("button", { name: "Play preview" }).click();
+  await expect(page.getByRole("button", { name: "Play again" })).toBeVisible({ timeout: 5_000 });
+});
+
+test("a restarted server is explained, and what was finished stays", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await fakeWriter(page);
+  await fakePreviews(page);
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await writePrompt(page);
+  await page.getByRole("button", { name: "Show me 6 previews" }).click();
+  await expect(page.getByRole("listitem", { name: /^Image 1,/ }).locator("img")).toBeVisible({ timeout: 15_000 });
+  await page.route("**/api/bot/admin/studio/videos/previews/*", r => r.fulfill({ status: 404, json: { error: "gone", code: "job_not_found" } }));
+  await expect(page.locator(".pv").getByRole("alert")).toContainText("The server restarted", { timeout: 10_000 });
+  await expect(page.locator(".pv .notice-brand")).toContainText("missing");
+  await expect(page.getByRole("listitem", { name: /^Image 1,/ }).locator("img")).toBeVisible();
+});
+
+test("the API really makes the previews, with the first one shown to the rest", async ({ page }) => {
+  test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
+  test.setTimeout(150_000);
+  await signIn(page, "previewer");
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await writePrompt(page);
+  await page.getByRole("listitem", { name: "Part 4, The room" }).getByLabel("What we see").fill("Waist down: an odd bounce.");
+  await page.getByRole("button", { name: "Show me 6 previews" }).click();
+  await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 120_000 });
+  await expect(page.locator(".pv-six img[alt]:not([alt=''])")).toHaveCount(5);
+  // It was made once more, is still odd, and says so.
+  await expect(page.getByRole("listitem", { name: /^Image 4,/ })).toContainText("One foot is off the mat.");
+  // Two whole views, the second with the first as its scene, and three closer ones cut from the first, one of them twice.
+  const sent = await (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: "select compiled_prompt like '%SCENE REFERENCE%' scene, compiled_prompt like '%closer view%' closer from generated_assets order by created_at desc limit 6" })).json() as { scene: boolean; closer: boolean }[];
+  expect([sent.filter(x => x.scene).length, sent.filter(x => x.closer).length]).toEqual([1, 4]);
+});
+
 test("a server without prompt writing says so", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
@@ -393,6 +526,7 @@ test("competitor research gives one idea", async ({ page }) => {
 
 for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]] as const) {
   test(`fits and is accessible at ${width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
     await page.setViewportSize({ width, height });
     await signIn(page);
     await fakeApi(page, { batches: false, research: true });
@@ -401,6 +535,12 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await page.getByRole("button", { name: /Living room/ }).click();
     for (const step of ["scenario", "choices", "prompt", "previews"]) {
       if (step === "prompt") { await fakeWriter(page); await writePrompt(page); await page.evaluate(() => window.scrollTo(0, 0)); }
+      if (step === "previews") {
+        await fakePreviews(page, [2]);
+        await page.goto("/videos?step=previews");
+        await page.getByRole("button", { name: "Make my previews" }).click();
+        await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 40_000 });
+      }
       await page.goto(`/videos?step=${step}`);
       if (step === "choices") { await page.getByText("More options").click(); await page.evaluate(() => window.scrollTo(0, 0)); }
       const open = page.locator(".vs-cards .is-current");
@@ -417,7 +557,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
       expect(await page.locator(".vs-stepper").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
       expect(await accessibilityProblems(page, ".vs")).toEqual([]);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}.png` });
-      if (process.env.SHOTS && step !== "previews") {
+      if (process.env.SHOTS) {
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         await page.waitForTimeout(200);
         await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}-end.png` });

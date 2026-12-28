@@ -28,7 +28,7 @@ test("the first edit keeps Claude's version whole, and Undo brings it back", () 
   assert.equal(promptMissing(keepScript(d)), null);
   d = undoVersion(d);
   assert.equal(versionOf(d)!.prompt, "First.");
-  assert.equal(reach(d, 8), 7);
+  assert.equal(reach(d, 8), 3);
   // Something new after an Undo replaces what was undone.
   d = addVersion(d, written(start(), "Second."));
   assert.deepEqual(d.versions.map(v => v.prompt), ["First.", "Second."]);

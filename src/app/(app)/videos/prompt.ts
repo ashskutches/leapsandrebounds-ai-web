@@ -5,14 +5,14 @@
 import { savedPerson, type Choices } from "./choices.ts";
 import type { VideoDraft } from "./draft.ts";
 
-export const PROMPT_MAX = 2000, PARTS = 6;
+export const PROMPT_MAX = 2000, LOOK_MAX = 240, PARTS = 6;
 const KEPT = 12;
 
 export interface Beat { name: string; shows: string; caption: string; says: string; camera: "still" | "push_in" | "follow"; seconds: number }
 export type CheckId = "length" | "voice" | "claims";
 /** `ok` is null when nobody has looked at the words as they stand. */
 export interface Check { id: CheckId; ok: boolean | null; note: string }
-export interface Written { prompt: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
+export interface Written { prompt: string; /** Clothes and things that stay the same in every picture. Missing on a script from before it existed. */ look?: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
 
 type Scenario = { kind: "scene"; id: string } | { kind: "own"; text: string; image_url: string | null } | { kind: "research"; text: string; idea: string } | { kind: "picture"; text: string };
 export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color"> & { color: string; who: { kind: string; id?: string; text?: string } } }
@@ -72,6 +72,7 @@ export function editBeat(d: VideoDraft, index: number, change: Partial<Pick<Beat
   // Nobody has looked at the new words, so no check on them still stands.
   return edit(d, { beats: v.beats.map((b, i) => (i === index ? { ...b, ...change } : b)), reviewed: false, checks: v.checks.map(c => ({ id: c.id, ok: null, note: "Changed since it was checked." })) });
 }
+export const editLook = (d: VideoDraft, look: string) => edit(d, { look: look.slice(0, LOOK_MAX) });
 /** The person says the script still fits the prompt they edited. */
 export const keepScript = (d: VideoDraft): VideoDraft => edit(d, { scriptFor: versionOf(d)?.prompt ?? "" });
 

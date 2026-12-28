@@ -1,5 +1,5 @@
 "use client";
-import { captionMax, countWords, editBeat, spokenMax, times, type Beat, type Version } from "../../prompt";
+import { LOOK_MAX, captionMax, countWords, editBeat, editLook, spokenMax, times, type Beat, type Version } from "../../prompt";
 import { changeDraft } from "../../_hooks/useVideoDraft";
 
 const CAMERA = { still: "Still camera", push_in: "Slow push in", follow: "Camera follows" };
@@ -18,7 +18,11 @@ function Words({ id, label, value, max, spokenIn, disabled, onChange }: { id: st
 export default function Script({ version, spoken, disabled }: { version: Version; spoken: boolean; disabled: boolean }) {
   const at = times(version.beats);
   const set = (i: number, change: Partial<Pick<Beat, "shows" | "caption" | "says">>) => changeDraft(d => editBeat(d, i, change));
-  return (
+  return <>
+    <div className="field pr-look">
+      <label className="field-label" htmlFor="pr-look">The same in every image</label>
+      <input id="pr-look" className="input" value={version.look ?? ""} maxLength={LOOK_MAX} disabled={disabled} placeholder="Clothes, shoes and things in the room" onChange={e => changeDraft(d => editLook(d, e.target.value))} />
+    </div>
     <ol className="pr-script">
       {version.beats.map((b, i) => {
         const last = i === version.beats.length - 1, id = `pr-${i}`;
@@ -35,5 +39,5 @@ export default function Script({ version, spoken, disabled }: { version: Version
         );
       })}
     </ol>
-  );
+  </>;
 }
