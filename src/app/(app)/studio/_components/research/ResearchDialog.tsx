@@ -2,7 +2,8 @@
 /**
  * The report on the left, what to do with it on the right. Three directions are
  * written for this batch, from the whole report or from the posts and ads picked, and
- * one of them is applied. Nothing here changes the batch until Apply.
+ * one of them is applied. Nothing here changes the batch until Apply. Video Studio
+ * opens it too, for one idea and not a whole form (`purpose`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, RefreshCw, Sparkles, X } from "lucide-react";
@@ -20,7 +21,8 @@ const TABS = [["posts", "Recent posts"], ["works", "What works"], ["ads", "Ads"]
 const KIND = { proven: "Close to what works", fresh: "A fresh angle", bold: "Bolder" };
 type Draft = { text: string; words: ResearchWords | null };
 
-export default function ResearchDialog({ runId, r, form, brief, options, startLayout, onApply, onClose }: {
+export default function ResearchDialog({ runId, r, form, brief, options, startLayout, onApply, onClose, purpose = "batch" }: {
+  purpose?: "batch" | "video";
   runId: string; r: ResearchHandle; form: Form; brief: Brief; options: StudioOptions; startLayout: string; onApply: (next: Form) => void; onClose: () => void;
 }) {
   const kept = form.research?.run_id === runId ? form.research : null;
@@ -40,7 +42,7 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
   const [asking, setAsking] = useState<"" | "apply" | "write">("");
   const [writeFresh, setWriteFresh] = useState(false);
   const [preview, setPreview] = useState<{ key: string; merge: Merge } | null>(null);
-  const isPost = form.s.mode === "post";
+  const isPost = form.s.mode === "post", video = purpose === "video";
   const key = picksKey(picks);
 
   const load = useCallback(async () => {
@@ -72,7 +74,7 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
   const next = useMemo(() => (direction && draft ? applyDirection(form, { runId, direction, text: draft.text, words: draft.words, picked: picks, startLayout }) : null), [direction, draft, form, runId, picks, startLayout]);
 
   // What it will change, worked out by the same function that will make the picture.
-  const ask = next ? JSON.stringify({ brief: { ...brief, layout: next.s.layout }, research: next.research }) : "";
+  const ask = next && !video ? JSON.stringify({ brief: { ...brief, layout: next.s.layout }, research: next.research }) : "";
   useEffect(() => {
     if (!ask) return;
     let dead = false;
@@ -97,7 +99,7 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
     <Dialog label="Competitor research" className="rd-box" bodyClassName="rx" onClose={onClose} unsaved={Object.keys(edits).length > 0 || key !== picksKey(kept?.picked ?? [])}
       title={<>Competitor research {run && <small>Researched {ago(run.finished_at ?? run.created_at)}{run.requested_by ? ` by ${run.requested_by}` : ""}. Studied {d!.counts.studied} posts, ads and pages.</small>}</>}
       intro={<div className="rx-switch" role="group" aria-label="Show"><button type="button" className="chip" aria-pressed={side === "see"} onClick={() => setSide("see")}>The research</button><button type="button" className="chip" aria-pressed={side === "use"} onClick={() => setSide("use")}>Use it{picks.length ? ` (${picks.length} picked)` : ""}</button></div>}
-      footer={close => <><span className="grow rx-note">{direction && stale ? "You changed your picks. Update the directions to use them." : ""}</span><button type="button" className="btn" onClick={close}>Close</button><button type="button" className="btn btn-primary" onClick={tryApply} disabled={!next || writing}>Apply to batch</button></>}>
+      footer={close => <><span className="grow rx-note">{direction && stale ? "You changed your picks. Update the directions to use them." : ""}</span><button type="button" className="btn" onClick={close}>Close</button><button type="button" className="btn btn-primary" onClick={tryApply} disabled={!next || writing || (video && !next.research?.text)}>{video ? "Use this idea" : "Apply to batch"}</button></>}>
       <section className={`rx-see${side === "see" ? " is-on" : ""}`} aria-label="The research">
         <div className="rx-tabs" role="tablist" aria-label="Research" onKeyDown={e => {
           const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -119,8 +121,8 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
         </div>
       </section>
 
-      <section className={`rx-use${side === "use" ? " is-on" : ""}`} aria-label="Use this in your batch">
-        <h4>Use this in your batch</h4>
+      <section className={`rx-use${side === "use" ? " is-on" : ""}`} aria-label={`Use this in your ${purpose}`}>
+        <h4>Use this in your {purpose}</h4>
         {picks.length > 0 && (
           <ul className="rx-picks" aria-label="Picked posts and ads">
             {picks.map(p => {
@@ -158,7 +160,7 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
         {!writing && direction && draft && (
           <div className="rx-edit">
             {direction.based_on.length > 0 && <p className="ic-note">Based on {direction.based_on.map((id, i) => { const c = findPost(id); return c ? <span key={id}>{i > 0 && ", "}<button type="button" className="link" onClick={() => setItem(c)}>{brandName(c.competitor)} {c.origin === "google_ads" ? "ad" : "post"}</button></span> : null; })}</p>}
-            <div className="field"><label className="field-label" htmlFor="rx-text">Picture</label><textarea id="rx-text" className="input" rows={5} maxLength={TEXT_MAX} value={draft.text} onChange={e => edit({ text: e.target.value })} /><small className="field-hint">{draft.text.length} of {TEXT_MAX}</small></div>
+            <div className="field"><label className="field-label" htmlFor="rx-text">{video ? "What the video shows" : "Picture"}</label><textarea id="rx-text" className="input" rows={5} maxLength={TEXT_MAX} value={draft.text} onChange={e => edit({ text: e.target.value })} /><small className="field-hint">{draft.text.length} of {TEXT_MAX}</small></div>
             {isPost && draft.words && (
               <>
                 {([["headline", "Headline", 60], ["subline", "Supporting line", 110], ["cta", "Button", 30], ["caption_style", "Caption style", 300]] as const).map(([k, label, max]) => (
@@ -168,7 +170,7 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
               </>
             )}
             {direction.format_note && <p className="ic-note">{direction.format_note}</p>}
-            {next && (
+            {next && !video && (
               <div className="rx-changes">
                 <strong>What it will change</strong>
                 <ul>
@@ -186,7 +188,7 @@ export default function ResearchDialog({ runId, r, form, brief, options, startLa
       </section>
       {item && <Item c={item} onClose={() => setItem(null)} />}
       {asking === "write" && <Confirm title="Replace the directions you edited?" body="New directions take the place of these, with the changes you made to them." action="Replace them" onClose={() => setAsking("")} onConfirm={() => { setAsking(""); void write(writeFresh); }} />}
-      {asking === "apply" && <Confirm title="Replace your edited research text?" body="You changed the research direction in this batch. Applying this one replaces it." action="Replace it" onClose={() => setAsking("")} onConfirm={() => { setAsking(""); apply(); }} />}
+      {asking === "apply" && <Confirm title="Replace your edited research text?" body={`You changed the research direction in this ${purpose}. Applying this one replaces it.`} action="Replace it" onClose={() => setAsking("")} onConfirm={() => { setAsking(""); apply(); }} />}
     </Dialog>
   );
 }

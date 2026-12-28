@@ -110,7 +110,8 @@ export function useStudioForm(host: FormHost) {
 
   useEffect(() => {
     if (s.sceneEdited || reworded || !promptOpen) return;
-    const t = setTimeout(() => void compose(false), 0);
+    // Typed in the moment before it starts: the person's words stay.
+    const t = setTimeout(() => { if (!latest.current.sceneEdited) void compose(false); }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [promptOpen, choices]);

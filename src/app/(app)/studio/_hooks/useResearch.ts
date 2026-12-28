@@ -7,7 +7,7 @@ import { running, type Creative, type Latest, type Run } from "../research";
 const POLL_MS = 4_000, HIDDEN_MS = 30_000;
 
 /** A picture small enough to send, as JPEG. Its words stay readable at this size. */
-export async function shrink(file: File, max = 1600): Promise<string> {
+export async function shrink(file: Blob, max = 1600): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");

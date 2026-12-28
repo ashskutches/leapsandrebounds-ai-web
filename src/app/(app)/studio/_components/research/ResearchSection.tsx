@@ -34,7 +34,8 @@ function Running({ run, usual, onCancel, busy }: { run: Run; usual: number; onCa
   );
 }
 
-export default function ResearchSection({ r, applied, onView }: { r: ResearchHandle; applied: boolean; onView: () => void }) {
+/** Where the research stands, and the buttons to run or open it. */
+export function ResearchStatus({ r, onView }: { r: ResearchHandle; onView: () => void }) {
   const { latest, error, busy } = r;
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -42,46 +43,57 @@ export default function ResearchSection({ r, applied, onView }: { r: ResearchHan
   const old = run && !run.fresh;
   const by = run?.requested_by ? ` by ${run.requested_by}` : "";
   const when = run ? ago(run.finished_at ?? run.created_at) : "";
-  const summary = !latest ? (error ? "Could not load" : "") : active ? "Running" : applied ? "Applied" : run ? (old ? `Last run ${when}` : "Ready to use") : failed ? "Did not finish" : latest.ready ? "Not run yet" : "Not set up";
   const start = (fresh: boolean) => { void r.start(fresh, files); setFiles([]); };
   const starting = busy === "start";
 
   return (
+    <div className="ws-acc-body rs">
+      {error && <div className="notice notice-bad" role="alert"><AlertCircle size={14} /><span>{error}</span>{latest ? <button type="button" onClick={() => r.setError(null)} aria-label="Dismiss"><X size={16} /></button> : <button type="button" className="btn btn-sm" onClick={() => void r.reload()}>Try again</button>}</div>}
+      {!latest && !error && <div className="skeleton" style={{ height: 80 }} aria-busy="true" />}
+      {active && <Running key={active.id} run={active} usual={latest!.usual.seconds} onCancel={() => void r.cancel()} busy={busy === "cancel"} />}
+      {latest && !active && !run && !failed && (latest.ready
+        ? <p>See what bellicon, JumpSport and BCAN are posting and advertising, and what to learn from it. Usually about {minutes(latest.usual.seconds)}.</p>
+        : <p>Research is not set up on this server yet. Missing: {latest.missing.join(", ")}.</p>)}
+      {latest && !active && failed && (!run || Date.parse(failed.created_at) > Date.parse(run.created_at)) && <div className="notice"><AlertCircle size={14} /><span>{failed.error ?? "The last research did not finish."}</span></div>}
+      {run && (
+        <>
+          <p>{old ? `The last research is from ${when}${by}. It may be out of date.` : `Researched ${when}${by}.`} Studied {run.read} posts, ads and pages.</p>
+          {run.limitations.length > 0 && !active && <ul className="rs-gaps">{run.limitations.map(l => <li key={l}>{l}</li>)}</ul>}
+        </>
+      )}
+      {latest && (
+        <div className="ic-inline">
+          {run && !(old && !active) && <button type="button" className="btn btn-sm btn-primary" onClick={onView}><Search size={15} /> View research</button>}
+          {!active && latest.ready && (
+            <button type="button" className={`btn btn-sm${run && !old ? "" : " btn-primary"}`} onClick={() => start(!!run)} disabled={starting}>
+              {starting ? <Loader2 size={15} className="spin" /> : run || failed ? <RefreshCw size={15} /> : <Search size={15} />} {run ? "Get fresh research" : failed ? "Try again" : "Start research"}
+            </button>
+          )}
+          {old && !active && <button type="button" className="btn btn-sm" onClick={onView}>View the old one</button>}
+        </div>
+      )}
+      {latest?.ready && !active && !run && (
+        <div>
+          <button type="button" className="link" onClick={() => picker.current?.click()}><ImagePlus size={15} /> {files.length ? `${files.length} screenshot${files.length === 1 ? "" : "s"} added` : "Add screenshots of posts or ads you like"}</button>
+          {files.length > 0 && <> <button type="button" className="link" onClick={() => setFiles([])}>Clear</button></>}
+          <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { setFiles(f => [...f, ...(e.target.files ?? [])].slice(0, 10)); e.target.value = ""; }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ResearchSection({ r, applied, onView }: { r: ResearchHandle; applied: boolean; onView: () => void }) {
+  const { latest, error } = r;
+  const { active = null, run = null, failed = null } = latest ?? {};
+  const old = run && !run.fresh;
+  const when = run ? ago(run.finished_at ?? run.created_at) : "";
+  const summary = !latest ? (error ? "Could not load" : "") : active ? "Running" : applied ? "Applied" : run ? (old ? `Last run ${when}` : "Ready to use") : failed ? "Did not finish" : latest.ready ? "Not run yet" : "Not set up";
+
+  return (
     <details className="ws-acc" data-tour="research">
       <summary><span>Competitor research</span><small>{summary}</small></summary>
-      <div className="ws-acc-body rs">
-        {error && <div className="notice notice-bad" role="alert"><AlertCircle size={14} /><span>{error}</span>{latest ? <button type="button" onClick={() => r.setError(null)} aria-label="Dismiss"><X size={16} /></button> : <button type="button" className="btn btn-sm" onClick={() => void r.reload()}>Try again</button>}</div>}
-        {!latest && !error && <div className="skeleton" style={{ height: 80 }} aria-busy="true" />}
-        {active && <Running key={active.id} run={active} usual={latest!.usual.seconds} onCancel={() => void r.cancel()} busy={busy === "cancel"} />}
-        {latest && !active && !run && !failed && (latest.ready
-          ? <p>See what bellicon, JumpSport and BCAN are posting and advertising, and what to learn from it. Usually about {minutes(latest.usual.seconds)}.</p>
-          : <p>Research is not set up on this server yet. Missing: {latest.missing.join(", ")}.</p>)}
-        {latest && !active && failed && (!run || Date.parse(failed.created_at) > Date.parse(run.created_at)) && <div className="notice"><AlertCircle size={14} /><span>{failed.error ?? "The last research did not finish."}</span></div>}
-        {run && (
-          <>
-            <p>{old ? `The last research is from ${when}${by}. It may be out of date.` : `Researched ${when}${by}.`} Studied {run.read} posts, ads and pages.</p>
-            {run.limitations.length > 0 && !active && <ul className="rs-gaps">{run.limitations.map(l => <li key={l}>{l}</li>)}</ul>}
-          </>
-        )}
-        {latest && (
-          <div className="ic-inline">
-            {run && !(old && !active) && <button type="button" className="btn btn-sm btn-primary" onClick={onView}><Search size={15} /> View research</button>}
-            {!active && latest.ready && (
-              <button type="button" className={`btn btn-sm${run && !old ? "" : " btn-primary"}`} onClick={() => start(!!run)} disabled={starting}>
-                {starting ? <Loader2 size={15} className="spin" /> : run || failed ? <RefreshCw size={15} /> : <Search size={15} />} {run ? "Get fresh research" : failed ? "Try again" : "Start research"}
-              </button>
-            )}
-            {old && !active && <button type="button" className="btn btn-sm" onClick={onView}>View the old one</button>}
-          </div>
-        )}
-        {latest?.ready && !active && !run && (
-          <div>
-            <button type="button" className="link" onClick={() => picker.current?.click()}><ImagePlus size={15} /> {files.length ? `${files.length} screenshot${files.length === 1 ? "" : "s"} added` : "Add screenshots of posts or ads you like"}</button>
-            {files.length > 0 && <> <button type="button" className="link" onClick={() => setFiles([])}>Clear</button></>}
-            <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { setFiles(f => [...f, ...(e.target.files ?? [])].slice(0, 10)); e.target.value = ""; }} />
-          </div>
-        )}
-      </div>
+      <ResearchStatus r={r} onView={onView} />
     </details>
   );
 }
