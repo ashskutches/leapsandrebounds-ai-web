@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openReport(page: Page) {
-  await section(page, "Competitor research").click();
+  if (!(await page.getByRole("button", { name: "View research" }).isVisible())) await section(page, "Competitor research").click();
   await page.getByRole("button", { name: "View research" }).click();
   // Opening spends nothing: directions are written when asked for, unless the same question was answered before.
   await expect(dialog(page)).toBeVisible();
@@ -190,4 +190,32 @@ test("every tab opens, fits every width, and works from the keyboard", async ({ 
   }
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
+});
+
+test("Close closes at once, from every way out, and what was picked is still there", async ({ page }) => {
+  await openReport(page);
+  const d = dialog(page), first = d.locator(".rp-card input").first(), was = await first.isChecked();
+  await first.setChecked(!was);
+  await d.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(d).toHaveCount(0);
+  await openReport(page);
+  expect(await first.isChecked()).toBe(!was);
+  await d.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(d).toHaveCount(0);
+  await openReport(page);
+  await page.keyboard.press("Escape");
+  await expect(d).toHaveCount(0);
+});
+
+test("ads show whole on square cards, and posts without a picture show their words", async ({ page }) => {
+  await openReport(page);
+  const d = dialog(page);
+  await d.getByRole("tab", { name: "What works" }).click();
+  const img = d.locator(".rg-shot img").first();
+  await expect.poll(() => img.evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const box = (await img.boundingBox())!;
+  expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
+  const notes = await d.locator(".rg-notes button span").allTextContents();
+  expect(notes.length).toBeGreaterThan(0);
+  expect(notes.every(t => t.trim().length > 0)).toBeTruthy();
 });

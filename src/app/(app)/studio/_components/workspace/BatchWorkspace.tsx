@@ -31,7 +31,7 @@ import Rounds from "./Rounds";
 import { FormatSection, GoalSection, IdeaSection, ProductSection, WordsSection } from "./sections";
 import ResearchSection from "../research/ResearchSection";
 import ResearchField, { type Merge } from "../research/ResearchField";
-import ResearchDialog from "../research/ResearchDialog";
+import ResearchDialog, { type Kept } from "../research/ResearchDialog";
 import { clearerLayout, readable } from "../../contrast";
 import { zip, type ZipEntry } from "../../zip";
 import { removeResearch, suggestions, undoResearch, type Form } from "../../research";
@@ -99,11 +99,13 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
   const study = useResearch(canResearch);
   const [reading, setReading] = useState<string | null>(null); // the run whose report is open
   const [merge, setMerge] = useState<Merge | null>(null);
+  /** What was picked and edited in the research window, so closing it loses nothing. */
+  const [keep] = useState(() => new Map<string, Kept>());
   const startLayout = CONTENT_TYPES.find(c => c.id === s.contentType)?.layout ?? "text_top";
   const viewRun = research?.run_id ?? study.latest?.run?.id ?? null;
   const applyResearch = (next: Form) => {
     const before: Form = { s, research };
-    b.setForm(next); setReading(null); f.setPromptOpen(true);
+    b.setForm(next); setReading(null); if (reading) keep.delete(reading); f.setPromptOpen(true);
     flash("Research applied", () => b.setForm(x => undoResearch(x, before, next)));
     // After the dialog has gone and given the focus back.
     setTimeout(() => { const el = document.getElementById("ws-research"); el?.scrollIntoView({ block: "center" }); el?.focus(); }, 120);
@@ -444,7 +446,7 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
         </section>
       </div>
 
-      {reading && <ResearchDialog key={reading} runId={reading} r={study} form={{ s, research }} brief={(JSON.parse(b.packedJson()) as { brief: Brief }).brief} options={options} startLayout={startLayout} onApply={applyResearch} onClose={() => setReading(null)} />}
+      {reading && <ResearchDialog key={reading} runId={reading} r={study} form={{ s, research }} brief={(JSON.parse(b.packedJson()) as { brief: Brief }).brief} options={options} startLayout={startLayout} keep={keep} onApply={applyResearch} onClose={() => setReading(null)} />}
       {briefOf && <BriefDialog round={briefOf} options={options} onClose={() => setBriefOf(null)} />}
       {reviewOpen && image && (
         <FinishDialog image={generated} layers={shown} shape={shape} isPost={isPost} score={shownScore} copy={copy} name={s.name} namePlaceholder={title} setName={name => set({ name })}

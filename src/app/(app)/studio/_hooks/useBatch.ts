@@ -161,7 +161,9 @@ export function useBatch(startId: string | null, data: StudioData, onCreated: (i
     // Back to what the server has counts as saved; `save` says so without sending anything.
     if (stopped.current || (same && !at.id)) return;
     const t = setTimeout(() => void save(), same ? 0 : SAVE_AFTER_MS);
-    return () => clearTimeout(t);
+    // Not "Saved" from the moment something changes, rather than from when the save is sent.
+    const label = same ? undefined : setTimeout(() => setSaveState(x => (x === "saved" ? "unsaved" : x)), 0);
+    return () => { clearTimeout(t); clearTimeout(label); };
   }, [json, packed, loading, save]);
   // A save that did not get through is tried again by itself.
   useEffect(() => {
