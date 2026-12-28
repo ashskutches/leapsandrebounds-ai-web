@@ -283,7 +283,7 @@ const IDENTITY_STAMPED: { pattern: RegExp; fields: { id: string; name: string };
     { pattern: /^admin\/fb-ads\/images\/[^/]+\/verdict$/, fields: { id: "verdict_by_id", name: "verdict_by" }, optional: true },
     // Image Studio batches: who made it, who asked for images, whose research. Daily
     // limits are counted per person, so a client must not be able to pick the name.
-    { pattern: /^admin\/studio\/(batches|batch-images|research)(\/|$)/, fields: { id: "actor_id", name: "actor_name" }, optional: true },
+    { pattern: /^admin\/studio\/(batches|batch-images|research|videos)(\/|$)/, fields: { id: "actor_id", name: "actor_name" }, optional: true },
 ];
 
 async function proxy(req: NextRequest, path: string[]) {

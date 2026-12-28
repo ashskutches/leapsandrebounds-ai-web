@@ -5,7 +5,7 @@ import { EMPTY, OWN_MAX, SCENES, addOwnPicture, backToOwn, parseDraft, reach, sc
 
 test("the next steps open only once a scenario is chosen", () => {
   assert.equal(reach(EMPTY, 8), 0);
-  assert.equal(reach({ ...EMPTY, start: "scene", scene: "deck" }, 8), 7);
+  assert.equal(reach({ ...EMPTY, start: "scene", scene: "deck" }, 8), 2);
   assert.equal(reach({ ...EMPTY, start: "own", own: "   " }, 8), 0);
   assert.equal(reach({ ...EMPTY, start: "picture" }, 8), 0);
 });
@@ -36,7 +36,7 @@ test("the person's own words need their picture, and a new one when the words ch
   d = addOwnPicture(d, shot("/2", "a dad rests"));
   assert.equal(d.ownUrl, "/2");
   d = backToOwn(d, d.ownPictures[1]!);
-  assert.deepEqual([d.own, d.ownUrl, reach(d, 8)], ["a mum rests", "/1", 7]);
+  assert.deepEqual([d.own, d.ownUrl, reach(d, 8)], ["a mum rests", "/1", 2]);
   assert.deepEqual(parseDraft(JSON.stringify(d)), d);
 });
 

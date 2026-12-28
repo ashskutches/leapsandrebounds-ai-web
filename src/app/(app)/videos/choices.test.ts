@@ -16,9 +16,9 @@ test("the colour follows the scenario until somebody presses one", () => {
 
 test("everything is chosen already, and only an unnamed animal holds the next step back", () => {
   assert.equal(missing(DEFAULTS), null);
-  assert.equal(reach(draft(), 8), 7);
+  assert.equal(reach(draft(), 8), 2);
   assert.equal(reach(draft({ who: { kind: "animal", text: " " } }), 8), 1);
-  assert.equal(reach(draft({ who: { kind: "animal", text: "a rabbit" } }), 8), 7);
+  assert.equal(reach(draft({ who: { kind: "animal", text: "a rabbit" } }), 8), 2);
 });
 
 test("the first saved person is the default, also when the chosen one was deleted", () => {

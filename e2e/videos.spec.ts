@@ -9,6 +9,26 @@ const PEOPLE = [{ id: "2", name: "Avatar 2", description: "a man", image_url: "/
 
 const next = (page: Page) => page.getByRole("button", { name: "Next: Choices" });
 const way = (page: Page, name: string) => page.getByRole("region", { name });
+/** The writer's answers. Returns what was asked for. `checks` is how the words were found. */
+async function fakeWriter(page: Page, checks: { id: string; ok: boolean | null; note: string }[] = ["length", "voice", "claims"].map(id => ({ id, ok: true, note: "" }))) {
+  const asked: Record<string, unknown>[] = [];
+  const names = ["Hook", "First bounce", "Soft landing", "The room", "The feeling", "End card"], seconds = [3, 3, 2, 3, 2, 2];
+  await page.route("**/api/bot/admin/studio/videos/prompt", async r => {
+    const body = r.request().postDataJSON(); asked.push(body);
+    await new Promise(done => setTimeout(done, 300));
+    await r.fulfill({ json: {
+      prompt: body.mode === "write" ? `Prompt number ${asked.length}. A quiet moment at home.` : body.prompt, reviewed: true, checks,
+      beats: names.map((name, i) => ({ name, shows: `Picture ${i + 1} of answer ${asked.length}.`, caption: i === 5 ? "Find your bounce" : "Step on", says: "Start small", camera: "still", seconds: seconds[i], ...(body.mode === "check" ? body.beats[i] : {}) })),
+    } });
+  });
+  return asked;
+}
+/** From an open Video Studio with a scenario to a written prompt. */
+async function writePrompt(page: Page) {
+  await page.goto("/videos?step=prompt");
+  await page.getByRole("button", { name: "Write my prompt" }).click();
+  await expect(page.getByRole("button", { name: "Show me 6 previews" })).toBeEnabled();
+}
 /** Image Studio's own calls for one picture, answered without making one. Returns what was asked for. */
 async function fakePictures(page: Page) {
   const asked: { compose: Record<string, unknown>; image: Record<string, unknown> }[] = [];
@@ -37,6 +57,8 @@ async function fakeApi(page: Page, features: { batches: boolean; research: boole
 test("the stepper, the cards and the panel move together, and the address keeps the place", async ({ page }) => {
   await signIn(page);
   await page.goto("/dashboard");
+  await fakeApi(page, { batches: false, research: false });
+  await fakeWriter(page);
   await page.getByRole("link", { name: "Video Studio" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
   await expect(page.locator(".vs-card")).toHaveCount(8);
@@ -55,6 +77,13 @@ test("the stepper, the cards and the panel move together, and the address keeps 
   await page.getByRole("button", { name: "Next: Choices" }).click();
   await expect(page).toHaveURL(/step=choices/);
   await expect(page.getByRole("heading", { level: 2 })).toBeFocused();
+
+  // The previews need a prompt, and going back to the choices keeps it.
+  await expect(page.locator(".vs-card").nth(3)).toBeDisabled();
+  await page.getByRole("button", { name: "Write my prompt" }).click();
+  await expect(page.getByRole("button", { name: "Show me 6 previews" })).toBeEnabled();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("button", { name: "Next: Prompt" })).toBeEnabled();
 
   await page.locator(".vs-card").nth(3).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("See six preview images");
@@ -169,8 +198,117 @@ test("the choices are made already, follow the scenario, and are remembered", as
   await page.getByRole("button", { name: /Living room/ }).click();
   await next(page).click();
   await expect(note).toContainText("Living room. Blue");
+  const asked = await fakeWriter(page);
   await go.click();
   await expect(page).toHaveURL(/step=prompt/);
+  await expect(page.getByLabel("Your prompt")).toHaveValue(/^Prompt number 1/);
+  // Ids, and the words a person typed. Nothing is written twice for one press.
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatchObject({ mode: "write", scenario: { kind: "scene", id: "living" }, choices: { color: "blue", who: { kind: "animal", text: "a white rabbit" }, length: 30, light: "golden", offer: "20% off" } });
+});
+
+test("the prompt and script can be edited, added to, undone and written again", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  const asked = await fakeWriter(page);
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  // Opening the step from a link writes nothing by itself.
+  await page.goto("/videos?step=prompt");
+  await expect(page.getByRole("button", { name: "Write my prompt" })).toBeVisible();
+  expect(asked).toHaveLength(0);
+  await writePrompt(page);
+  const text = page.getByLabel("Your prompt"), note = page.locator(".vs-note"), go = page.getByRole("button", { name: "Show me 6 previews" });
+  const checks = page.getByRole("list", { name: "Quick checks" });
+  await expect(note).toHaveText("Ready for the previews");
+  await expect(checks).not.toContainText("not checked");
+
+  // An edited prompt needs its script again, and stays exactly as it was typed.
+  await page.getByRole("button", { name: "+ More energy" }).click();
+  await expect(text).toHaveValue(/Also: More energy\.$/);
+  await expect(note).toHaveText("Update the script to match your prompt");
+  await expect(go).toBeDisabled();
+  await page.waitForTimeout(300); // colours finish changing
+  expect(await accessibilityProblems(page, ".pr")).toEqual([]);
+  const mine = await text.inputValue();
+  await page.getByRole("button", { name: "Update the script" }).click();
+  await expect(page.getByLabel("What we see").first()).toHaveValue("Picture 1 of answer 2.");
+  await expect(text).toHaveValue(mine);
+  expect(asked[1]).toMatchObject({ mode: "script", prompt: mine });
+
+  // A line that is changed is counted at once, and is no longer shown as checked.
+  const second = page.getByRole("listitem", { name: "Part 2, First bounce" });
+  await second.getByLabel("Spoken").fill("one two three four five six seven eight nine");
+  await expect(second).toContainText("9 words, 7 fit");
+  await expect(checks).toContainText("Fits the seconds: not checked");
+  await page.getByRole("button", { name: "Check the words" }).click();
+  await expect(checks).not.toContainText("not checked");
+  await expect(second.getByLabel("Spoken")).toHaveValue(/^one two/);
+
+  await page.reload();
+  await expect(second.getByLabel("Spoken")).toHaveValue(/^one two/);
+  // One step at a time: first the script as it was before the update, then Claude's own words.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(second.getByLabel("What we see")).toHaveValue("Picture 2 of answer 1.");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(text).toHaveValue("Prompt number 1. A quiet moment at home.");
+  await page.getByRole("button", { name: "Write it again" }).click();
+  await expect(text).toHaveValue(/^Prompt number 4/);
+  expect(asked[3]).toMatchObject({ mode: "write", prompt: "Prompt number 1. A quiet moment at home." });
+});
+
+test("a choice changed later keeps the person's words and says what no longer matches", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  const asked = await fakeWriter(page, [{ id: "length", ok: true, note: "" }, { id: "voice", ok: false, note: "Part 2 is pushy." }, { id: "claims", ok: null, note: "Not reviewed." }]);
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await writePrompt(page);
+  await expect(page.locator(".vs-note")).toHaveText("Ready, but one check needs a look");
+  await expect(page.locator(".pr-checks")).toContainText("Part 2 is pushy.");
+  await expect(page.locator(".pr-checks")).toContainText("No unsupported claims: not checked");
+
+  await page.getByLabel("Your prompt").fill("My own words.");
+  await page.getByRole("button", { name: "Keep it as it is" }).click();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("group", { name: "Bungee colour" }).getByRole("button", { name: "blue" }).click();
+  await page.getByRole("group", { name: "Length" }).getByRole("button", { name: "30 s" }).click();
+  await page.getByRole("button", { name: "Next: Prompt" }).click();
+  await expect(page.locator(".pr .notice")).toContainText("You changed the colour and length after this was written. Your own words were kept");
+  await expect(page.getByLabel("Your prompt")).toHaveValue("My own words.");
+  await expect(page.locator(".vs-note")).toHaveText("The length changed. Write it again to continue");
+  expect(asked).toHaveLength(1);
+});
+
+test("a server without prompt writing says so", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await page.route("**/api/bot/admin/studio/videos/prompt", r => r.fulfill({ status: 404, json: { error: "Not found" } }));
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.goto("/videos?step=prompt");
+  await page.getByRole("button", { name: "Write my prompt" }).click();
+  await expect(page.locator(".pr").getByRole("alert")).toContainText("Writing prompts is not turned on for this server yet.");
+  await expect(page.getByRole("button", { name: "Write my prompt" })).toBeEnabled();
+});
+
+test("the API really writes, updates and checks", async ({ page }) => {
+  test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
+  await signIn(page);
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await writePrompt(page);
+  await expect(page.getByLabel("Your prompt")).toHaveValue(/a backyard deck in golden evening light/);
+  await expect(page.locator(".pr-script > li")).toHaveCount(6);
+  await expect(page.getByRole("listitem", { name: "Part 6, End card" })).toContainText("Find your bounce");
+  await page.getByRole("button", { name: "+ Keep it calm" }).click();
+  await page.getByRole("button", { name: "Update the script" }).click();
+  await expect(page.locator(".vs-note")).toHaveText("Ready for the previews");
+  await expect(page.getByLabel("Your prompt")).toHaveValue(/Also: Keep it calm\.$/);
+  // The rules in the API find what was typed, whatever the reviewer says.
+  await page.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("Burn 300 calories");
+  await page.getByRole("button", { name: "Check the words" }).click();
+  await expect(page.locator(".pr-checks")).toContainText("Part 2 makes a claim we cannot support");
 });
 
 test("a new person is added to the list and chosen", async ({ page }) => {
@@ -261,7 +399,8 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await page.route("**/api/bot/admin/studio/research/latest", r => r.fulfill({ json: { active: null, run: null, failed: null, usual: { seconds: 300 }, ready: true, missing: [], brands: [] } }));
     await page.goto("/videos");
     await page.getByRole("button", { name: /Living room/ }).click();
-    for (const step of ["scenario", "choices", "previews"]) {
+    for (const step of ["scenario", "choices", "prompt", "previews"]) {
+      if (step === "prompt") { await fakeWriter(page); await writePrompt(page); await page.evaluate(() => window.scrollTo(0, 0)); }
       await page.goto(`/videos?step=${step}`);
       if (step === "choices") { await page.getByText("More options").click(); await page.evaluate(() => window.scrollTo(0, 0)); }
       const open = page.locator(".vs-cards .is-current");

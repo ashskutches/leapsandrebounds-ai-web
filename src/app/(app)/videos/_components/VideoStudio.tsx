@@ -9,10 +9,13 @@ import { useSearchParams } from "next/navigation";
 import { TTL, invalidate, useCached } from "@/app/lib/api";
 import type { Avatar } from "../../studio/lib";
 import { missing } from "../choices";
-import { reach, scenarioMissing, scenarioName, summary } from "../draft";
+import { colorOf, reach, scenarioMissing, scenarioName, summary } from "../draft";
+import { needsWriting, promptInput, promptMissing, versionOf } from "../prompt";
 import { STEPS, stepIndex } from "../steps";
+import { askForPrompt, usePromptWork } from "../_hooks/usePromptWork";
 import { readDraft, useVideoDraft } from "../_hooks/useVideoDraft";
 import ChoicesStep from "./choices/ChoicesStep";
+import PromptStep from "./prompt/PromptStep";
 import ScenarioStep from "./scenario/ScenarioStep";
 import StepCards from "./StepCards";
 import StepPanel from "./StepPanel";
@@ -35,8 +38,6 @@ export default function VideoStudio() {
     const step = STEPS[index];
     if (step && index !== current && index <= last) window.history.pushState(null, "", `?step=${step.id}`);
   };
-  // Back and Next change what is under the button, so focus goes to the new step's heading.
-  const walk = (index: number) => { moveFocus.current = true; open(index); };
 
   useEffect(() => {
     if (!moveFocus.current) return;
@@ -50,8 +51,18 @@ export default function VideoStudio() {
   const people = saved.data && [...added.filter(a => !saved.data!.avatars.some(x => x.id === a.id)), ...saved.data.avatars];
   const addPerson = (a: Avatar) => { invalidate("/admin/studio/avatars"); setAdded(x => [a, ...x]); };
 
+  const { busy } = usePromptWork();
+  const toWrite = needsWriting(draft, people ? promptInput(draft, colorOf(draft), people) : null);
+  // Back and Next change what is under the button, so focus goes to the new step's heading.
+  const walk = (index: number) => {
+    moveFocus.current = true; open(index);
+    if (current === 1 && index === 2 && toWrite && people) void askForPrompt("write", people);
+  };
+
   const chosen = scenarioName(draft);
-  const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : "";
+  const look = versionOf(draft)?.checks.filter(c => c.ok === false).length ?? 0;
+  const promptNote = busy ? "Working on the words" : promptMissing(draft) ?? (look ? `Ready, but ${look === 1 ? "one check needs" : `${look} checks need`} a look` : "Ready for the previews");
+  const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : current === 2 ? promptNote : "";
   return (
     <div className="vs">
       <header className="vs-head">
@@ -60,9 +71,10 @@ export default function VideoStudio() {
       </header>
       <Stepper current={current} last={last} onOpen={open} />
       <StepCards current={current} last={last} onOpen={open} />
-      <StepPanel current={current} last={last} headingRef={heading} onWalk={walk} note={note}>
+      <StepPanel current={current} last={current === 2 && busy ? 2 : last} headingRef={heading} onWalk={walk} note={note} go={current === 1 && !toWrite ? "Next: Prompt" : undefined}>
         {current === 0 ? <ScenarioStep draft={draft} people={people} />
           : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} />
+          : current === 2 ? <PromptStep draft={draft} people={people} />
           : <div className="empty">This step is not ready yet.</div>}
       </StepPanel>
     </div>
