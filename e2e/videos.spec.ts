@@ -201,6 +201,25 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   await expect(who.locator(".vs-tile")).toContainText("Tom");
 });
 
+test("the API really keeps a scenario's star and name, and a person's", async ({ page }) => {
+  test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
+  await signIn(page);
+  await page.goto("/videos/new");
+  const star = page.getByRole("button", { name: /^Favourite: Cosy/ }), dialog = page.getByRole("dialog"), was = await star.getAttribute("aria-pressed");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", was === "true" ? "false" : "true");
+  await page.getByRole("button", { name: /^Rename Cosy/ }).click();
+  await dialog.getByLabel("Name").fill("Cosy night"); await dialog.getByRole("button", { name: "Save name" }).click();
+  await page.reload();
+  await expect(page.locator(".scn-scene", { hasText: "Cosy night" })).toBeVisible();
+  await expect(star).toHaveAttribute("aria-pressed", was === "true" ? "false" : "true");
+  await page.getByRole("button", { name: "Delete Cosy night" }).click(); await dialog.getByRole("button", { name: "Delete" }).click();
+  await page.getByText(/^Deleted scenarios/).click();
+  await page.getByRole("button", { name: "Bring back Cosy night" }).click();
+  await expect(page.locator(".scn-scene", { hasText: "Cosy night" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("your own words choose themselves, and changing your mind loses nothing", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });

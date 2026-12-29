@@ -1,7 +1,7 @@
 /* The frame around every signed-in page, the sign-in screen and the dashboard. */
 
 /* ── shell ──────────────────────────────────────────────────────────────── */
-.shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 276px minmax(0, 1fr); min-height: 100vh; }
 .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--s-6); padding: var(--s-6) var(--s-4); }
 .side-logo { display: block; padding: 0 var(--s-2); }
 .side-logo img { display: block; width: 168px; height: auto; }
@@ -11,6 +11,7 @@
 .side-link[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
 .side-link[aria-current="page"] svg { color: var(--brand-text); }
 .side-link svg { flex: none; }
+.side-link { white-space: nowrap; }
 .side-badge { flex: none; margin-left: -6px; margin-right: -12px; padding: 0 6px; border-radius: var(--r-pill); border: 1px solid var(--brand-line); background: var(--brand-soft); color: var(--brand-text); font-size: 0.6875rem; line-height: 18px; font-weight: 600; white-space: nowrap; }
 .side-foot { margin-top: auto; position: relative; }
 .side-user-btn { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2); border: 0; border-radius: var(--r-md); background: none; cursor: pointer; text-align: left; }

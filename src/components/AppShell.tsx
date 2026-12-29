@@ -16,7 +16,7 @@ interface Me { role: string | null; user: { id?: string; username?: string; glob
 const NAV: { href: string; label: string; icon: LucideIcon; badge?: string }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/studio", label: "Image Studio", icon: ImagePlus },
-  { href: "/videos", label: "Video Studio", icon: Clapperboard },
+  { href: "/videos", label: "Video Studio", icon: Clapperboard, badge: "In progress" },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone, badge: "In progress" },
 ];
 
