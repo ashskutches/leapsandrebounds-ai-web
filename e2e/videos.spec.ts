@@ -722,15 +722,15 @@ test.describe("saved videos", () => {
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
     await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
     await page.getByRole("button", { name: "Next: Decision" }).click();
-    const yes = page.getByRole("button", { name: /^Yes, approve up to \$/ }), video = page.getByRole("button", { name: "Next: Video" });
-    await expect(video).toBeDisabled();
+    const yes = page.getByRole("button", { name: /^Yes, approve up to \$/ }), closed = page.getByRole("button", { name: "Next: Video" }), video = page.getByRole("button", { name: "Make my video" });
+    await expect(closed).toBeDisabled();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-price.png`, fullPage: true });
     await expect(page.locator(".dc-ask")).toContainText(/This video has used about \$0\.\d\d so far/);
     await yes.click();
     await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
     await expect(video).toBeEnabled();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-approved.png`, fullPage: true });
-    expect(await sql(page, "select model, shots, seconds, approved_by, cardinality(preview_ids) n, revoked_at from studio_video_approvals")).toEqual([{ model: "kling-4.5", shots: 4, seconds: 13, approved_by: "saver", n: 5, revoked_at: null }]);
+    expect(await sql(page, "select model, shots, seconds, approved_by, cardinality(preview_ids) n, revoked_at from studio_video_approvals")).toEqual([{ model: "kling-4.5", shots: 4, seconds: 12, approved_by: "saver", n: 5, revoked_at: null }]);
 
     // A colleague sees it, and a changed word on screen undoes it for both.
     const other = await (await browser.newContext()).newPage();
@@ -743,13 +743,100 @@ test.describe("saved videos", () => {
     await expect(other.locator(".vs-card").nth(5)).toBeDisabled();
     await page.reload();
     await expect(page.locator(".dc-ask")).toContainText("Something was changed after saver approved this video");
-    await expect(video).toBeDisabled();
+    await expect(closed).toBeDisabled();
     await yes.click();
     await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
     await page.getByRole("button", { name: "Take the approval back" }).click();
     await expect(yes).toBeVisible();
-    await expect(video).toBeDisabled();
+    await expect(closed).toBeDisabled();
     await other.context().close();
+  });
+
+  test("an approved video is made while the page is closed, asks about a shot, and is never paid for twice", async ({ page, browser }) => {
+    test.setTimeout(240_000);
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    await writePrompt(page);
+    // The sandbox's reviewer fails a shot with this word in it, every time.
+    await page.getByRole("listitem", { name: "Part 5, The feeling" }).getByLabel("What we see").fill("Chest up: a wobbly smile.");
+    await page.getByRole("button", { name: "Show me 6 previews" }).click();
+    await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Next: Decision" }).click();
+    await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
+    await expect(page.locator(".dc-ask")).toContainText("Nothing is made or paid for until you press Make my video.");
+    expect(await sql(page, "select id from studio_video_makes")).toEqual([]);
+    await page.getByRole("button", { name: "Make my video" }).click();
+    await expect(page).toHaveURL(/step=video/);
+    await expect(page.locator(".mk [role=status]").first()).toContainText("you can close the page");
+    await expect(page.getByRole("list", { name: "Shots" }).getByRole("listitem")).toHaveCount(6);
+    const url = page.url();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/video-making.png`, fullPage: true });
+    await page.goto("/dashboard");
+    await expect.poll(async () => (await sql(page, "select status from studio_video_makes"))[0].status, { timeout: 90_000 }).toBe("paused");
+
+    // A colleague answers. The clip is there to be watched first, through a link that ends.
+    const other = await (await browser.newContext()).newPage();
+    await signIn(other, "colleague");
+    await other.goto(url);
+    const shot = other.getByRole("listitem", { name: "Shot 5, The feeling" });
+    await expect(shot).toContainText("The front legs join at 1.4 seconds.");
+    await expect(shot.locator("video")).toHaveAttribute("src", /\/object\/sign\/studio-videos\//);
+    await expect.poll(() => shot.locator("video").evaluate(v => (v as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect(other.locator(".vs-note")).toHaveText("One shot needs your answer");
+    await other.waitForTimeout(600); // the cards finish growing
+    expect(await accessibilityProblems(other, ".vs")).toEqual([]);
+    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-asking.png`, fullPage: true });
+    await other.setViewportSize({ width: 390, height: 844 });
+    expect(await sidewaysScroll(other)).toEqual([]);
+    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-390.png`, fullPage: true });
+    await other.setViewportSize({ width: 1440, height: 900 });
+    await shot.getByRole("button", { name: "Use the image instead" }).click();
+    await expect(shot).toContainText("Your image, with a slow zoom");
+    await expect(shot.getByRole("button")).toHaveCount(0);
+    await expect(other.locator(".vs-note")).toHaveText("All shots are ready", { timeout: 30_000 });
+    await other.getByRole("listitem", { name: "Shot 2, First bounce" }).getByRole("button", { name: "Watch" }).click();
+    await expect(other.getByRole("listitem", { name: "Shot 2, First bounce" }).locator("video")).toBeVisible();
+    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-done.png`, fullPage: true });
+    // Four drafts and one more try of the bad one, then three finals.
+    expect(await sql(page, "select kind, count(*)::int n, bool_and(status = 'done') ok from studio_video_requests group by 1 order by 1")).toEqual([{ kind: "draft", n: 5, ok: true }, { kind: "final", n: 3, ok: true }]);
+    await other.context().close();
+  });
+
+  test("making can be stopped and gone on with, and a change asks for a new yes", async ({ page }) => {
+    test.setTimeout(240_000);
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    await writePrompt(page);
+    await page.getByRole("button", { name: "Show me 6 previews" }).click();
+    await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Next: Decision" }).click();
+    await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
+    await page.getByRole("button", { name: "Make my video" }).click();
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(page.locator(".vs-note")).toHaveText("Stopped", { timeout: 40_000 });
+    const asked = async () => (await sql(page, "select count(*)::int n from studio_video_requests"))[0].n as number;
+    const before = await asked();
+    expect(before).toBeLessThan(8);
+    await page.getByRole("button", { name: "Go on" }).click();
+    await expect(page.locator(".vs-note")).toHaveText("All shots are ready", { timeout: 90_000 });
+    expect((await sql(page, "select count(*)::int n from studio_video_requests where status = 'done'"))[0].n).toBe(8);
+
+    // Other words on screen: a new yes, and not one new clip.
+    const total = await asked();
+    await page.goto(page.url().replace("step=video", "step=prompt"));
+    await page.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("New words");
+    await saved(page);
+    await page.goto(page.url().replace("step=prompt", "step=video"));
+    await expect(page.locator(".mk")).toContainText("Something was changed after this video was approved");
+    await page.getByRole("button", { name: "Open Decision" }).click();
+    await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
+    await page.getByRole("button", { name: "Make my video" }).click();
+    await expect(page.locator(".vs-note")).toHaveText("All shots are ready", { timeout: 30_000 });
+    expect(await asked()).toBe(total);
   });
 
   test("two people on one video are asked, and neither loses their work", async ({ page, browser }) => {

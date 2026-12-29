@@ -13,7 +13,7 @@ const day = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "sho
 /** What the words and pictures of this video have used already. Not part of the price above. */
 function Spent({ id }: { id: string }) {
   const { data } = useCached<{ usd: number }>(spentPath(id), 0);
-  return data?.usd ? <p className="dc-hint">This video has used about {money(data.usd)} so far, for its words and images.</p> : null;
+  return data?.usd ? <p className="dc-hint">This video has used about {money(data.usd)} so far.</p> : null;
 }
 
 export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () => void }) {
@@ -29,7 +29,7 @@ export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () =
     return (
       <section className="dc-ask" aria-labelledby="dc-yes">
         <div className="notice notice-ok" role="status"><Check size={16} /><span><strong id="dc-yes">Approved{approval.approved_by ? ` by ${approval.approved_by}` : ""}, {day(approval.created_at)}.</strong> {label ? `${label}: ` : ""}{approval.shots} moving {approval.shots === 1 ? "shot" : "shots"}, {approval.seconds} seconds, and never more than {money(approval.max_usd)} without asking you again.</span></div>
-        <p className="dc-hint">If you change the script, an image or a choice, you will be asked to approve it again.</p>
+        <p className="dc-hint">{approval.started ? "" : "Nothing is made or paid for until you press Make my video. "}If you change the script, an image or a choice, you will be asked to approve it again.</p>
         <div className="dc-row"><button type="button" className="btn" disabled={!!busy} onClick={() => void takeBack()}>Take the approval back</button></div>
       </section>
     );
