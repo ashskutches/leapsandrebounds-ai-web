@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { api, errorText, post } from "@/app/lib/api";
 import { SOUND_MAX, going, type Answer, type MakingCard, type SoundKind } from "../making";
 import { perVideo } from "./perVideo";
-import { LOCAL, activeVideo, save, readOpen } from "./useVideoDraft";
+import { LOCAL, activeVideo, readOpen, save, setApproval } from "./useVideoDraft";
 
 interface Work { card: MakingCard | null; busy: boolean; error: string | null }
 const work = perVideo<Work>({ card: null, busy: false, error: null });
@@ -13,10 +13,15 @@ export const useMakingWork = work.use;
 const POLL_MS = 3_000, HIDDEN_MS = 20_000;
 const at = (key: string) => `/admin/studio/videos/${key}/make`;
 
+/** A finished video opens the editor at once, without waiting for the next save to say so. */
+function opened(key: string, { make }: MakingCard) {
+  const { approval } = readOpen(key);
+  if (approval && !approval.made && make?.current && make.status === "done") setApproval(key, { ...approval, started: true, made: true });
+}
 async function ask(key: string, call: () => Promise<MakingCard>, fallback: string) {
   if (work.get(key).busy) return;
   work.set(key, { ...work.get(key), busy: true, error: null });
-  try { work.set(key, { card: await call(), busy: false, error: null }); }
+  try { const card = await call(); work.set(key, { card, busy: false, error: null }); opened(key, card); }
   catch (err) { work.set(key, { ...work.get(key), busy: false, error: errorText(err, fallback) }); }
 }
 /** Pays, up to the price that was approved. Only ever called from a button. Pressed twice, it is one video. */
@@ -58,7 +63,7 @@ export function useFollowMaking() {
       const now = work.get(key);
       // An answer that was asked for before a press must not take the place of the press's own.
       if (!now.busy && (!now.card || going(now.card.make))) {
-        try { const card = await api<MakingCard>(at(key), { cache: "no-store" }); if (!dead && !work.get(key).busy) work.set(key, { ...work.get(key), card, ...(now.card ? {} : { error: null }) }); }
+        try { const card = await api<MakingCard>(at(key), { cache: "no-store" }); if (!dead && !work.get(key).busy) { work.set(key, { ...work.get(key), card, ...(now.card ? {} : { error: null }) }); opened(key, card); } }
         catch (err) { if (!dead && !work.get(key).card) work.set(key, { ...work.get(key), error: errorText(err, "The video could not be read.") }); }
       }
       if (!dead) again();

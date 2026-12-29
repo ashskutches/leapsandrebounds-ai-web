@@ -25,7 +25,7 @@ export const STEPS: readonly Step[] = [
   { id: "previews", label: "Previews", blurb: "See six images in the order of the video, before paying for any video.", title: "See six preview images", intro: "Always six, in the order of the video. This is where you judge if it is on the right track." },
   { id: "decision", label: "Decision", blurb: "Approve the previews, or say what to change.", title: "Approve or reject", intro: "Video is only made after you approve, with the price shown first." },
   { id: "video", label: "Video", blurb: "Approved previews become moving shots, each checked against the real product.", title: "The video is made", intro: "It takes a few minutes and runs in the background. You can close the page." },
-  { id: "edit", label: "Edit", blurb: "Trim, reorder and change the captions, voice and music.", title: "Edit your video", intro: "The video opens already cut together, with captions, voice and music in place." },
+  { id: "edit", label: "Edit", blurb: "Trim, reorder and change the captions, voice and music.", title: "Edit your video", intro: "The video opens already cut together, with captions, voice and music in place. Editing is free." },
   { id: "export", label: "Export", blurb: "Check the score, then download every shape with its post text.", title: "Score, export and use it", intro: "One last look, then download. Nothing is posted without a person approving it." },
 ];
 

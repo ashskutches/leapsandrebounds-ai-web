@@ -334,6 +334,13 @@
 .mk-ask { display: grid; gap: var(--s-3); justify-items: start; font-size: var(--text-sm); }
 .mk-hint { color: var(--ink-3); font-size: var(--text-xs); }
 
+/* Step 7: the editor, and the file made from it */
+.ed { display: grid; gap: var(--s-4); }
+.ed .notice { flex-wrap: wrap; align-items: center; }
+.ed .notice > span { flex: 1 1 260px; }
+.ed-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.ed-foot p { max-width: 640px; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.5; }
+
 /* Below this eight cards would be unreadable, so the row scrolls. */
 @container vs (max-width: 799px) {
   .vs-cards { overflow-x: auto; min-height: 0; padding: var(--s-1) var(--s-1) var(--s-3); scrollbar-width: thin; }

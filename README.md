@@ -47,8 +47,10 @@ src/
     studio.css             Image Studio and the canvas editor
     batches.css            the batch list, rounds, competitor research
     videos.css             Video Studio: the step cards and the open step
+    video-editor.css       the video editor
   components/AppShell.tsx  logo, navigation, who is signed in
   components/Dialog.tsx    the one dialog: focus, Escape, unsaved changes
+  components/video-editor/ the video editor, for any page (see below)
   app/
     (auth)/login/          the sign-in screen
     (app)/dashboard/       the dashboard
@@ -60,6 +62,30 @@ src/
     api/bot/[...path]/     the server-side proxy to the API
     lib/                   session, Discord, access rules, the API helper
 ```
+
+## The video editor
+
+`components/video-editor` is one component with no knowledge of the page it is on. It uses no
+packages beyond React.
+
+```tsx
+import { VideoEditor, newProject } from "@/components/video-editor";
+
+<VideoEditor
+  key={video.id}                     // another key opens another project
+  media={files}                      // { id, kind: "video" | "image" | "audio", name, url, seconds }
+  project={saved ?? newProject("9:16", files)}
+  onSave={project => save(project)}  // a second after the last change; throw when it failed
+  onUpload={file => store(file)}     // returns the stored file as media; without it, no files can be added
+  onExport={project => make(project)} // makes the final file; without it, there is no Export button
+  exportName="Make the video"        // what that button says
+/>
+```
+
+The project is one JSON document (`project.ts`) that holds ids and never addresses. The editor does
+not make the MP4 itself: whatever does has to follow the same rules as `Stage.tsx`. For Video Studio's
+step 7 that is `utils/video-studio/edit/render.ts` in the API: change both together. To try it with
+your own files, open `/videos/editor` under `npm run dev`; that page does not exist in production.
 
 ## Rules
 

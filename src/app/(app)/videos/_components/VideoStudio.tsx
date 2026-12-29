@@ -24,12 +24,13 @@ import ChoicesStep from "./choices/ChoicesStep";
 import DecisionStep from "./decision/DecisionStep";
 import PreviewsStep from "./previews/PreviewsStep";
 import PromptStep from "./prompt/PromptStep";
+import EditStep from "./edit/EditStep";
 import VideoStep from "./video/VideoStep";
 import ScenarioStep from "./scenario/ScenarioStep";
 import StepCards from "./StepCards";
 import StepPanel from "./StepPanel";
 
-const DECISION = stepIndex("decision"), VIDEO = stepIndex("video");
+const DECISION = stepIndex("decision"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit");
 
 export default function VideoStudio() {
   const draft = useVideoDraft();
@@ -85,7 +86,7 @@ export default function VideoStudio() {
   const look = versionOf(draft)?.checks.filter(c => c.ok === false).length ?? 0;
   const promptNote = busy ? "Working on the words" : promptMissing(draft) ?? (look ? `Ready, but ${look === 1 ? "one check needs" : `${look} checks need`} a look` : "Ready for the previews");
   const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : current === 2 ? promptNote
-    : current === 3 ? previewsMissing(draft, input) ?? (draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Ready for your decision") : current === DECISION ? (approval?.holds ? "Approved" : previewsMissing(draft, input) ?? "Waiting for your yes or no") : current === VIDEO ? makingNote(making.card?.make) : "";
+    : current === 3 ? previewsMissing(draft, input) ?? (draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Ready for your decision") : current === DECISION ? (approval?.holds ? "Approved" : previewsMissing(draft, input) ?? "Waiting for your yes or no") : current === VIDEO ? makingNote(making.card?.make) : current === EDIT ? "Every change is saved by itself" : "";
   // What is open here may still be held back by something on this step: words being written, or pictures that no longer match.
   const held = (current === 2 && !!busy) || (current === 3 && !!previewsMissing(draft, input));
   const go = current === 1 && !toWrite ? "Next: Prompt" : current === 2 && !toMake ? "Next: Previews" : current === DECISION && approval?.holds && !approval.started ? "Make my video" : undefined;
@@ -103,6 +104,7 @@ export default function VideoStudio() {
           : current === 3 ? <PreviewsStep draft={draft} people={people} />
           : current === DECISION ? <DecisionStep key={draft.versionAt} draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onPreviews={() => walk(DECISION - 1)} />
           : current === VIDEO ? <VideoStep draft={draft} onDecision={() => walk(DECISION)} />
+          : current === EDIT ? <EditStep />
           : <div className="empty">This step is not ready yet.</div>}
       </StepPanel>
     </div>
