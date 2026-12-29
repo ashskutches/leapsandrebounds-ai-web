@@ -8,7 +8,7 @@ import { startJob, takeJob, type Job } from "../previews";
 import { promptInput, versionOf } from "../prompt";
 import { followJob } from "./followJob";
 import { perVideo } from "./perVideo";
-import { LOCAL, activeVideo, changeDraft, readDraft } from "./useVideoDraft";
+import { activeVideo, changeDraft, readDraft, videoIdOf } from "./useVideoDraft";
 
 interface Work { job: Job | null; error: string | null }
 const IDLE: Work = { job: null, error: null };
@@ -33,15 +33,15 @@ const follow = (key: string, id: string, first?: Job) => followJob<Job>({
 });
 
 /** Pays for the pictures in `only`. The others stay, and the new ones are made to match them. Only ever called from a button. */
-export async function makePreviews(only: readonly number[], people: readonly { id: string }[]) {
-  const key = activeVideo(), d = readDraft(key), v = versionOf(d), input = promptInput(d, colorOf(d), people);
+export async function makePreviews(only: readonly number[], people: readonly { id: string }[], { key = activeVideo(), fix = "" }: { key?: string; /** What was wrong with the last ones. */ fix?: string } = {}) {
+  const d = readDraft(key), v = versionOf(d), input = promptInput(d, colorOf(d), people);
   if (d.previews.job || !v || !input || !only.length) return;
   const id = newId();
   changeDraft(now => startJob(now, id, input, only), key);
   work.set(key, IDLE);
   try {
     const job = await post<Job>(path, {
-      id, ...input, only, ...(key === LOCAL ? {} : { video_id: key }), look: v.look ?? "", beats: v.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })),
+      id, ...input, only, ...videoIdOf(key), ...(fix ? { fix } : {}), look: v.look ?? "", beats: v.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })),
       keep: d.previews.shots.flatMap((s, i) => (s && !only.includes(i + 1) ? [{ n: i + 1, url: s.url }] : [])),
     });
     void follow(key, id, job);

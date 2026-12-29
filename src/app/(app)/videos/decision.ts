@@ -1,0 +1,50 @@
+/**
+ * Step 5: yes at a price, or no with three quick answers. No network and no React.
+ * The API holds the prices and the approval; the page only shows them.
+ */
+import type { VideoDraft } from "./draft.ts";
+import { allMade } from "./previews.ts";
+
+/** The same ids as the API (utils/video-studio/schema.ts). */
+export const WRONG = [{ id: "person", label: "The person" }, { id: "place", label: "The place" }, { id: "light", label: "The light or mood" }, { id: "angle", label: "The camera angle" }, { id: "product", label: "The rebounder" }, { id: "story", label: "The story" }] as const;
+export const INSTEAD = [{ id: "brighter", label: "Brighter" }, { id: "warmer", label: "Warmer" }, { id: "energy", label: "More energy" }, { id: "calmer", label: "Calmer" }, { id: "closer", label: "Closer to the rebounder" }, { id: "room", label: "More of the room" }] as const;
+export const NOTE_MAX = 300;
+
+export interface Answers { wrong: string[]; instead: string[]; note: string; /** Pictures 1 to 5. None is all of them. */ images: number[] }
+export interface Direction { title: string; what: string }
+
+export interface Quote {
+  model: string; label: string; hint: string; length: number; shots: number; seconds: number; stills: number;
+  lines: { label: string; usd: number }[]; estimate_usd: number; max_usd: number; refused: string | null;
+}
+export interface Approval {
+  id: string; model: string; shots: number; seconds: number; estimate_usd: number; max_usd: number; approved_by: string | null; created_at: string;
+  /** False once anything it covers was changed. The database decides. */ holds: boolean;
+}
+export const money = (usd: number) => `$${usd.toFixed(2)}`;
+
+/** The rejections in a row that led to the version in use, oldest first. A version written some other way starts again from none. */
+export function rejections(d: VideoDraft): Answers[] {
+  const out: Answers[] = [];
+  for (let i = d.versionAt; i >= 0; i--) {
+    const v = d.versions[i]!;
+    if (v.answers) out.unshift(v.answers);
+    else if (v.by === "claude") break;
+  }
+  return out;
+}
+
+const names = (list: readonly { id: string; label: string }[], ids: string[]) => list.filter(x => ids.includes(x.id)).map(x => x.label.toLowerCase()).join(", ");
+/** The answers in one line, for the picture maker. */
+export const inWords = (a: Answers): string => [
+  a.wrong.length ? `Not right: ${names(WRONG, a.wrong)}.` : "", a.instead.length ? `Wanted instead: ${names(INSTEAD, a.instead)}.` : "", a.note.trim(),
+].filter(Boolean).join(" ").slice(0, 500);
+
+/** The furthest step: making the video opens with an approval that still holds, and what comes after needs the video. */
+export const reachDecided = (d: VideoDraft, open: number, decision: number, approval: Approval | null) => (open < decision ? open : approval?.holds && allMade(d) ? decision + 1 : decision);
+
+const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+export function parseAnswers(raw: unknown): Answers | null {
+  const a = raw as Partial<Answers> | null;
+  return a && typeof a === "object" ? { wrong: words(a.wrong), instead: words(a.instead), note: typeof a.note === "string" ? a.note : "", images: (Array.isArray(a.images) ? a.images : []).filter(n => Number.isInteger(n) && n >= 1 && n <= 5) } : null;
+}

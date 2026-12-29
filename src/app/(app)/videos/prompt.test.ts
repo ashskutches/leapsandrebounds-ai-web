@@ -8,7 +8,7 @@ const people = [{ id: "2" }, { id: "1" }];
 const beat = (seconds: number): Beat => ({ name: "Hook", shows: "A room.", caption: "Hi", says: "", camera: "still", seconds });
 const start = (choices: Partial<Choices> = {}): VideoDraft => ({ ...EMPTY, start: "scene", scene: "deck", choices: { ...DEFAULTS, ...choices } });
 const input = (d: VideoDraft) => promptInput(d, colorOf(d), people)!;
-const written = (d: VideoDraft, prompt = "First."): Version => ({ id: "v", by: "claude", input: input(d), prompt, scriptFor: prompt, beats: [3, 3, 2, 3, 2, 2].map(beat), checks: [{ id: "voice", ok: true, note: "" }], reviewed: true });
+const written = (d: VideoDraft, prompt = "First."): Version => ({ id: "v", by: "claude", input: input(d), prompt, scriptFor: prompt, beats: [3, 3, 2, 3, 2, 2].map(beat), checks: [{ id: "voice", ok: true, note: "" }], reviewed: true, answers: null });
 
 test("choices are sent as ids, with the default person named", () => {
   const i = input(start());

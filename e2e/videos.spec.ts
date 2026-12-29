@@ -48,6 +48,12 @@ async function writePrompt(page: Page) {
   await page.getByRole("button", { name: "Write my prompt" }).click();
   await expect(page.getByRole("button", { name: "Show me 6 previews" })).toBeEnabled();
 }
+const line = (label: string, usd: number) => ({ label, usd });
+/** The price, by model. */
+const fakeQuote = (page: Page) => page.route("**/api/bot/admin/studio/videos/quote?*", r => r.fulfill({ json: { default: "kling-4.5", models: [
+  { model: "kling-4.5", label: "Best quality", hint: "Each shot is made as a cheap draft first.", length: 15, shots: 4, seconds: 13, stills: 0, lines: [line("Drafts to check first", 0.64), line("4 moving shots, 13 seconds", 2.56), line("Checks against the real product", 0.6), line("Voice", 0.02), line("Music", 0.04)], estimate_usd: 3.86, max_usd: 4.5, refused: null },
+  { model: "kling-3.0-pro", label: "Lower cost", hint: "Straight to the final shot.", length: 15, shots: 4, seconds: 13, stills: 0, lines: [line("4 moving shots, 13 seconds", 1.25), line("Voice", 0.02)], estimate_usd: 1.71, max_usd: 2.1, refused: null },
+] } }));
 /** The server making the picture of a person's own scenario. Returns what was asked for. */
 async function fakePictures(page: Page) {
   const asked: { id: string; idea: string; color: string; who: object }[] = [];
@@ -344,6 +350,76 @@ test("six previews are made once, one can be marked and made again, and the rest
   expect(asked[2]!.beats[1]!.shows).toBe("Another moment by the window.");
 });
 
+test("a no asks three questions, a second one gets three other ways, and only what was marked is made again", async ({ page }) => {
+  test.setTimeout(150_000);
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  const wrote = await fakeWriter(page), asked = await fakePreviews(page);
+  await fakeQuote(page);
+  const said: Record<string, any>[] = [];
+  const names = ["Hook", "First bounce", "Soft landing", "The room", "The feeling", "End card"], seconds = [3, 3, 2, 3, 2, 2];
+  await page.route("**/api/bot/admin/studio/videos/reject", r => {
+    const b = r.request().postDataJSON(); said.push(b);
+    return r.fulfill({ json: { prompt: "A warmer evening.", look: b.look, reviewed: true, checks: [], beats: names.map((name, i) => ({ ...b.beats[i], name, seconds: seconds[i], ...(b.answers.images.includes(i + 1) ? { shows: "Warm lamps are on." } : {}) })) } });
+  });
+  await page.route("**/api/bot/admin/studio/videos/directions", r => { said.push(r.request().postDataJSON()); return r.fulfill({ json: { directions: [1, 2, 3].map(n => ({ title: `Way ${n}`, what: `We see something else first, number ${n}. Then it goes on another way.` })) } }); });
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await writePrompt(page);
+  await page.getByRole("button", { name: "Show me 6 previews" }).click();
+  const note = page.locator(".vs-note"), decide = page.getByRole("button", { name: "Next: Decision" });
+  await expect(decide).toBeEnabled({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Something is wrong with image 2" }).click();
+  await decide.click();
+
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Approve or reject");
+  await expect(page.locator(".dc-price")).toContainText("Never more than$4.50");
+  await page.getByRole("button", { name: /^Lower cost/ }).click();
+  await expect(page.locator(".dc-price")).toContainText("Never more than$2.10");
+  // Without saving there is nowhere to keep an approval, and the video step stays shut.
+  await expect(page.getByRole("button", { name: /^Yes, approve/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next: Video" })).toBeDisabled();
+  await page.waitForTimeout(600); // the cards finish growing
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+
+  // The image that was marked is chosen already.
+  await page.getByRole("button", { name: "No, something is not right" }).click();
+  await expect(page.getByRole("button", { name: "2. First bounce" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "The light or mood" }).click();
+  await page.getByRole("button", { name: "Warmer" }).click();
+  await page.getByLabel("Or say it in your own words").fill("like early evening");
+  await page.waitForTimeout(400); // the chips finish changing colour
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-no.png`, fullPage: true });
+  await page.getByRole("button", { name: "Make 1 new preview" }).click();
+  await expect(page).toHaveURL(/step=previews/);
+  await expect(note).toHaveText("Ready for your decision", { timeout: 20_000 });
+  expect(said[0]!.answers).toEqual({ wrong: ["light"], instead: ["warmer"], note: "like early evening", images: [2] });
+  expect(asked[1]).toMatchObject({ only: [2], fix: "Not right: the light or mood. Wanted instead: warmer. like early evening" });
+  expect(asked[1]!.keep.map(k => k.n)).toEqual([1, 3, 4, 5]);
+
+  // Twice in a row: something else is offered.
+  await decide.click();
+  await page.getByRole("button", { name: "No, something is not right" }).click();
+  await expect(page.getByText("None chosen, so all five are made again.")).toBeVisible();
+  await page.getByRole("button", { name: "The story" }).click();
+  await page.getByRole("button", { name: "Show me three other ways" }).click();
+  await expect(page.getByRole("heading", { name: "Three other ways to tell it" })).toBeVisible();
+  expect(said[1]!.rejected.map((x: any) => x.wrong)).toEqual([["light"], ["story"]]);
+  expect(asked).toHaveLength(2);
+  await page.waitForTimeout(400);
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-ways.png`, fullPage: true });
+  await page.getByRole("button", { name: /^Way 2/ }).click();
+  await expect(note).toHaveText("Ready for your decision", { timeout: 40_000 });
+  expect(wrote.at(-1)).toMatchObject({ mode: "write", direction: "Way 2. We see something else first, number 2. Then it goes on another way." });
+  expect(asked[2]!.only).toEqual([1, 2, 3, 4, 5]);
+  // A new way of telling it starts the count again.
+  await decide.click();
+  await page.getByRole("button", { name: "No, something is not right" }).click();
+  await expect(page.getByRole("button", { name: "Make 5 new previews" })).toBeVisible();
+});
+
 test("the free preview plays through and can be moved by hand", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
@@ -534,7 +610,8 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await page.goto("/videos");
     await page.getByRole("button", { name: /Living room/ }).click();
     const sizes: string[] = [];
-    for (const step of ["scenario", "choices", "prompt", "previews"]) {
+    await fakeQuote(page);
+    for (const step of ["scenario", "choices", "prompt", "previews", "decision"]) {
       if (step === "prompt") { await fakeWriter(page); await writePrompt(page); await page.evaluate(() => window.scrollTo(0, 0)); }
       if (step === "previews") {
         await fakePreviews(page, [2]);
@@ -611,6 +688,45 @@ test.describe("saved videos", () => {
     await other.getByRole("link", { name: "Continue: Evening on the deck" }).click();
     await other.getByRole("button", { name: "Back" }).click();
     await expect(other.getByLabel("Your prompt")).toHaveValue("My own words.");
+    await other.context().close();
+  });
+
+  test("an approval is kept, covers exactly what is there, and is asked for again after a change", async ({ page, browser }) => {
+    test.setTimeout(150_000);
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    await writePrompt(page);
+    await page.getByRole("button", { name: "Show me 6 previews" }).click();
+    await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Next: Decision" }).click();
+    const yes = page.getByRole("button", { name: /^Yes, approve up to \$/ }), video = page.getByRole("button", { name: "Next: Video" });
+    await expect(video).toBeDisabled();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-price.png`, fullPage: true });
+    await yes.click();
+    await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
+    await expect(video).toBeEnabled();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-approved.png`, fullPage: true });
+    expect(await sql(page, "select model, shots, seconds, approved_by, cardinality(preview_ids) n, revoked_at from studio_video_approvals")).toEqual([{ model: "kling-4.5", shots: 4, seconds: 13, approved_by: "saver", n: 5, revoked_at: null }]);
+
+    // A colleague sees it, and a changed word on screen undoes it for both.
+    const other = await (await browser.newContext()).newPage();
+    await signIn(other, "colleague");
+    await other.goto(page.url());
+    await expect(other.locator(".dc-ask")).toContainText("Approved by saver");
+    await other.goto(page.url().replace("step=decision", "step=prompt"));
+    await other.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("New words");
+    await saved(other);
+    await expect(other.locator(".vs-card").nth(5)).toBeDisabled();
+    await page.reload();
+    await expect(page.locator(".dc-ask")).toContainText("Something was changed after saver approved this video");
+    await expect(video).toBeDisabled();
+    await yes.click();
+    await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
+    await page.getByRole("button", { name: "Take the approval back" }).click();
+    await expect(yes).toBeVisible();
+    await expect(video).toBeDisabled();
     await other.context().close();
   });
 

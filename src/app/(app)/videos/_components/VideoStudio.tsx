@@ -10,31 +10,42 @@ import { TTL, invalidate, useCached } from "@/app/lib/api";
 import type { Avatar } from "../../studio/lib";
 import { missing } from "../choices";
 import { colorOf, reach, scenarioMissing, scenarioName, summary } from "../draft";
+import { reachDecided } from "../decision";
 import { MADE, NUMBERS, notMade, previewsMissing } from "../previews";
 import { needsWriting, promptInput, promptMissing, versionOf } from "../prompt";
 import { STEPS, stepIndex } from "../steps";
 import { useFollowOwnPicture } from "../_hooks/useOwnPicture";
 import { makePreviews, useFollowPreviews } from "../_hooks/usePreviewWork";
 import { askForPrompt, usePromptWork } from "../_hooks/usePromptWork";
-import { readDraft, useVideoDraft } from "../_hooks/useVideoDraft";
+import { activeVideo, readDraft, readOpen, useOpenVideo, useVideoDraft } from "../_hooks/useVideoDraft";
 import ChoicesStep from "./choices/ChoicesStep";
+import DecisionStep from "./decision/DecisionStep";
 import PreviewsStep from "./previews/PreviewsStep";
 import PromptStep from "./prompt/PromptStep";
 import ScenarioStep from "./scenario/ScenarioStep";
 import StepCards from "./StepCards";
 import StepPanel from "./StepPanel";
 
+const DECISION = stepIndex("decision");
+
 export default function VideoStudio() {
   const draft = useVideoDraft();
   const asked = stepIndex(useSearchParams().get("step"));
-  const last = reach(draft, STEPS.length);
+  const { approval } = useOpenVideo(), last = reachDecided(draft, reach(draft, STEPS.length), DECISION, approval);
   const current = Math.min(asked, last);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
 
-  // A link to a step that is not open yet lands on the first one, and stays there when a scenario is chosen.
+  // A link to a step that is not open yet lands on the first one. A step that closes while it is
+  // open, such as the decision once new pictures are on their way, leaves the person at the last open one.
+  const arrived = useRef(false);
   useEffect(() => {
-    if (asked > reach(readDraft(), STEPS.length)) window.history.replaceState(null, "", `?step=${STEPS[0]!.id}`);
+    const open = reachDecided(readDraft(), reach(readDraft(), STEPS.length), DECISION, readOpen(activeVideo()).approval);
+    if (asked > open) {
+      if (arrived.current) moveFocus.current = true;
+      window.history.replaceState(null, "", `?step=${STEPS[arrived.current ? open : 0]!.id}`);
+    }
+    arrived.current = true;
   }, [asked, last]);
 
   const open = (index: number) => {
@@ -70,7 +81,7 @@ export default function VideoStudio() {
   const look = versionOf(draft)?.checks.filter(c => c.ok === false).length ?? 0;
   const promptNote = busy ? "Working on the words" : promptMissing(draft) ?? (look ? `Ready, but ${look === 1 ? "one check needs" : `${look} checks need`} a look` : "Ready for the previews");
   const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : current === 2 ? promptNote
-    : current === 3 ? previewsMissing(draft, input) ?? (draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Ready for your decision") : "";
+    : current === 3 ? previewsMissing(draft, input) ?? (draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Ready for your decision") : current === DECISION ? (approval?.holds ? "Approved" : previewsMissing(draft, input) ?? "Waiting for your yes or no") : "";
   // What is open here may still be held back by something on this step: words being written, or pictures that no longer match.
   const held = (current === 2 && !!busy) || (current === 3 && !!previewsMissing(draft, input));
   const go = current === 1 && !toWrite ? "Next: Prompt" : current === 2 && !toMake ? "Next: Previews" : undefined;
@@ -86,6 +97,7 @@ export default function VideoStudio() {
           : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} />
           : current === 2 ? <PromptStep draft={draft} people={people} />
           : current === 3 ? <PreviewsStep draft={draft} people={people} />
+          : current === DECISION ? <DecisionStep key={draft.versionAt} draft={draft} people={people} onPreviews={() => walk(DECISION - 1)} />
           : <div className="empty">This step is not ready yet.</div>}
       </StepPanel>
     </div>

@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { inWords, parseAnswers, reachDecided, rejections, type Answers, type Approval } from "./decision.ts";
+import { EMPTY, colorOf, type VideoDraft } from "./draft.ts";
+import { addVersion, editPrompt, promptInput, type Beat, type Version } from "./prompt.ts";
+
+const base: VideoDraft = { ...EMPTY, start: "scene", scene: "deck" };
+const beats = [3, 3, 2, 3, 2, 2].map((seconds): Beat => ({ name: "Hook", shows: "A room.", caption: "", says: "", camera: "still", seconds }));
+const version = (answers: Answers | null = null): Version => ({ id: "v", by: "claude", input: promptInput(base, colorOf(base), [])!, prompt: "P", scriptFor: "P", beats, checks: [], reviewed: true, answers });
+const no = (wrong: string): Answers => ({ wrong: [wrong], instead: [], note: "", images: [] });
+
+test("rejections in a row are counted through edits by hand, and end with a fresh start", () => {
+  let d = addVersion(addVersion(base, version()), version(no("light")));
+  assert.deepEqual(rejections(d), [no("light")]);
+  // An edit is not another rejection.
+  d = editPrompt(d, "Mine");
+  assert.equal(d.versions.length, 3);
+  assert.equal(rejections(d).length, 1);
+  d = addVersion(d, version(no("place")));
+  assert.deepEqual(rejections(d).map(a => a.wrong[0]), ["light", "place"]);
+  assert.deepEqual(rejections(addVersion(d, version())), []);
+});
+
+test("the answers become one line, whatever was skipped", () => {
+  assert.equal(inWords({ wrong: ["light", "angle"], instead: ["warmer"], note: " softer ", images: [2] }), "Not right: the light or mood, the camera angle. Wanted instead: warmer. softer");
+  assert.equal(inWords({ wrong: [], instead: [], note: "", images: [] }), "");
+  assert.deepEqual(parseAnswers({ wrong: ["light", 3], images: [2, 9] }), { wrong: ["light"], instead: [], note: "", images: [2] });
+  assert.equal(parseAnswers(undefined), null);
+});
+
+test("the video step opens only with an approval that still holds", () => {
+  const shot = { url: "/1", score: null, ok: true, note: "", made: "k" }, made = { ...base, previews: { ...base.previews, shots: [shot, shot, shot, shot, shot] } };
+  const yes = { holds: true } as Approval;
+  assert.equal(reachDecided(made, 7, 4, null), 4);
+  assert.equal(reachDecided(made, 7, 4, yes), 5);
+  assert.equal(reachDecided(made, 7, 4, { ...yes, holds: false }), 4);
+  assert.equal(reachDecided(made, 2, 4, yes), 2);
+  assert.equal(reachDecided({ ...made, previews: { ...made.previews, job: { id: "j", keys: {} } } }, 7, 4, yes), 4);
+});

@@ -259,6 +259,27 @@
   .vs-cards > li:not(.is-current) strong { font-size: var(--text-xs); }
   .vs-card-text small { min-width: 0; }
 }
+/* Step 5: the decision */
+.dc-six { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-2); max-width: 720px; margin: 0; padding: 0; list-style: none; }
+.dc-six .pv-img { border-radius: var(--r-md); border: 1px solid var(--line); }
+.dc-ask { display: grid; gap: var(--s-4); max-width: 720px; }
+.dc-ask > p { margin-top: calc(-1 * var(--s-2)); color: var(--ink-2); font-size: var(--text-sm); }
+.dc-ask > p.dc-hint { color: var(--ink-3); }
+.dc-ask h4 { margin: 0; font-size: var(--text-md); font-weight: 700; }
+.dc-models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+.dc-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
+.dc-ways .tile span { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; }
+.dc-price { display: grid; gap: var(--s-2); margin: 0; padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--text-sm); }
+.dc-price.skeleton { height: 180px; }
+.dc-price > div { display: flex; justify-content: space-between; gap: var(--s-4); }
+.dc-price dt { color: var(--ink-2); }
+.dc-price dd { margin: 0; font-variant-numeric: tabular-nums; }
+.dc-price .is-sum { font-weight: 700; }
+.dc-price .is-sum dt { color: var(--ink); }
+.dc-price div:not(.is-sum) + .is-sum { padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.dc-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.dc-wait { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--ink-2); font-size: var(--text-sm); }
+
 /* Below this eight cards would be unreadable, so the row scrolls. */
 @container vs (max-width: 799px) {
   .vs-cards { overflow-x: auto; min-height: 0; padding: var(--s-1) var(--s-1) var(--s-3); scrollbar-width: thin; }
@@ -270,7 +291,7 @@
   .scn-own { grid-template-columns: minmax(0, 1fr) minmax(0, 260px); }
   .pv-six[data-tall] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pv-play { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-  .pr-top { grid-template-columns: minmax(0, 1fr); }
+  .pr-top, .dc-ways { grid-template-columns: minmax(0, 1fr); }
   .pr-script { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chs-two, .chs-more-body, .chs-words { grid-template-columns: minmax(0, 1fr); }
 }
@@ -283,6 +304,9 @@
   .vs-panel > footer .btn-primary { flex: 1; }
   .pv-six, .pv-six[data-tall] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pr-script { grid-template-columns: minmax(0, 1fr); }
+  .dc-models, .dc-ways { grid-template-columns: minmax(0, 1fr); }
+  .dc-six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dc-row > .btn { flex: 1 1 100%; white-space: normal; height: auto; min-height: 44px; }
   .scn-own { grid-template-columns: minmax(0, 1fr); }
   .chs-own { flex-wrap: wrap; }
   .chs-own > div { flex-basis: 150px; }

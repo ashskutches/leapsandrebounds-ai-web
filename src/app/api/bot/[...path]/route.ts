@@ -164,6 +164,8 @@ const NOT_GUESTS: { pattern: RegExp; methods?: string[] }[] = [
     { pattern: /^admin\/studio\/batches\/[^/]+$/, methods: ["DELETE"] },
     // Video Studio: the same for a video.
     { pattern: /^admin\/studio\/videos\/[^/]+$/, methods: ["DELETE"] },
+    // Saying yes to what a video costs, and taking it back.
+    { pattern: /^admin\/studio\/videos\/[^/]+\/approval$/, methods: ["POST", "DELETE"] },
 ];
 
 /** The two board-wide ones above are owner-only despite living in that list. */

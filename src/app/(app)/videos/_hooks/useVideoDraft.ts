@@ -15,6 +15,7 @@ import { useSyncExternalStore } from "react";
 import { ApiError, api, del, errorText, patch, post } from "@/app/lib/api";
 import { newId } from "@/app/lib/new-id";
 import { stable } from "../../studio/batches";
+import type { Approval } from "../decision";
 import { EMPTY, parseDraft, type VideoDraft } from "../draft";
 import { copyDraft, describe, isEmpty, openDraft, type VideoCard } from "../saved";
 
@@ -27,8 +28,11 @@ export type SaveState = "new" | "saved" | "saving" | "unsaved" | "conflict" | "g
 export interface Open {
   key: string; draft: VideoDraft; name: string; version: number; onServer: boolean; archived: boolean; by: string | null;
   /** What the server has, to know whether there is anything to send. */ sent: string;
+  /** The last yes to this video, and whether it still covers what is here. */ approval: Approval | null;
   state: SaveState; error: string | null; /** The server refused these words, so sending them again would not help. */ refused: boolean;
 }
+/** An answer about one video. The approval is missing from an API from before step 5. */
+interface Saved { video: VideoCard; approval?: Approval | null }
 interface Copy { version: number; name: string; draft: VideoDraft; at: number; /** Never reached the server at all. */ fresh: boolean }
 
 const videos = new Map<string, Open>();
@@ -36,7 +40,7 @@ let active = LOCAL;
 const watching = new Set<() => void>();
 const tell = () => watching.forEach(f => f());
 const put = (key: string, change: Partial<Open>) => { const v = videos.get(key); if (v) { videos.set(key, { ...v, ...change }); tell(); } };
-const blank = (key: string): Open => ({ key, draft: EMPTY, name: "", version: 0, onServer: false, archived: false, by: null, sent: "", state: "new", error: null, refused: false });
+const blank = (key: string): Open => ({ key, draft: EMPTY, name: "", version: 0, onServer: false, archived: false, by: null, sent: "", approval: null, state: "new", error: null, refused: false });
 
 // ── This browser ─────────────────────────────────────────────────────────────
 
@@ -55,6 +59,10 @@ function get(key: string): Open {
   if (!v) { v = blank(key); if (key === LOCAL) v = { ...v, draft: openDraft(parseDraft(read(LOCAL_KEY))) }; videos.set(key, v); }
   return v;
 }
+/** For a request about this video, where videos are saved. */
+export const videoIdOf = (key: string) => (key === LOCAL ? {} : { video_id: key });
+export const readOpen = (key: string): Open => get(key);
+export const setApproval = (key: string, approval: Approval | null) => put(key, { approval });
 export const readDraft = (key = active): VideoDraft => get(key).draft;
 export function changeDraft(change: Partial<VideoDraft> | ((d: VideoDraft) => VideoDraft), key = active) {
   const v = get(key), draft = typeof change === "function" ? change(v.draft) : { ...v.draft, ...change };
@@ -108,15 +116,15 @@ export async function save(key = active): Promise<void> {
     put(key, { state: "saving" });
     const body = { name: v.name.trim(), meta: describe(v.draft), draft: v.draft };
     try {
-      const { video } = v.onServer ? await patch<{ video: VideoCard }>(`${path}/${key}`, { version: v.version, ...body }) : await post<{ video: VideoCard }>(path, { id: key, ...body });
-      put(key, { onServer: true, version: video.version, sent: sending, by: video.created_by, error: null, refused: false });
+      const { video, approval = null } = v.onServer ? await patch<Saved>(`${path}/${key}`, { version: v.version, ...body }) : await post<Saved>(path, { id: key, ...body });
+      put(key, { onServer: true, version: video.version, sent: sending, by: video.created_by, approval, error: null, refused: false });
       const now = get(key);
       if (pack(now) === sending) { drop(COPY + key); put(key, { state: "saved" }); } else { put(key, { state: "unsaved" }); later(key, SAVE_AFTER_MS); }
     } catch (err) {
       if (err instanceof ApiError && err.code === "studio_video_conflict") {
         // It may be our own save, whose answer never arrived. Then there is nobody to disagree with.
         const theirs = await fetchVideo(key).catch(() => null);
-        if (theirs && pack({ name: theirs.video.name, draft: theirs.draft }) === sending) { put(key, { version: theirs.video.version, sent: sending, state: "saved", error: null }); drop(COPY + key); }
+        if (theirs && pack({ name: theirs.video.name, draft: theirs.draft }) === sending) { put(key, { version: theirs.video.version, sent: sending, approval: theirs.approval, state: "saved", error: null }); drop(COPY + key); }
         else put(key, { state: "conflict" });
       } else if (v.onServer && err instanceof ApiError && err.status === 404) put(key, { state: "gone" });
       else {
@@ -130,8 +138,8 @@ export async function save(key = active): Promise<void> {
 }
 
 async function fetchVideo(id: string) {
-  const out = await api<{ video: VideoCard; draft: unknown }>(`${path}/${id}`, { cache: "no-store" });
-  return { video: out.video, draft: openDraft(out.draft) };
+  const out = await api<Saved & { draft: unknown }>(`${path}/${id}`, { cache: "no-store" });
+  return { video: out.video, draft: openDraft(out.draft), approval: out.approval ?? null };
 }
 
 // ── Opening ──────────────────────────────────────────────────────────────────
@@ -148,8 +156,8 @@ export async function openVideo(id: string, keep = true): Promise<void> {
   if (keep && known && known.onServer && !stopped(known) && (running.has(id) || known.state === "unsaved" || pack(known) !== known.sent)) { show(id); return; }
   const mine = keep ? readCopy(id) : null;
   try {
-    const { video, draft } = await fetchVideo(id), sent = pack({ name: video.name, draft });
-    const base: Open = { ...blank(id), draft, name: video.name, version: video.version, onServer: true, archived: !!video.archived_at, by: video.created_by, sent, state: "saved" };
+    const { video, draft, approval } = await fetchVideo(id), sent = pack({ name: video.name, draft });
+    const base: Open = { ...blank(id), draft, name: video.name, version: video.version, onServer: true, archived: !!video.archived_at, by: video.created_by, sent, approval, state: "saved" };
     if (mine && pack(mine) !== sent) {
       // Work this browser never got to save. Carry on from it, unless somebody else has saved since.
       const clash = mine.version !== video.version;
