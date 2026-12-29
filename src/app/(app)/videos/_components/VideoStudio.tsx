@@ -1,7 +1,7 @@
 "use client";
 /**
- * Video Studio: the heading, the stepper, a card for each step, and the open
- * step's panel under them. The open step is in the address (?step=prompt), so
+ * Video Studio: the heading, a card for each step, and the open step's
+ * panel under them. The open step is in the address (?step=prompt), so
  * refresh, Back and a shared link all keep the person's place.
  */
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +22,6 @@ import PromptStep from "./prompt/PromptStep";
 import ScenarioStep from "./scenario/ScenarioStep";
 import StepCards from "./StepCards";
 import StepPanel from "./StepPanel";
-import Stepper from "./Stepper";
 
 export default function VideoStudio() {
   const draft = useVideoDraft();
@@ -79,7 +78,6 @@ export default function VideoStudio() {
         <h1>Video Studio</h1>
         <p>From an idea to a finished video, one step at a time.</p>
       </header>
-      <Stepper current={current} last={last} onOpen={open} />
       <StepCards current={current} last={last} onOpen={open} />
       <StepPanel current={current} last={held ? current : last} headingRef={heading} onWalk={walk} note={note} go={go}>
         {current === 0 ? <ScenarioStep draft={draft} people={people} />

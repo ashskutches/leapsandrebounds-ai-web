@@ -46,7 +46,7 @@ src/
     app.css                the frame, the sign-in screen, the dashboard
     studio.css             Image Studio and the canvas editor
     batches.css            the batch list, rounds, competitor research
-    videos.css             Video Studio: the stepper, the step cards and the open step
+    videos.css             Video Studio: the step cards and the open step
   components/AppShell.tsx  logo, navigation, who is signed in
   components/Dialog.tsx    the one dialog: focus, Escape, unsaved changes
   app/

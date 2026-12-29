@@ -71,7 +71,7 @@ async function fakeApi(page: Page, features: { batches: boolean; research: boole
   await page.route("**/api/bot/admin/studio/inspiration", r => r.fulfill({ json: { note: NOTE } }));
 }
 
-test("the stepper, the cards and the panel move together, and the address keeps the place", async ({ page }) => {
+test("the cards and the panel move together, and the address keeps the place", async ({ page }) => {
   await signIn(page);
   await page.goto("/dashboard");
   await fakeApi(page, { batches: false, research: false });
@@ -104,7 +104,8 @@ test("the stepper, the cards and the panel move together, and the address keeps 
 
   await page.locator(".vs-card").nth(3).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("See six preview images");
-  await expect(page.locator(".vs-stepper [aria-current=step]")).toContainText("Previews");
+  await expect(page.locator(".vs-cards [aria-current=step]")).toContainText("Previews");
+  await expect(page.locator(".vs-cards .is-done")).toHaveCount(3);
   await page.reload();
   await expect(page.locator(".vs-cards .is-current")).toContainText("Previews");
   await page.goBack();
@@ -533,6 +534,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await page.route("**/api/bot/admin/studio/research/latest", r => r.fulfill({ json: { active: null, run: null, failed: null, usual: { seconds: 300 }, ready: true, missing: [], brands: [] } }));
     await page.goto("/videos");
     await page.getByRole("button", { name: /Living room/ }).click();
+    const sizes: string[] = [];
     for (const step of ["scenario", "choices", "prompt", "previews"]) {
       if (step === "prompt") { await fakeWriter(page); await writePrompt(page); await page.evaluate(() => window.scrollTo(0, 0)); }
       if (step === "previews") {
@@ -548,13 +550,14 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
       await page.waitForTimeout(600); // the cards finish growing
       const widths = await page.locator(".vs-cards > li").evaluateAll(els => els.map(e => e.getBoundingClientRect().width));
       expect(Math.max(...widths)).toBeGreaterThan(2 * Math.min(...widths));
+      const box = (await open.locator(".vs-card").boundingBox())!;
+      sizes.push(`${Math.round(box.width)} x ${Math.round(box.height)}`);
       expect(await sidewaysScroll(page)).toEqual([]);
       // On a laptop or wider all eight cards show at once, and no name is cut.
       if (width >= 1200) {
         expect(await page.locator(".vs-cards").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
         expect(await page.locator(".vs-card-text strong").evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent))).toEqual([]);
       }
-      expect(await page.locator(".vs-stepper").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
       expect(await accessibilityProblems(page, ".vs")).toEqual([]);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}.png` });
       if (process.env.SHOTS) {
@@ -563,5 +566,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
         await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}-end.png` });
       }
     }
+    // Every open card is as large as the first one.
+    expect(new Set(sizes).size, sizes.join(", ")).toBe(1);
   });
 }
