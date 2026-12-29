@@ -27,12 +27,13 @@ import DecisionStep from "./decision/DecisionStep";
 import PreviewsStep from "./previews/PreviewsStep";
 import PromptStep from "./prompt/PromptStep";
 import EditStep from "./edit/EditStep";
+import ExportStep from "./export/ExportStep";
 import VideoStep from "./video/VideoStep";
 import ScenarioStep from "./scenario/ScenarioStep";
 import Stepper from "./Stepper";
 import StepPanel from "./StepPanel";
 
-const PREVIEWS = stepIndex("previews"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit");
+const PREVIEWS = stepIndex("previews"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit"), EXPORT = stepIndex("export");
 
 export default function VideoStudio() {
   const draft = useVideoDraft();
@@ -103,7 +104,7 @@ export default function VideoStudio() {
     <div className="vs">
       <header className="vs-head"><h1>Video Studio</h1></header>
       <Stepper current={current} last={last} onOpen={open} />
-      <StepPanel current={current} last={held ? current : last} headingRef={heading} onWalk={walk} note={note} go={go}>
+      <StepPanel current={current} last={held ? current : last} headingRef={heading} onWalk={walk} note={note} go={go} skip={current === VIDEO && last >= EXPORT ? { label: "Skip editing", to: EXPORT } : undefined}>
         {current === 0 ? <ScenarioStep draft={draft} people={people} scenarios={scenarios} />
           : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onEdit={editPerson} />
           : current === 2 ? <PromptStep draft={draft} people={people} />
@@ -111,8 +112,8 @@ export default function VideoStudio() {
             <DecisionStep key={draft.versionAt} draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onSent={() => heading.current?.focus()} />
           </PreviewsStep>
           : current === VIDEO ? <VideoStep draft={draft} onDecision={() => walk(PREVIEWS)} />
-          : current === EDIT ? <EditStep />
-          : <div className="empty">This step is not ready yet.</div>}
+          : current === EDIT ? <EditStep onExport={() => walk(EXPORT)} />
+          : <ExportStep shape={draft.choices.shape} onEdit={() => walk(EDIT)} />}
       </StepPanel>
     </div>
   );

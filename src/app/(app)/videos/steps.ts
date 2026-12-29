@@ -24,8 +24,8 @@ export const STEPS: readonly Step[] = [
   { id: "prompt", label: "Prompt", blurb: "Read the prompt and the short script. Change anything you like.", title: "Review the prompt", intro: "The studio turns your choices into a clear prompt and a short script. You can change it, add to it, or ask for a new one.", go: "Show me 6 previews" },
   { id: "previews", label: "Previews", blurb: "See six images in the order of the video, then approve them or say what to change.", title: "See your previews and approve", intro: "Six images in the order of the video. The video is only made after you approve, with the price shown first." },
   { id: "video", label: "Video", blurb: "Your full video is made in one go and checked against the real product.", title: "The video is made", intro: "It takes a few minutes and runs in the background. You can close the page." },
-  { id: "edit", label: "Edit", blurb: "Trim, reorder and change the captions, voice and music.", title: "Edit your video", intro: "The video opens already cut together, with captions, voice and music in place. Editing is free." },
-  { id: "export", label: "Export", blurb: "Check the score, then download every shape with its post text.", title: "Score, export and use it", intro: "One last look, then download. Nothing is posted without a person approving it." },
+  { id: "edit", label: "Edit", blurb: "Trim, reorder and change the captions, voice and music.", title: "Edit your video", intro: "You can skip this step. The video opens already cut together, with captions, voice and music in place. Editing is free." },
+  { id: "export", label: "Export", blurb: "Watch it once more, then download it.", title: "Download your video", intro: "One last look, then download. Nothing is posted anywhere." },
 ];
 
 /** Approving had a step of its own. A link to it opens the previews, where it is now. */

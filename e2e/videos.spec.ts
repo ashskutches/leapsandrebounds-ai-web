@@ -882,8 +882,23 @@ test.describe("saved videos", () => {
     await film.evaluate(v => { (v as HTMLVideoElement).muted = true; return (v as HTMLVideoElement).play(); });
     await expect.poll(() => film.evaluate(v => (v as HTMLVideoElement & { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount), { timeout: 10_000 }).toBeGreaterThan(0);
     await film.evaluate(v => (v as HTMLVideoElement).pause());
-    const file = await other.request.get((await whole.getByRole("link", { name: "Download MP4" }).getAttribute("href"))!);
-    expect([file.status(), (await file.body()).subarray(4, 8).toString()]).toEqual([200, "ftyp"]);
+    const down = other.waitForEvent("download");
+    await whole.getByRole("button", { name: "Download MP4" }).click();
+    expect((await down).suggestedFilename()).toBe("leaps-and-rebounds-outdoors.mp4");
+    expect(fs.readFileSync(await (await down).path()).subarray(4, 8).toString()).toBe("ftyp");
+    // Nobody has to edit: the export is one press away, with the same video.
+    await other.getByRole("button", { name: "Skip editing" }).click();
+    await expect(other).toHaveURL(/step=export/);
+    const last = other.getByRole("region", { name: "Your video", exact: true });
+    await expect(last).toContainText("15 seconds, as it was made.");
+    const again = other.waitForEvent("download");
+    await last.getByRole("button", { name: "Download MP4" }).click();
+    await again;
+    expect(await accessibilityProblems(other, ".vs")).toEqual([]);
+    expect(await sql(other, "select id from studio_video_exports")).toEqual([]);
+    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/export-plain.png`, fullPage: true });
+    await other.goBack();
+    await expect(other).toHaveURL(/step=video/);
 
     // A track of one's own takes the place of the music, for nothing, and can be taken out again.
     const paid = async () => (await sql(other, "select sum(usd)::float n from studio_video_spend where kind = 'video'"))[0].n as number, before = await paid(), was = await film.getAttribute("src");
@@ -1002,16 +1017,35 @@ test.describe("saved videos", () => {
     await expect(page.locator(".ve-saved")).toHaveText("Saved", { timeout: 10_000 });
 
     const spent = (await sql(page, "select sum(usd)::float n from studio_video_spend"))[0].n;
-    await page.getByRole("button", { name: "Make the video" }).click();
-    const result = page.getByRole("region", { name: "Your edited video" }), film = result.locator("video");
-    await expect(film).toBeVisible({ timeout: 120_000 });
-    await expect(result).toContainText("14 seconds");
-    await expect(result).toContainText("This is your edit as it is now.");
+    // Straight on after a change that is not saved yet: it is waited for, and the file is made by itself.
+    await track(page, "Text").first().click();
+    await page.getByRole("textbox", { name: "Words" }).fill("Made for late evenings");
+    await page.getByRole("button", { name: "Next: Export" }).click();
+    await expect(page).toHaveURL(/step=export/);
+    const theirs = page.getByRole("region", { name: "Your video", exact: true });
+    await expect(theirs).toContainText("14 seconds, with your edits.", { timeout: 120_000 });
+    expect((await sql(page, "select project::text like '%Made for late evenings%' ok from studio_video_exports order by created_at desc limit 1"))[0].ok).toBe(true);
+    const down = page.waitForEvent("download");
+    await theirs.getByRole("button", { name: "Download MP4" }).click();
+    expect((await down).suggestedFilename()).toBe("leaps-and-rebounds-outdoors.mp4");
+    expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/export-edited.png`, fullPage: true });
+    await page.getByRole("button", { name: "Without edits" }).click();
+    await expect(theirs).toContainText("15 seconds, as it was made.");
+    const side = await page.context().newPage();
+    await side.setViewportSize({ width: 1440, height: 900 });
+    await side.goto(page.url());
+    const film = side.getByRole("region", { name: "Your video", exact: true }).locator("video");
+    await expect(film).toBeVisible({ timeout: 30_000 });
+    // Back in the editor, nothing stands under it but the way on.
+    await page.getByRole("button", { name: "Edit it" }).click();
+    await expect(time).toContainText("/ 0:14.0", { timeout: 30_000 });
+    await expect(page.locator(".ed video[controls]")).toHaveCount(0);
     expect((await sql(page, "select sum(usd)::float n from studio_video_spend"))[0].n).toBe(spent);
 
     // The file and the editor show the same picture at the same moment: words, crop, slow move and end card.
     // The bar at the bottom stays on the screen, and the corners are rounded: neither is in the picture.
-    await page.addStyleTag({ content: ".vs-panel > footer { position: static !important; } .mk-film video { border-radius: 0 !important; }" });
+    for (const p of [page, side]) await p.addStyleTag({ content: ".vs-panel > footer { position: static !important; } .mk-film video { border-radius: 0 !important; }" });
     const sharp = (await import("sharp")).default, small = (b: Buffer) => sharp(b).resize(90, 160, { fit: "fill" }).removeAlpha().raw().toBuffer();
     for (const at of [0.8, 3.2, 6, 9.5, 13]) {
       await page.keyboard.press("Escape");
@@ -1019,25 +1053,28 @@ test.describe("saved videos", () => {
       await ruler.focus(); await page.keyboard.press("Home");
       for (let i = 0; i < Math.floor(at); i++) await page.keyboard.press("Shift+ArrowRight");
       for (let i = 0; i < Math.round(at % 1 * 30); i++) await page.keyboard.press("ArrowRight");
+      await side.bringToFront();
       await film.evaluate((v, t) => new Promise<void>(done => { const el = v as HTMLVideoElement; el.controls = false; el.addEventListener("seeked", () => done(), { once: true }); el.currentTime = t + 0.01; }), at);
       await page.waitForTimeout(700);
-      const seen = await page.locator(".ve-frame").screenshot(), made = await film.screenshot(), [x, y] = await Promise.all([small(seen), small(made)]);
+      await side.bringToFront();
+      const made = await film.screenshot();
+      await page.bringToFront();
+      const seen = await page.locator(".ve-frame").screenshot(), [x, y] = await Promise.all([small(seen), small(made)]);
       let far = 0; for (let i = 0; i < x.length; i++) far += Math.abs(x[i]! - y[i]!);
       if (process.env.SHOTS) { fs.writeFileSync(`${process.env.SHOTS}/same-${at}-editor.png`, seen); fs.writeFileSync(`${process.env.SHOTS}/same-${at}-file.png`, made); }
       expect(far / x.length, `at ${at} seconds`).toBeLessThan(9);
     }
     await page.reload();
     await expect(time).toContainText("/ 0:14.0", { timeout: 30_000 });
-    await expect(film).toBeVisible();
+    await side.close();
 
     // A colleague changes it as well. Neither writes over the other.
     const other = await (await browser.newContext()).newPage();
     await signIn(other, "colleague");
     await other.goto(page.url());
-    await expect(track(other, "Text").first()).toHaveAccessibleName(/^Made for evenings/, { timeout: 30_000 });
+    await expect(track(other, "Text").first()).toHaveAccessibleName(/^Made for late evenings/, { timeout: 30_000 });
     await track(other, "Text").nth(1).click(); await other.keyboard.press("Delete");
     await expect(other.locator(".ve-saved")).toHaveText("Saved", { timeout: 10_000 });
-    await expect(other.getByRole("region", { name: "Your edited video" })).toContainText("You changed something since");
     await track(page, "Text").nth(2).click(); await page.keyboard.press("Delete");
     await expect(page.locator(".ed")).toContainText("Somebody else changed this edit.", { timeout: 10_000 });
     await page.getByRole("button", { name: "Load theirs" }).click();

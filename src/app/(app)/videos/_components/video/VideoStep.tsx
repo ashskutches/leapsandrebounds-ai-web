@@ -1,6 +1,6 @@
 "use client";
 /** Step 5: the approved story becomes one full video, checked against the real product. */
-import { AlertCircle, Check, Clapperboard, Download, Loader2, Play } from "lucide-react";
+import { AlertCircle, Check, Clapperboard, Loader2, Play } from "lucide-react";
 import { money } from "../../decision";
 import { colorOf, type VideoDraft } from "../../draft";
 import { allReady, going, isWhole } from "../../making";
@@ -8,6 +8,7 @@ import { versionOf } from "../../prompt";
 import { takeBack } from "../../_hooks/useDecision";
 import { startMaking, stopMaking, useFollowMaking, useMakingWork } from "../../_hooks/useMaking";
 import { useOpenVideo } from "../../_hooks/useVideoDraft";
+import DownloadButton from "../DownloadButton";
 import EndCard from "../previews/EndCard";
 import Player from "../previews/Player";
 import Shot from "./Shot";
@@ -59,7 +60,7 @@ export default function VideoStep({ draft, onDecision }: { draft: VideoDraft; on
                 <div className="pv-side"><h3>Your complete video</h3>
                   <p>{make.cut.seconds} seconds, with your captions, the end card{make.sound?.voice.state === "ready" ? ", the voice" : ""}{make.sound?.music.state === "ready" ? ", the music" : ""}.</p>
                   {make.note && <p>{make.note}</p>}
-                  {make.cut.download && <p><a className="btn btn-primary" href={make.cut.download} download><Download size={16} /> Download MP4</a></p>}
+                  {make.cut.download && <p><DownloadButton url={make.cut.download} /></p>}
                 </div>
               </div>
             ) : <Player title="Your complete video" beats={v.beats} shots={draft.previews.shots} color={colorOf(draft)} shape={draft.choices.shape} captions={draft.choices.captions}

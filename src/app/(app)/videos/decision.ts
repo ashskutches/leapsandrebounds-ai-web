@@ -42,8 +42,8 @@ export const inWords = (a: Answers): string => [
   a.wrong.length ? `Not right: ${names(WRONG, a.wrong)}.` : "", a.instead.some(x => x !== "other") ? `Wanted instead: ${names(INSTEAD, a.instead.filter(x => x !== "other"))}.` : "", a.note.trim(),
 ].filter(Boolean).join(" ").slice(0, 500);
 
-/** The furthest step, where `decision` is the step with the approval: making the video opens with an approval that still holds, and stays open once it was begun. The editor needs the finished video, and what comes after needs the editor. */
-export const reachDecided = (d: VideoDraft, open: number, decision: number, approval: Approval | null) => (open < decision ? open : !allMade(d) ? decision : approval?.made ? decision + 2 : approval?.holds || approval?.started ? decision + 1 : decision);
+/** The furthest step, where `decision` is the step with the approval: making the video opens with an approval that still holds, and stays open once it was begun. The editor and the export both need the finished video, and editing can be skipped. */
+export const reachDecided = (d: VideoDraft, open: number, decision: number, approval: Approval | null) => (open < decision ? open : !allMade(d) ? decision : approval?.made ? decision + 3 : approval?.holds || approval?.started ? decision + 1 : decision);
 
 const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 export function parseAnswers(raw: unknown): Answers | null {
