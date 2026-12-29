@@ -7,7 +7,7 @@ import { colorOf, ownPicture, type VideoDraft } from "../../draft";
 import { makeOwnPicture, useOwnPictureWork } from "../../_hooks/useOwnPicture";
 
 export default function OwnPictureNote({ draft, people }: { draft: VideoDraft; people: Avatar[] | undefined }) {
-  const { busy, error } = useOwnPictureWork();
+  const work = useOwnPictureWork(), { error } = work, busy = work.busy || !!draft.ownJob;
   const picture = draft.start === "own" ? ownPicture(draft) : undefined;
   if (!picture) return null;
   const color = colorOf(draft), { who } = draft.choices;
@@ -18,7 +18,7 @@ export default function OwnPictureNote({ draft, people }: { draft: VideoDraft; p
       <img src={picture.url} alt={picture.idea} />
       <div>
         <strong>Your scenario picture</strong>
-        <p role="status">{busy ? "Making it again. This takes a minute or two, so keep this tab open."
+        <p role="status">{busy ? "Making it again. This takes a minute or two, and you can close the page."
           : differs ? `It shows ${picture.color} and ${picture.whoName}. You have now chosen ${color} and ${whoName(who, people)}. You can update it, or leave it: only its place, light and mood are carried forward.`
           : "Its place, light and mood are carried forward to the next steps."}</p>
         {error && !busy && <p className="chs-own-error" role="alert"><AlertCircle size={14} /> {error}</p>}

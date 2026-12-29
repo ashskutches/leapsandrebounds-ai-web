@@ -13,6 +13,7 @@ import { colorOf, reach, scenarioMissing, scenarioName, summary } from "../draft
 import { MADE, NUMBERS, notMade, previewsMissing } from "../previews";
 import { needsWriting, promptInput, promptMissing, versionOf } from "../prompt";
 import { STEPS, stepIndex } from "../steps";
+import { useFollowOwnPicture } from "../_hooks/useOwnPicture";
 import { makePreviews, useFollowPreviews } from "../_hooks/usePreviewWork";
 import { askForPrompt, usePromptWork } from "../_hooks/usePromptWork";
 import { readDraft, useVideoDraft } from "../_hooks/useVideoDraft";
@@ -57,6 +58,7 @@ export default function VideoStudio() {
   const input = people ? promptInput(draft, colorOf(draft), people) : null;
   const toWrite = needsWriting(draft, input), toMake = notMade(draft).length === MADE && !draft.previews.job;
   useFollowPreviews(draft.previews.job?.id);
+  useFollowOwnPicture(draft.ownJob?.id);
   // Back and Next change what is under the button, so focus goes to the new step's heading.
   const walk = (index: number) => {
     moveFocus.current = true; open(index);

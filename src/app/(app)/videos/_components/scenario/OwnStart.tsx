@@ -12,7 +12,7 @@ import ProductCheck from "./ProductCheck";
 import Way from "./Way";
 
 export default function OwnStart({ draft, people }: { draft: VideoDraft; people: Avatar[] | undefined }) {
-  const { busy, error } = useOwnPictureWork();
+  const work = useOwnPictureWork(), { error } = work, busy = work.busy || !!draft.ownJob;
   const [zoom, setZoom] = useState(false);
   const typed = draft.own.trim() !== "", picture = ownPicture(draft), matches = ownMatches(draft);
   return (
@@ -26,7 +26,7 @@ export default function OwnStart({ draft, people }: { draft: VideoDraft; people:
               {busy ? <><Loader2 size={15} className="spin" /> Making the picture</> : matches ? <><RefreshCw size={15} /> Make another</> : <><ImagePlus size={15} /> {picture ? "Make the new picture" : "Create picture"}</>}
             </button>
           </div>
-          <p className="scn-own-note">{busy ? "This takes a minute or two. You can carry on here, but keep this tab open."
+          <p className="scn-own-note">{busy ? "This takes a minute or two. You can carry on, or close the page and come back."
             : picture && !matches && typed ? "You changed the text, so the picture no longer matches it."
             : `The rebounder is copied from your real product photos. It starts with ${colorOf(draft)} bungees and ${people ? whoName(draft.choices.who, people).replace(/^(Anyone|A |No )/, m => m.toLowerCase()) : "a saved person"}. You can change both in the next step.`}</p>
           {error && <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}

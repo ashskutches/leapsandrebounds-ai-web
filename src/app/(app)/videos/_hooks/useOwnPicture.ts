@@ -1,69 +1,72 @@
 "use client";
 /**
- * The picture made from the person's own scenario, the way Image Studio makes
- * one: the same scene writer, the same locked product photos, the same product
- * check. It is made outside any component, so changing steps does not lose it.
+ * The picture made from the person's own scenario. The server makes it in the
+ * background, the way Image Studio makes one, so changing steps, opening another
+ * video or closing the page does not lose it.
  */
-import { useSyncExternalStore } from "react";
-import { TTL, cached, errorText, invalidate, post } from "@/app/lib/api";
-import { INITIAL_STATE, type Avatar, type ReferenceSet, type StudioOptions, type StudioProduct } from "../../studio/lib";
-import { withDefaults } from "../../studio/_hooks/useStudioData";
-import { NO_PEOPLE, OTHER_SUBJECTS } from "../../studio/_components/workspace/bits";
+import { useEffect } from "react";
+import { ApiError, TTL, cached, errorText, invalidate, post } from "@/app/lib/api";
+import { newId } from "@/app/lib/new-id";
+import type { Avatar } from "../../studio/lib";
 import { savedPerson, whoKey, whoName, type Who } from "../choices";
-import { addOwnPicture, colorOf } from "../draft";
-import { changeDraft, readDraft } from "./useVideoDraft";
+import { colorOf, takeOwnJob, type OwnJobAnswer } from "../draft";
+import { followJob } from "./followJob";
+import { perVideo } from "./perVideo";
+import { LOCAL, activeVideo, changeDraft, readDraft } from "./useVideoDraft";
 
 interface Work { busy: boolean; error: string | null }
-const IDLE: Work = { busy: false, error: null };
-let work = IDLE;
-const watching = new Set<() => void>();
-const tell = (next: Work) => { work = next; watching.forEach(f => f()); };
-const subscribe = (f: () => void) => { watching.add(f); return () => { watching.delete(f); }; };
-export const useOwnPictureWork = () => useSyncExternalStore(subscribe, () => work, () => IDLE);
+const work = perVideo<Work>({ busy: false, error: null });
+export const useOwnPictureWork = work.use;
 
-/** Who is in it, as the scene writer takes it. Empty when the idea, or the saved person, says it already. */
-function subject(who: Who): string {
-  switch (who.kind) {
-    case "dog": return OTHER_SUBJECTS[0]!.text;
-    case "cat": return OTHER_SUBJECTS[1]!.text;
-    case "animal": return `Beside the rebounder: ${who.text.trim()}. ${NO_PEOPLE}`;
-    case "none": return "none";
-    default: return "";
-  }
-}
+const path = "/admin/studio/videos/scenario";
+const forget = (key: string) => changeDraft(d => ({ ...d, ownJob: null }), key);
 
-interface Made { url: string; variants?: { url: string; accuracy?: { score?: number; verdict?: string; issues?: string[] } | null }[] }
+const follow = (key: string, id: string, first?: OwnJobAnswer) => {
+  work.set(key, { busy: true, error: null });
+  return followJob<OwnJobAnswer>({
+    id, path, first,
+    take: job => {
+      if (readDraft(key).ownJob?.id !== id) { work.set(key, { busy: false, error: null }); return false; }
+      if (job.status === "running") return true;
+      const shot = job.shots[0];
+      changeDraft(d => takeOwnJob(d, job), key);
+      work.set(key, { busy: false, error: shot?.url ? null : shot?.note || "The picture could not be made." });
+      invalidate("/admin/studio/summary"); invalidate("/admin/studio/earlier-images");
+      return false;
+    },
+    lost: () => { forget(key); work.set(key, { busy: false, error: "The server restarted while the picture was being made. If it was finished, it is under \"Start from a picture\"." }); },
+    refused: error => work.set(key, { busy: false, error }),
+  });
+};
+
+/** The person as the API takes it: a saved one by id, and an animal in the words that were typed. */
+const send = (who: Who, person: Avatar | null) => (person ? { kind: "saved", id: person.id } : who.kind === "saved" ? { kind: "anyone" } : who.kind === "animal" ? { kind: "animal", text: who.text.trim() } : { kind: who.kind });
 
 /** One paid picture of what is typed, with the colour and the person chosen now. Only ever called from a button. */
 export async function makeOwnPicture() {
-  const d = readDraft(), idea = d.own.trim();
-  if (work.busy || !idea) return;
-  tell({ busy: true, error: null });
+  const key = activeVideo(), d = readDraft(key), idea = d.own.trim();
+  if (work.get(key).busy || d.ownJob || !idea) return;
+  work.set(key, { busy: true, error: null });
   try {
-    const [options, { products }, { sets }, { avatars }] = await Promise.all([
-      cached<StudioOptions>("/admin/studio/options", TTL.options), cached<{ products: StudioProduct[] }>("/admin/studio/products", TTL.list),
-      cached<{ sets: ReferenceSet[] }>("/admin/studio/reference-sets", TTL.list), cached<{ avatars: Avatar[] }>("/admin/studio/avatars", TTL.list),
-    ]);
-    const { pick, model } = withDefaults(INITIAL_STATE, { options, products, sets, avatars });
-    // Without its photos the rebounder would be drawn from words.
-    if (!pick) throw new Error("There are no rebounder photos to copy from. Add them in Image Studio first.");
-    const { who } = d.choices, person = savedPerson(who, avatars), color = colorOf(d), about = subject(who);
-    const { scene } = await post<{ scene: string }>("/admin/studio/compose", {
-      idea, polish: false, answers: about ? { person: about } : {}, ...(person ? { avatar_id: person.id } : {}),
-      brief: { goal: d.choices.goal, audience: "", layout: "image_only", inspiration: "" },
-    });
-    const made = await post<Made>("/admin/generate/image", {
-      prompt: scene, engine: model || "gpt-image-2", size: "1024x1024", resolution: "1K", count: 1,
-      ...(pick.kind === "set" ? { reference_set_id: pick.id } : { product_id: pick.id }), color,
-      ...(person ? { person_reference_url: person.image_url } : {}), shot_type: who.kind === "none" ? "packshot" : "lifestyle", realism: true, full_product: true,
-    });
-    const first = made.variants?.[0], url = first?.url ?? made.url;
-    if (!url) throw new Error("The picture could not be made. Try again.");
-    changeDraft(now => addOwnPicture(now, {
-      url, idea, color, who: whoKey(who, avatars), whoName: whoName(who, avatars),
-      score: first?.accuracy?.score ?? null, passed: first?.accuracy?.verdict ? first.accuracy.verdict === "pass" : null, issue: first?.accuracy?.issues?.[0] ?? null,
-    }));
-    invalidate("/admin/studio/summary"); invalidate("/admin/studio/earlier-images");
-    tell(IDLE);
-  } catch (err) { tell({ busy: false, error: errorText(err, "The picture could not be made.") }); }
+    const { avatars } = await cached<{ avatars: Avatar[] }>("/admin/studio/avatars", TTL.list);
+    const { who, goal } = d.choices, color = colorOf(d), id = newId();
+    // Kept before it is asked for, so a page closed in between still finds it.
+    changeDraft(now => ({ ...now, ownJob: { id, idea, color, who: whoKey(who, avatars), whoName: whoName(who, avatars) } }), key);
+    const job = await post<OwnJobAnswer>(path, { id, idea, color, who: send(who, savedPerson(who, avatars)), goal, ...(key === LOCAL ? {} : { video_id: key }) });
+    void follow(key, id, job);
+  } catch (err) {
+    forget(key);
+    const off = err instanceof ApiError && err.status === 404;
+    work.set(key, { busy: false, error: off ? "Making pictures is not turned on for this server yet." : errorText(err, "The picture could not be made.") });
+  }
+}
+
+/** Carry on with a picture that was being made when the page was closed or refreshed. */
+export function useFollowOwnPicture(id: string | undefined) {
+  useEffect(() => {
+    if (!id) return;
+    // After the press that started it, which follows it itself.
+    const key = activeVideo(), t = setTimeout(() => { if (!work.get(key).busy) void follow(key, id); }, 1500);
+    return () => clearTimeout(t);
+  }, [id]);
 }

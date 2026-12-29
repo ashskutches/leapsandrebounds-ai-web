@@ -8,7 +8,7 @@ import { notMade, outOfDate, previewsMissing, startJob, takeJob, toggleMark, typ
 const input = (d: VideoDraft) => promptInput(d, colorOf(d), [{ id: "1" }])!;
 const base = (() => {
   const d: VideoDraft = { ...EMPTY, start: "scene", scene: "deck", choices: DEFAULTS };
-  return addVersion(d, { by: "claude", input: input(d), prompt: "P", scriptFor: "P", checks: [], reviewed: true, beats: [3, 3, 2, 3, 2, 2].map((seconds, i) => ({ name: "A", shows: `Shows ${i + 1}`, caption: "Hi", says: "", camera: "still" as const, seconds })) });
+  return addVersion(d, { id: "v", by: "claude", input: input(d), prompt: "P", scriptFor: "P", checks: [], reviewed: true, beats: [3, 3, 2, 3, 2, 2].map((seconds, i) => ({ name: "A", shows: `Shows ${i + 1}`, caption: "Hi", says: "", camera: "still" as const, seconds })) });
 })();
 const job = (id: string, ns: number[], over: Partial<Job> = {}): Job => ({ id, status: "done", together: { ok: true, note: "" }, shots: ns.map(n => ({ n, state: "ready", url: `/${id}-${n}`, score: 86, ok: true, note: "" })), ...over });
 const made = takeJob(startJob(base, "a", input(base), [1, 2, 3, 4, 5]), job("a", [1, 2, 3, 4, 5]));

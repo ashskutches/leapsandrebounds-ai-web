@@ -1,0 +1,47 @@
+"use client";
+/** One video in the list. */
+import { useState } from "react";
+import Link from "next/link";
+import { Archive, ArchiveRestore, Clapperboard, Copy, MoreHorizontal, PenLine, Trash2 } from "lucide-react";
+import { useDismiss } from "../../../studio/ScorePanel";
+import { Photo } from "../../../studio/_components/workspace/bits";
+import { ago } from "../../../studio/batches";
+import { videoName, type VideoCard } from "../../saved";
+import { STEPS } from "../../steps";
+
+export default function VideoRow({ v, busy, onRename, onDuplicate, onArchive, onDelete }: {
+  v: VideoCard; busy: boolean; onRename: (name: string) => void; onDuplicate: () => void; onArchive: () => void; onDelete: () => void;
+}) {
+  const [menu, setMenu] = useState(false);
+  const [name, setName] = useState<string | null>(null);
+  const ref = useDismiss(menu, () => setMenu(false));
+  const step = STEPS[v.step - 1] ?? STEPS[0]!, title = videoName(v), href = `/videos/${v.id}?step=${step.id}`;
+  const act = (fn: () => void) => () => { setMenu(false); fn(); };
+  const save = () => { if (name !== null && name.trim() !== v.name) onRename(name.trim()); setName(null); };
+  return (
+    <li className="bl-row" aria-busy={busy} aria-label={title}>
+      <Link href={href} className="bl-thumbs" tabIndex={-1} aria-hidden="true"><span className="bl-thumb">{v.cover_url ? <Photo src={v.cover_url} alt="" width={180} /> : <Clapperboard size={20} />}</span></Link>
+      <div className="bl-main">
+        {name === null ? <h2><Link href={href}>{title}</Link></h2>
+          : <input className="input" autoFocus value={name} maxLength={60} aria-label="Video name" placeholder={title} onChange={e => setName(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setName(null); }} />}
+        {v.name && v.title && <p>{v.title}</p>}
+        <small suppressHydrationWarning>{[v.created_by, `changed ${ago(v.updated_at)}`].filter(Boolean).join(", ")}</small>
+      </div>
+      <div className="bl-state"><span className="badge">Step {v.step} of {STEPS.length}</span><span>{step.label}</span></div>
+      <div className="bl-actions">
+        <Link href={href} className="btn btn-sm" aria-label={`Continue: ${title}`}>Continue</Link>
+        <div className="ic-pop" ref={ref}>
+          <button type="button" className="icon-btn" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(x => !x)}><MoreHorizontal size={18} /></button>
+          {menu && (
+            <div className="bl-menu" role="menu">
+              <button type="button" role="menuitem" autoFocus onClick={act(() => setName(v.name))}><PenLine size={15} /> Rename</button>
+              <button type="button" role="menuitem" onClick={act(onDuplicate)}><Copy size={15} /> Duplicate</button>
+              <button type="button" role="menuitem" onClick={act(onArchive)}>{v.archived_at ? <><ArchiveRestore size={15} /> Restore</> : <><Archive size={15} /> Archive</>}</button>
+              <button type="button" role="menuitem" className="is-bad" onClick={act(onDelete)}><Trash2 size={15} /> Delete</button>
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}

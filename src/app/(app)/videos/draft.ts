@@ -30,6 +30,10 @@ export interface OwnPicture {
   url: string; idea: string; color: string; /** See whoKey. */ who: string; whoName: string;
   /** The automatic product check. Null when it did not run. */ score: number | null; passed: boolean | null; issue: string | null;
 }
+/** The picture being made at the server, and what it is made from. */
+export type OwnJob = Pick<OwnPicture, "idea" | "color" | "who" | "whoName"> & { id: string };
+/** The server's answer about it. */
+export interface OwnJobAnswer { id: string; status: "running" | "done" | "stopped"; shots: { url: string | null; score: number | null; ok: boolean | null; note: string }[] }
 /** Paid for, so a few are kept and "Make another" loses nothing. */
 const OWN_KEPT = 6;
 
@@ -39,7 +43,7 @@ export interface VideoDraft {
   scene: string | null;
   own: string;
   /** Newest first. `ownUrl` is the one in use. */
-  ownPictures: OwnPicture[]; ownUrl: string | null;
+  ownPictures: OwnPicture[]; ownUrl: string | null; ownJob: OwnJob | null;
   research: AppliedResearch | null;
   picture: StartPicture | null;
   choices: Choices;
@@ -47,13 +51,19 @@ export interface VideoDraft {
   versions: Version[]; versionAt: number;
   /** Step 4. */ previews: Previews;
 }
-export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1, previews: NO_PREVIEWS };
+export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, ownJob: null, research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1, previews: NO_PREVIEWS };
 
 export const ownPicture = (d: VideoDraft): OwnPicture | undefined => d.ownPictures.find(p => p.url === d.ownUrl);
 /** Whether the picture in use was made from the words as they stand now. */
 export const ownMatches = (d: VideoDraft): boolean => !!d.own.trim() && ownPicture(d)?.idea === d.own.trim();
 /** A new picture arrives. It is used at once, unless the person has moved on to another way of starting. */
 export const addOwnPicture = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, ownPictures: [p, ...d.ownPictures.filter(x => x.url !== p.url)].slice(0, OWN_KEPT), ownUrl: p.url });
+/** The work is over: its picture, if there is one, is used like any other new one. */
+export function takeOwnJob(d: VideoDraft, job: OwnJobAnswer): VideoDraft {
+  if (d.ownJob?.id !== job.id) return d;
+  const { idea, color, who, whoName } = d.ownJob, shot = job.shots[0], over = { ...d, ownJob: null };
+  return shot?.url ? addOwnPicture(over, { url: shot.url, idea, color, who, whoName, score: shot.score, passed: shot.ok, issue: shot.note || null }) : over;
+}
 /** Back to an earlier picture, together with the words it was made from. */
 export const backToOwn = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, start: "own", own: p.idea, ownUrl: p.url });
 
@@ -107,6 +117,7 @@ export function parseDraft(raw: string | null): VideoDraft {
       scene: SCENES.some(s => s.id === d.scene) ? d.scene! : null,
       own: text(d.own) ? d.own.slice(0, OWN_MAX) : "",
       ownPictures: pictures, ownUrl: pictures.some(p => p.url === d.ownUrl) ? d.ownUrl! : null,
+      ownJob: d.ownJob && [d.ownJob.id, d.ownJob.idea, d.ownJob.color, d.ownJob.who, d.ownJob.whoName].every(text) ? { id: d.ownJob.id, idea: d.ownJob.idea, color: d.ownJob.color, who: d.ownJob.who, whoName: d.ownJob.whoName } : null,
       research: d.research && text(d.research.text) && text(d.research.run_id) && Array.isArray(d.research.parts) && Array.isArray(d.research.picked) ? d.research : null,
       picture: d.picture && text(d.picture.thumb) && text(d.picture.note) ? { thumb: d.picture.thumb, note: d.picture.note } : null,
       choices: parseChoices(d.choices), ...parseVersions(d.versions, d.versionAt), previews: parsePreviews(d.previews),

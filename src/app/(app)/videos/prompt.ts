@@ -4,6 +4,7 @@
  */
 import { savedPerson, type Choices } from "./choices.ts";
 import type { VideoDraft } from "./draft.ts";
+import { newId } from "../../lib/new-id.ts";
 
 export const PROMPT_MAX = 2000, LOOK_MAX = 240, PARTS = 6;
 const KEPT = 12;
@@ -18,6 +19,7 @@ type Scenario = { kind: "scene"; id: string } | { kind: "own"; text: string; ima
 export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color"> & { color: string; who: { kind: string; id?: string; text?: string } } }
 
 export interface Version extends Written {
+  /** Its own row on the server. Empty on one saved in this browser before it had any. */ id: string;
   /** Who touched it last. A person's words are never replaced without asking. */
   by: "claude" | "person";
   /** What was chosen when it was written. */ input: PromptInput;
@@ -63,7 +65,7 @@ function edit(d: VideoDraft, change: Partial<Version>): VideoDraft {
   const v = versionOf(d);
   if (!v) return d;
   const next: Version = { ...v, ...change, by: "person" };
-  return v.by === "claude" ? addVersion(d, next) : { ...d, versions: [...d.versions.slice(0, d.versionAt), next] };
+  return v.by === "claude" ? addVersion(d, { ...next, id: newId() }) : { ...d, versions: [...d.versions.slice(0, d.versionAt), next] };
 }
 export const editPrompt = (d: VideoDraft, prompt: string) => edit(d, { prompt: prompt.slice(0, PROMPT_MAX) });
 export function editBeat(d: VideoDraft, index: number, change: Partial<Pick<Beat, "shows" | "caption" | "says">>): VideoDraft {
@@ -112,6 +114,6 @@ const isBeat = (b: Beat | null) => !!b && [b.name, b.shows, b.caption, b.says].e
 export const isWritten = (w: Partial<Written> | null | undefined): w is Written =>
   !!w && text(w.prompt) && Array.isArray(w.beats) && w.beats.length === PARTS && w.beats.every(isBeat) && Array.isArray(w.checks) && w.checks.every(c => !!c && text(c.id) && text(c.note));
 export function parseVersions(raw: unknown, at: unknown): Pick<VideoDraft, "versions" | "versionAt"> {
-  const versions = (Array.isArray(raw) ? raw as Version[] : []).filter(v => isWritten(v) && text(v.scriptFor) && !!v.input?.scenario && typeof v.input.choices?.length === "number" && ["claude", "person"].includes(v.by)).slice(-KEPT);
+  const versions = (Array.isArray(raw) ? raw as Version[] : []).filter(v => isWritten(v) && text(v.scriptFor) && !!v.input?.scenario && typeof v.input.choices?.length === "number" && ["claude", "person"].includes(v.by)).slice(-KEPT).map(v => ({ ...v, id: text(v.id) ? v.id : "" }));
   return { versions, versionAt: Number.isInteger(at) && versions[at as number] ? at as number : versions.length - 1 };
 }

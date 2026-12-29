@@ -162,6 +162,8 @@ const NOT_GUESTS: { pattern: RegExp; methods?: string[] }[] = [
     { pattern: /^admin\/social(\/|$)/, methods: ["POST", "PATCH", "PUT", "DELETE"] },
     // Image Studio: deleting a batch removes it for the whole team.
     { pattern: /^admin\/studio\/batches\/[^/]+$/, methods: ["DELETE"] },
+    // Video Studio: the same for a video.
+    { pattern: /^admin\/studio\/videos\/[^/]+$/, methods: ["DELETE"] },
 ];
 
 /** The two board-wide ones above are owner-only despite living in that list. */
@@ -351,7 +353,7 @@ async function proxy(req: NextRequest, path: string[]) {
             {
                 error: "Forbidden",
                 detail: upstreamPath.startsWith("admin/studio")
-                    ? "Deleting a batch needs dashboard access. Archive it instead."
+                    ? "Deleting this needs dashboard access. Archive it instead."
                     : upstreamPath.startsWith("admin/social")
                     ? "Social Studio needs dashboard access. Ask Ash to add you to the team directory."
                     : "Changing an insight needs dashboard access. Ask Ash to add you to the team directory.",

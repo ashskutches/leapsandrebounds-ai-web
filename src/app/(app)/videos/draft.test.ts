@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { EMPTY, OWN_MAX, SCENES, addOwnPicture, backToOwn, parseDraft, reach, scenarioMissing, scenePicture, scenarioName, typeOwn, type OwnPicture, type VideoDraft } from "./draft.ts";
+import { EMPTY, OWN_MAX, SCENES, addOwnPicture, backToOwn, takeOwnJob, parseDraft, reach, scenarioMissing, scenePicture, scenarioName, typeOwn, type OwnPicture, type VideoDraft } from "./draft.ts";
 
 test("the next steps open only once a scenario is chosen", () => {
   assert.equal(reach(EMPTY, 8), 0);
@@ -38,6 +38,19 @@ test("the person's own words need their picture, and a new one when the words ch
   d = backToOwn(d, d.ownPictures[1]!);
   assert.deepEqual([d.own, d.ownUrl, reach(d, 8)], ["a mum rests", "/1", 2]);
   assert.deepEqual(parseDraft(JSON.stringify(d)), d);
+});
+
+test("a picture made in the background arrives with what it was asked for, once", () => {
+  const ownJob = { id: "j", idea: "a mum rests", color: "blue", who: "dog", whoName: "A dog" };
+  const d: VideoDraft = { ...typeOwn(EMPTY, "a mum rests"), ownJob };
+  assert.deepEqual(parseDraft(JSON.stringify(d)).ownJob, ownJob);
+  const answer = { id: "j", status: "done" as const, shots: [{ url: "/1", score: 61, ok: false, note: "Four legs" }] };
+  const now = takeOwnJob(d, answer);
+  assert.deepEqual(now.ownPictures, [{ url: "/1", idea: "a mum rests", color: "blue", who: "dog", whoName: "A dog", score: 61, passed: false, issue: "Four legs" }]);
+  assert.deepEqual([now.ownJob, scenarioMissing(now)], [null, null]);
+  assert.equal(takeOwnJob(now, answer), now);
+  // One that failed leaves the pictures as they were.
+  assert.deepEqual(takeOwnJob(d, { ...answer, shots: [{ url: null, score: null, ok: false, note: "Refused." }] }).ownPictures, []);
 });
 
 test("a picture that arrives after another scenario was chosen does not take over", () => {

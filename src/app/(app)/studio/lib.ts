@@ -24,7 +24,7 @@ export interface StudioOptions {
   models: StudioModel[]; default_model: string; questions: StudioQuestion[]; themes: StudioTheme[];
   goals: Option[]; audiences: Option[]; placements: Placement[]; layouts: Layout[];
   /** What the API has switched on. Missing on an older API: everything off. */
-  features?: { batches: boolean; research: boolean };
+  features?: { batches: boolean; research: boolean; /** Videos are kept on the server. */ video_saving?: boolean };
 }
 export interface StudioProduct { product_id: string; title: string; thumbnail: string | null; units: number | null; ref_count: number; colors: string[] }
 export interface ReferenceSet { id: string; name: string; thumbnail: string | null; colors: string[]; image_count: number; images: { id: string; url: string; view: string; color: string }[] }

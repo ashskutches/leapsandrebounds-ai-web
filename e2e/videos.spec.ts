@@ -42,23 +42,20 @@ async function fakePreviews(page: Page, wrong: number[] = []) {
 }
 /** From an open Video Studio with a scenario to a written prompt. */
 async function writePrompt(page: Page) {
-  await page.goto("/videos?step=prompt");
+  // A saved video gets its own address with its first save.
+  if (page.url().includes("/videos/")) await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
+  await page.goto(`${new URL(page.url()).pathname}?step=prompt`);
   await page.getByRole("button", { name: "Write my prompt" }).click();
   await expect(page.getByRole("button", { name: "Show me 6 previews" })).toBeEnabled();
 }
-/** Image Studio's own calls for one picture, answered without making one. Returns what was asked for. */
+/** The server making the picture of a person's own scenario. Returns what was asked for. */
 async function fakePictures(page: Page) {
-  const asked: { compose: Record<string, unknown>; image: Record<string, unknown> }[] = [];
+  const asked: { id: string; idea: string; color: string; who: object }[] = [];
   const pictures = ["living", "office", "cosy"];
-  let compose: Record<string, unknown> = {};
-  await page.route("**/api/bot/admin/studio/products", r => r.fulfill({ json: { products: [] } }));
-  await page.route("**/api/bot/admin/studio/reference-sets", r => r.fulfill({ json: { sets: [{ id: "set-1", name: "Rebounder", thumbnail: null, colors: ["black"], image_count: 8, images: [] }] } }));
-  await page.route("**/api/bot/admin/studio/compose", r => { compose = r.request().postDataJSON(); return r.fulfill({ json: { scene: `SCENE ${String(compose.idea)}` } }); });
-  await page.route("**/api/bot/admin/generate/image", async r => {
-    asked.push({ compose, image: r.request().postDataJSON() });
-    await new Promise(done => setTimeout(done, 500));
-    await r.fulfill({ json: { url: "x", variants: [{ url: `/brand/scenarios/${pictures[asked.length - 1]}.webp`, accuracy: { score: 86, verdict: "pass", issues: [] } }] } });
-  });
+  let looked = 0;
+  const answer = () => ({ id: asked.at(-1)!.id, status: looked ? "done" : "running", shots: [{ n: 1, url: looked ? `/brand/scenarios/${pictures[asked.length - 1]}.webp` : null, score: 86, ok: true, note: "" }] });
+  await page.route("**/api/bot/admin/studio/videos/scenario", r => { asked.push(r.request().postDataJSON()); looked = 0; return r.fulfill({ status: 202, json: answer() }); });
+  await page.route("**/api/bot/admin/studio/videos/scenario/*", r => { looked++; return r.fulfill({ json: answer() }); });
   return asked;
 }
 /** The API's answers, so these tests need no server behind the web app and spend nothing. */
@@ -135,8 +132,7 @@ test("your own words choose themselves, and changing your mind loses nothing", a
   await expect(mine.getByRole("button", { name: "Making the picture" })).toBeDisabled();
   await expect(note).toHaveText("Chosen: Your own idea");
   await expect(mine).toContainText("Product check 86");
-  expect(asked[0]!.compose).toMatchObject({ idea: "a mum takes ten minutes for herself", answers: {}, avatar_id: "1" });
-  expect(asked[0]!.image).toMatchObject({ prompt: "SCENE a mum takes ten minutes for herself", engine: "gpt-image-2", reference_set_id: "set-1", color: "green", person_reference_url: "/brand/scenarios/living.webp", count: 1, realism: true, full_product: true });
+  expect(asked[0]).toMatchObject({ idea: "a mum takes ten minutes for herself", color: "green", who: { kind: "saved", id: "1" } });
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own.png` });
   await page.reload();
   await expect(note).toHaveText("Chosen: Your own idea");
@@ -159,7 +155,7 @@ test("your own words choose themselves, and changing your mind loses nothing", a
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-choices.png` });
   await own.getByRole("button", { name: /Update it/ }).click();
   await expect(own.getByRole("button")).toHaveCount(0);
-  expect(asked[2]!.image).toMatchObject({ color: "blue" });
+  expect(asked[2]).toMatchObject({ color: "blue" });
   await page.getByRole("button", { name: "Back" }).click();
   await box.fill("");
   await expect(next(page)).toBeDisabled();
@@ -400,7 +396,7 @@ test("the API really makes the previews, with the first one shown to the rest", 
   test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
   test.setTimeout(150_000);
   await signIn(page, "previewer");
-  await page.goto("/videos");
+  await page.goto("/videos/new");
   await page.getByRole("button", { name: /Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("listitem", { name: "Part 4, The room" }).getByLabel("What we see").fill("Waist down: an odd bounce.");
@@ -429,7 +425,7 @@ test("a server without prompt writing says so", async ({ page }) => {
 test("the API really writes, updates and checks", async ({ page }) => {
   test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
   await signIn(page);
-  await page.goto("/videos");
+  await page.goto("/videos/new");
   await page.getByRole("button", { name: /Outdoors/ }).click();
   await writePrompt(page);
   await expect(page.getByLabel("Your prompt")).toHaveValue(/a backyard deck in golden evening light/);
@@ -475,7 +471,7 @@ test("a picture that fails says so, and nothing is lost", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
   await fakePictures(page);
-  await page.route("**/api/bot/admin/generate/image", r => r.fulfill({ status: 500, json: { error: "The image service is busy." } }));
+  await page.route("**/api/bot/admin/studio/videos/scenario", r => r.fulfill({ status: 500, json: { error: "The image service is busy." } }));
   await page.goto("/videos");
   await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum rests");
   await page.getByRole("button", { name: "Create picture" }).click();
@@ -487,16 +483,19 @@ test("a picture that fails says so, and nothing is lost", async ({ page }) => {
 test("the API really makes the picture that is asked for", async ({ page }) => {
   test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
   await signIn(page);
-  await page.goto("/videos");
+  await page.goto("/videos/new");
   await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum takes ten minutes for herself while the kids do homework");
-  const answer = page.waitForResponse(r => r.url().endsWith("/admin/generate/image"));
   await page.getByRole("button", { name: "Create picture" }).click();
-  const made = await (await answer).json() as { product_identity: { used: boolean; references: unknown[]; compiled_prompt: string } };
-  // The product lock was on, with the photos and the words that go with the colour.
-  expect(made.product_identity.used).toBe(true);
-  expect(made.product_identity.references.length).toBeGreaterThan(0);
-  expect(made.product_identity.compiled_prompt).toContain("the GREEN variant");
-  expect(made.product_identity.compiled_prompt).toContain("A mum takes ten minutes for herself while the kids do homework.");
+  await expect(page.locator(".vs-bar [role=status]")).toContainText("Saved", { timeout: 15_000 });
+  // Closing the page while it is made loses nothing, and pays for nothing twice.
+  await page.goto("/videos");
+  await page.getByRole("link", { name: /^Continue: a mum takes/ }).first().click();
+  await expect(page.locator(".scn-own-shot img")).toBeVisible({ timeout: 30_000 });
+  const sql = async (text: string) => (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: text })).json();
+  const [made] = await sql("select compiled_prompt p from generated_assets order by created_at desc limit 1") as { p: string }[];
+  // The product lock was on, with the words that go with the colour.
+  for (const part of ["the GREEN variant", "A mum takes ten minutes for herself while the kids do homework."]) expect(made!.p).toContain(part);
+  expect(await sql("select kind, status from studio_video_jobs order by created_at desc limit 1")).toEqual([{ kind: "scenario", status: "done" }]);
   await expect(next(page)).toBeEnabled({ timeout: 30_000 });
 });
 
@@ -505,7 +504,7 @@ test("competitor research gives one idea", async ({ page }) => {
   test.setTimeout(120_000);
   await page.route("https://www.instagram.com/**", r => r.fulfill({ contentType: "text/html", body: "A post" }));
   await signIn(page, "researcher");
-  await page.goto("/videos");
+  await page.goto("/videos/new");
   const mine = way(page, "Competitor analysis"), report = page.getByRole("dialog", { name: "Competitor research" }), status = page.getByRole("dialog", { name: "Competitor analysis" });
   await mine.getByRole("button", { name: "See what works" }).click();
   await expect(report.or(status)).toBeVisible();
@@ -570,3 +569,179 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     expect(new Set(sizes).size, sizes.join(", ")).toBe(1);
   });
 }
+
+// ── Videos saved on the server ───────────────────────────────────────────────
+
+test.describe("saved videos", () => {
+  test.describe.configure({ mode: "serial" });
+  test.beforeEach(() => { test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox"); });
+  const sql = async (page: Page, text: string) => (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: text })).json();
+  const saved = (page: Page) => expect(page.locator(".vs-bar [role=status]")).toContainText("Saved", { timeout: 15_000 });
+  const fresh = async (page: Page, id = "saver") => { await signIn(page, id); await sql(page, "truncate studio_videos, studio_video_jobs, studio_video_spend cascade"); };
+  const row = (page: Page, name: string | RegExp) => page.getByRole("list", { name: "Videos" }).getByRole("listitem", { name });
+
+  test("a new video is saved as it is made, and opens for somebody else in another browser", async ({ page, browser }) => {
+    await fresh(page);
+    await page.goto("/videos");
+    await expect(page.getByText("No videos yet")).toBeVisible();
+    await page.getByRole("link", { name: "New video" }).first().click();
+    // Looking is not making: nothing reaches the list until something is chosen.
+    await expect(page.locator(".vs-bar")).toContainText("Not saved yet");
+    expect(await sql(page, "select id from studio_videos")).toHaveLength(0);
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
+    await page.getByLabel("Video name").fill("Evening on the deck");
+    await next(page).click();
+    await page.getByRole("group", { name: "Bungee colour" }).getByRole("button", { name: "blue" }).click();
+    await page.getByRole("button", { name: "Write my prompt" }).click();
+    await expect(page.getByLabel("Your prompt")).toHaveValue(/backyard deck/);
+    await page.getByLabel("Your prompt").fill("My own words.");
+    await page.getByRole("button", { name: "Keep it as it is" }).click();
+    await saved(page);
+    expect(await sql(page, "select by, in_use from studio_video_prompts order by position")).toEqual([{ by: "claude", in_use: true }, { by: "person", in_use: true }]);
+
+    const other = await (await browser.newContext()).newPage();
+    await signIn(other, "colleague");
+    await other.goto("/videos");
+    await expect(row(other, "Evening on the deck")).toContainText("saver");
+    await expect(row(other, "Evening on the deck")).toContainText("Previews");
+    expect(await accessibilityProblems(other, ".bl")).toEqual([]);
+    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/videos-list.png` });
+    await other.getByRole("link", { name: "Continue: Evening on the deck" }).click();
+    await other.getByRole("button", { name: "Back" }).click();
+    await expect(other.getByLabel("Your prompt")).toHaveValue("My own words.");
+    await other.context().close();
+  });
+
+  test("two people on one video are asked, and neither loses their work", async ({ page, browser }) => {
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    const other = await (await browser.newContext()).newPage();
+    await signIn(other, "colleague");
+    await other.goto(page.url());
+    await other.getByRole("button", { name: /Work break/ }).click();
+    await saved(other);
+    await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum rests");
+    const notice = page.locator(".vs-saved > .notice-bad");
+    await expect(notice).toContainText("Somebody else changed this video.");
+    expect(await accessibilityProblems(page, ".vs-saved")).toEqual([]);
+    await notice.getByRole("button", { name: "Keep mine as a copy" }).click();
+    await saved(page);
+    await expect(page.getByLabel("Describe your own scenario", { exact: true })).toHaveValue("a mum rests");
+    expect(await sql(page, "select title from studio_videos order by title")).toEqual([{ title: "Work break" }, { title: "a mum rests" }]);
+    // The other way: take theirs.
+    const mine = page.url();
+    await other.goto(mine);
+    await other.getByRole("button", { name: /Calm morning/ }).click();
+    await saved(other);
+    await page.getByRole("button", { name: /Cosy evening/ }).click();
+    await notice.getByRole("button", { name: "Load theirs" }).click();
+    await expect(page.getByRole("button", { name: /Calm morning/ })).toHaveAttribute("aria-pressed", "true");
+    await saved(page);
+    await other.context().close();
+  });
+
+  test("a change made while the server is away is kept, and sent when it is back", async ({ page }) => {
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    await page.route("**/api/bot/admin/studio/videos/*", r => (r.request().method() === "PATCH" ? r.fulfill({ status: 500, json: { error: "Something went wrong." } }) : r.fallback()));
+    await page.getByRole("button", { name: /Living room/ }).click();
+    await expect(page.locator(".vs-bar [role=status]")).toContainText("Not saved");
+    // Closing the page now loses nothing.
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Living room/ })).toHaveAttribute("aria-pressed", "true");
+    await page.unroute("**/api/bot/admin/studio/videos/*");
+    await saved(page);
+    expect(await sql(page, "select title from studio_videos")).toEqual([{ title: "Living room" }]);
+  });
+
+  test("previews go on while another video is open, and come back to their own", async ({ page }) => {
+    test.setTimeout(150_000);
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    await writePrompt(page);
+    await page.getByRole("button", { name: "Show me 6 previews" }).click();
+    await expect(page.locator(".vs-note")).toHaveText("Making your previews");
+    await page.getByRole("link", { name: "All videos" }).click();
+    await page.getByRole("link", { name: "New video" }).first().click();
+    await page.getByRole("button", { name: /Living room/ }).click();
+    await saved(page);
+    await expect(page.locator(".vs-note")).toHaveText("Chosen: Living room");
+    await page.getByRole("link", { name: "All videos" }).click();
+    await page.getByRole("link", { name: "Continue: Outdoors" }).click();
+    await expect(page.locator(".vs-bar")).toBeVisible();
+    await page.goto(`${new URL(page.url()).pathname}?step=previews`);
+    await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 90_000 });
+    await saved(page);
+    expect(await sql(page, "select v.title, count(*)::int n from studio_video_previews p join studio_videos v on v.id = p.video_id where on_show group by 1")).toEqual([{ title: "Outdoors", n: 5 }]);
+    expect(await sql(page, "select kind, sum(units)::int n from studio_video_spend group by 1 order by 1")).toEqual([{ kind: "pictures", n: 5 }, { kind: "words", n: 1 }]);
+  });
+
+  test("the list renames, duplicates, archives, finds and deletes", async ({ page }) => {
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    await page.getByRole("link", { name: "All videos" }).click();
+    const menu = async (name: string, item: string) => { await page.getByRole("button", { name: `More for ${name}` }).click(); await page.getByRole("menuitem", { name: item }).click(); };
+    await menu("Outdoors", "Rename");
+    await page.getByLabel("Video name").fill("Deck");
+    await page.keyboard.press("Enter");
+    await menu("Deck", "Duplicate");
+    await expect(row(page, "Deck copy")).toBeVisible();
+    await page.getByLabel("Search videos").fill("copy");
+    await expect(row(page, /.*/)).toHaveCount(1);
+    await page.getByLabel("Search videos").fill("");
+    await menu("Deck copy", "Archive");
+    await expect(row(page, "Deck copy")).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(row(page, "Deck copy")).toBeVisible();
+    await menu("Deck copy", "Delete");
+    await page.getByRole("dialog").getByRole("button", { name: "Delete video" }).click();
+    await expect(row(page, /.*/)).toHaveCount(1);
+    await page.goto("/videos/00000000-0000-4000-8000-000000000000");
+    await expect(page.getByRole("alert").filter({ hasText: "no longer exists" })).toBeVisible();
+  });
+
+  test("a video from before saving is offered, and moves whole", async ({ page }) => {
+    await fresh(page);
+    // Made while saving was off, in this browser.
+    await page.route("**/api/bot/admin/studio/options", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, features: { ...json.features, video_saving: false } } }); });
+    await page.goto("/videos");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await writePrompt(page);
+    await page.unroute("**/api/bot/admin/studio/options");
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto("/videos");
+    await expect(page.locator(".bl-import")).toContainText("Outdoors");
+    await page.getByRole("button", { name: "Save it" }).click();
+    await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
+    await saved(page);
+    await page.goto(`${new URL(page.url()).pathname}?step=prompt`);
+    await expect(page.getByLabel("Your prompt")).toHaveValue(/backyard deck/);
+    await page.goto("/videos");
+    await expect(row(page, "Outdoors")).toBeVisible();
+    await expect(page.locator(".bl-import")).toHaveCount(0);
+  });
+
+  for (const width of [1440, 768, 390]) test(`the list and the save bar fit at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, "saver");
+    for (const at of ["/videos", "/videos/new"]) {
+      await page.goto(at);
+      await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
+      if (at === "/videos") await expect(page.getByLabel("Show", { exact: true })).toBeVisible();
+      if (at === "/videos/new") { await page.getByRole("button", { name: /Outdoors/ }).click(); await saved(page); await page.evaluate(() => scrollTo(0, 0)); }
+      await page.waitForTimeout(500);
+      expect(await sidewaysScroll(page)).toEqual([]);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/saved-${at.length}-${width}.png` });
+    }
+  });
+});
