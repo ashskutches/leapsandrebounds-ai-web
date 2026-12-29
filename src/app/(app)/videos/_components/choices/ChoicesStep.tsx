@@ -1,7 +1,8 @@
 "use client";
 /** Step 2: the rebounder, its colour, who is in the video, and how long it is. All of it is chosen already. */
+import { TTL, useCached } from "@/app/lib/api";
 import { FRAME_COLORS, type Avatar } from "../../../studio/lib";
-import { LENGTHS, SHAPES, VOICES, rebounderPicture, type Choices } from "../../choices";
+import { LENGTHS, SHAPES, VOICES, VOICE_LIST, rebounderPicture, type Choices, type VoiceList } from "../../choices";
 import { colorOf, type VideoDraft } from "../../draft";
 import { changeDraft } from "../../_hooks/useVideoDraft";
 import MoreOptions from "./MoreOptions";
@@ -15,6 +16,8 @@ export default function ChoicesStep({ draft, people, suggestions, peopleError, o
   draft: VideoDraft; /** Undefined while they load. */ people: Avatar[] | undefined; suggestions: string[]; peopleError: string | null; onAdded: (a: Avatar) => void;
 }) {
   const c = draft.choices, color = colorOf(draft);
+  // Where the server has no voice, there is nothing to hear and nothing to say about it.
+  const { data: heard } = useCached<VoiceList>(VOICE_LIST, TTL.list), sample = heard?.voices.find(v => v.choice === c.voice && v.sample);
   const set = (change: Partial<Choices>) => changeDraft(d => ({ ...d, choices: { ...d.choices, ...change } }));
   return (
     <div className="chs">
@@ -38,7 +41,8 @@ export default function ChoicesStep({ draft, people, suggestions, peopleError, o
           </div>
           <WhoPicker who={c.who} people={people} suggestions={suggestions} error={peopleError} onChange={who => set({ who })} onAdded={onAdded} />
           <Pick label="Voice" value={c.voice} items={VOICES} onChange={voice => set({ voice })} />
-          {c.voice === "own" && <p className="chs-note">You add your recording once the script is ready.</p>}
+          {sample && <div className="chs-hear"><span>Hear {sample.name}</span><audio key={sample.sample} src={sample.sample!} controls preload="none" aria-label={`A sample of ${sample.name}`} /></div>}
+          {c.voice === "own" && <p className="chs-note">You add your recording in the Video step.</p>}
           {c.voice === "none" && <p className="chs-note">Captions tell the story.</p>}
         </div>
       </div>

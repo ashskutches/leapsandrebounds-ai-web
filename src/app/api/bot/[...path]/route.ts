@@ -166,6 +166,8 @@ const NOT_GUESTS: { pattern: RegExp; methods?: string[] }[] = [
     { pattern: /^admin\/studio\/videos\/[^/]+$/, methods: ["DELETE"] },
     // Saying yes to what a video costs, and taking it back.
     { pattern: /^admin\/studio\/videos\/[^/]+\/approval$/, methods: ["POST", "DELETE"] },
+    // A recording or a track goes into the video for everybody.
+    { pattern: /^admin\/studio\/videos\/[^/]+\/sounds(\/|$)/, methods: ["POST", "DELETE"] },
     // Making it costs money, and so does every answer about a shot.
     { pattern: /^admin\/studio\/videos\/[^/]+\/make(\/|$)/, methods: ["POST"] },
 ];
@@ -356,7 +358,7 @@ async function proxy(req: NextRequest, path: string[]) {
         return NextResponse.json(
             {
                 error: "Forbidden",
-                detail: /^admin\/studio\/videos\/[^/]+\/(approval|make)/.test(upstreamPath)
+                detail: /^admin\/studio\/videos\/[^/]+\/(approval|make|sounds)/.test(upstreamPath)
                     ? "Approving and making a video needs dashboard access. Ask Ash to add you to the team directory, then sign in again."
                     : upstreamPath.startsWith("admin/studio")
                     ? "Deleting this needs dashboard access. Archive it instead."

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { COOKIE_NAME, createToken, type Role } from "../src/app/lib/session";
 import { accessibilityProblems, sidewaysScroll, signIn } from "./helpers";
@@ -797,19 +798,32 @@ test.describe("saved videos", () => {
     await expect(shot).toContainText("Your image, with a slow zoom");
     await expect(shot.getByRole("button")).toHaveCount(0);
     await expect(other.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 60_000 });
-    // The whole video: the clips in their places, then the image, then the end card.
-    const whole = other.getByRole("region", { name: "Your complete video" });
-    await expect(whole.locator("video")).toHaveCount(3);
-    const showing = () => whole.locator(".pv-layer[data-on]").evaluate(l => (l.querySelector("video") ? "clip" : l.querySelector(".pv-end") ? "end" : "image"));
-    await whole.getByRole("button", { name: "Play preview" }).click();
-    await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
-    expect(await showing()).toBe("clip");
-    const move = whole.getByLabel("Move through the preview");
-    for (const [t, kind] of [["7", "image"], ["9", "clip"], ["12", "image"], ["14", "end"], ["1", "clip"]] as const) { await move.fill(t); await expect.poll(showing).toBe(kind); }
-    // Moved by hand, the clip is at that moment and stands still.
-    await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => [(v as HTMLVideoElement).paused, Math.round((v as HTMLVideoElement).currentTime * 10) / 10])).toEqual([true, 1]);
+    // The file itself plays, with a voice and music in it.
+    const whole = other.getByRole("region", { name: "Your complete video" }), film = whole.locator("video"), sound = whole.getByRole("region", { name: "Sound" });
+    await expect(film).toHaveCount(1);
+    await expect(sound.getByRole("group", { name: "Voice" })).toContainText("Bella");
+    await expect(sound.getByRole("group", { name: "Music" })).toContainText("ElevenLabs music");
+    await film.evaluate(v => { (v as HTMLVideoElement).muted = true; return (v as HTMLVideoElement).play(); });
+    await expect.poll(() => film.evaluate(v => (v as HTMLVideoElement & { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount), { timeout: 10_000 }).toBeGreaterThan(0);
+    await film.evaluate(v => (v as HTMLVideoElement).pause());
     const file = await other.request.get((await whole.getByRole("link", { name: "Download MP4" }).getAttribute("href"))!);
     expect([file.status(), (await file.body()).subarray(4, 8).toString()]).toEqual([200, "ftyp"]);
+
+    // A track of one's own takes the place of the music, for nothing, and can be taken out again.
+    const paid = async () => (await sql(other, "select sum(usd)::float n from studio_video_spend where kind = 'video'"))[0].n as number, before = await paid(), was = await film.getAttribute("src");
+    await sound.getByLabel("Music file").setInputFiles({ name: "Sunny.mp3", mimeType: "audio/mpeg", buffer: fs.readFileSync(`${process.env.API_FIXTURES}/line.mp3`) });
+    await expect(sound.getByRole("group", { name: "Music" })).toContainText("Sunny.mp3", { timeout: 60_000 });
+    await expect(sound.getByRole("group", { name: "Music" }).getByRole("button", { name: "Remove" })).toBeEnabled({ timeout: 60_000 });
+    await expect(other.locator(".vs-note")).toHaveText("Your video is ready");
+    expect(await film.getAttribute("src")).not.toBe(was);
+    expect(await paid()).toBe(before);
+    await sound.getByLabel("Voice file").setInputFiles({ name: "notes.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not a sound at all, only words. ".repeat(20)) });
+    await expect(other.locator(".mk").getByRole("alert")).toContainText("could not be read as sound");
+    await sound.getByRole("button", { name: "Remove" }).click();
+    await expect(sound.getByRole("group", { name: "Music" })).toContainText("ElevenLabs music", { timeout: 60_000 });
+    await expect(other.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 60_000 });
+    await other.waitForTimeout(400);
+    if (process.env.SHOTS) await whole.screenshot({ path: `${process.env.SHOTS}/video-sound.png` });
     expect(await accessibilityProblems(other, ".vs")).toEqual([]);
     await other.getByRole("listitem", { name: "Shot 2, First bounce" }).getByRole("button", { name: "Watch" }).click();
     await expect(other.getByRole("listitem", { name: "Shot 2, First bounce" }).locator("video")).toBeVisible();
@@ -839,6 +853,19 @@ test.describe("saved videos", () => {
     await page.getByRole("button", { name: "Go on" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 90_000 });
     expect((await sql(page, "select count(*)::int n from studio_video_requests where status = 'done'"))[0].n).toBe(8);
+
+    // While there is no file yet, the clips themselves play in their places, then the image, then the end card.
+    await page.route("**/api/bot/admin/studio/videos/*/make", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, make: { ...json.make, cut: null } } }); });
+    await page.reload();
+    const whole = page.getByRole("region", { name: "Your complete video" });
+    await expect(whole.locator("video")).toHaveCount(4);
+    const showing = () => whole.locator(".pv-layer[data-on]").evaluate(l => (l.querySelector("video") ? "clip" : l.querySelector(".pv-end") ? "end" : "image"));
+    await whole.getByRole("button", { name: "Play preview" }).click();
+    await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
+    const move = whole.getByLabel("Move through the preview");
+    for (const [t, kind] of [["7", "image"], ["9", "clip"], ["14", "end"], ["1", "clip"]] as const) { await move.fill(t); await expect.poll(showing).toBe(kind); }
+    await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => [(v as HTMLVideoElement).paused, Math.round((v as HTMLVideoElement).currentTime * 10) / 10])).toEqual([true, 1]);
+    await page.unroute("**/api/bot/admin/studio/videos/*/make");
 
     // Other words on screen: a new yes, and not one new clip.
     const total = await asked();

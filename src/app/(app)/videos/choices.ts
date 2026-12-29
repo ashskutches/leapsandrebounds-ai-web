@@ -14,6 +14,9 @@ export const SIZES: readonly Item[] = [{ id: "40", label: "40 inch" }, { id: "48
 /** The ids are the ones Image Studio uses for the same things. */
 export const ACTIONS: readonly Item[] = [{ id: "bouncing", label: "Bounce" }, { id: "stretching", label: "Stretch" }, { id: "standing", label: "Stand beside it" }];
 export const CAMERAS: readonly Item[] = [{ id: "still", label: "Still" }, { id: "push_in", label: "Slow push in" }, { id: "follow", label: "Follow the movement" }];
+/** What the server can make now, and a free sample of each voice. */
+export interface VoiceList { voice: boolean; music: boolean; voices: { choice: string; name: string; sample: string | null }[] }
+export const VOICE_LIST = "/admin/studio/videos/voices";
 export const MUSIC: readonly Item[] = [{ id: "soft", label: "Soft and light" }, { id: "calm", label: "Calm" }, { id: "upbeat", label: "Upbeat" }, { id: "none", label: "No music" }];
 export const CAPTIONS: readonly Item[] = [{ id: "clean", label: "Clean" }, { id: "bold", label: "Bold" }, { id: "word", label: "Word by word" }];
 

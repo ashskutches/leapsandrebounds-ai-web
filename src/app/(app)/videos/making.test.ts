@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allReady, makingNote, said, type Making, type MakingShot } from "./making.ts";
+import { allReady, makingNote, said, soundLine, type Making, type MakingShot } from "./making.ts";
 
 const shot = (over: Partial<MakingShot> = {}): MakingShot => ({ id: "s", n: 1, covers: [1], kind: "moving", seconds: 3, image_url: "/1", state: "ready", tries: 0, note: "", score: 88, passed: true, url: null, final: false, by: null, ...over });
 const make = (over: Partial<Making> = {}): Making => ({ id: "m", status: "running", note: "", stopping: false, by: null, current: true, shots: [shot(), shot({ state: "making" })], ...over });
@@ -30,4 +30,14 @@ test("the whole video can be watched once every shot has its clip or its image",
   assert.equal(allReady(make({ shots: [shot({ url: null })] })), false);
   assert.equal(allReady(make({ shots: [shot({ url: "/1", state: "asking" })] })), false);
   assert.equal(allReady(make({ shots: [] })), false);
+});
+
+test("the sound says how it stands, and never that something is in the video before it is", () => {
+  const ready = { voice: { state: "ready" as const, note: "", name: "Bella" }, music: { state: "off" as const, note: "Music is off." } };
+  assert.equal(soundLine("voice", make({ status: "done", sound: ready })), "Bella");
+  assert.equal(soundLine("music", make({ status: "done", sound: ready })), "Music is off.");
+  assert.equal(soundLine("music", make({ status: "done", sound: ready }), "Sunny.mp3"), "Sunny.mp3 is added. It is put in when the shots are joined");
+  assert.equal(soundLine("voice", make({ status: "done" })), "Not made yet");
+  assert.equal(soundLine("voice", make({ status: "done", sound: { ...ready, voice: { state: "none", note: "" } } })), "No voice");
+  assert.equal(soundLine("voice", make({ sound: ready })), "Being made, or put in");
 });
