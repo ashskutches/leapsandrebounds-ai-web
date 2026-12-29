@@ -28,7 +28,7 @@ export interface StudioOptions {
 }
 export interface StudioProduct { product_id: string; title: string; thumbnail: string | null; units: number | null; ref_count: number; colors: string[] }
 export interface ReferenceSet { id: string; name: string; thumbnail: string | null; colors: string[]; image_count: number; images: { id: string; url: string; view: string; color: string }[] }
-export interface Avatar { id: string; name: string; description: string; image_url: string }
+export interface Avatar { id: string; name: string; description: string; image_url: string; favorite?: boolean }
 export interface PostCopy { headline: string; subline: string; cta: string; title: string; description: string; keywords: string[]; hashtags: string[] }
 export interface GeneratedImage { url: string; score: number | null; verdict: string | null; issues?: string[] | null }
 

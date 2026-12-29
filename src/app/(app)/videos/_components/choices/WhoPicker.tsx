@@ -4,6 +4,8 @@ import { Ban, Cat, Dog, PawPrint, Plus, UserRound, type LucideIcon } from "lucid
 import type { Avatar } from "../../../studio/lib";
 import { Photo } from "../../../studio/_components/workspace/bits";
 import { ANIMAL_MAX, savedPerson, type Who } from "../../choices";
+import { favoritesFirst } from "../../scenarios";
+import TileActions from "../TileActions";
 import NewPersonDialog from "./NewPersonDialog";
 
 const OTHERS: { kind: "anyone" | "dog" | "cat" | "animal" | "none"; label: string; icon: LucideIcon }[] = [
@@ -11,9 +13,12 @@ const OTHERS: { kind: "anyone" | "dog" | "cat" | "animal" | "none"; label: strin
   { kind: "animal", label: "Other animal", icon: PawPrint }, { kind: "none", label: "No one", icon: Ban },
 ];
 
+/** Changes a saved person for the whole team. Null removes them. */
+export type EditPerson = (id: string, to: { name?: string; favorite?: boolean } | null) => Promise<unknown>;
+
 /** A saved person, somebody new, an animal, or nobody. */
-export default function WhoPicker({ who, people, suggestions, error, onChange, onAdded }: {
-  who: Who; people: Avatar[] | undefined; suggestions: string[]; error: string | null; onChange: (w: Who) => void; onAdded: (a: Avatar) => void;
+export default function WhoPicker({ who, people, suggestions, error, onChange, onAdded, onEdit }: {
+  who: Who; people: Avatar[] | undefined; suggestions: string[]; error: string | null; onChange: (w: Who) => void; onAdded: (a: Avatar) => void; /** Without it, people can only be chosen. */ onEdit?: EditPerson;
 }) {
   const [adding, setAdding] = useState(false);
   const saved = savedPerson(who, people ?? []);
@@ -24,11 +29,14 @@ export default function WhoPicker({ who, people, suggestions, error, onChange, o
       <h3>Who is in it<small>A saved person keeps the same face in every shot</small></h3>
       <div className="chs-who">
         {!people && !error && [0, 1, 2].map(i => <span key={i} className="skeleton" aria-busy="true" />)}
-        {/* Oldest first, so a tile keeps its place when somebody is added. */}
-        {people?.toReversed().map(p => (
-          <button key={p.id} type="button" aria-pressed={saved?.id === p.id} title={p.description} onClick={() => onChange({ kind: "saved", id: p.id, name: p.name })}>
+        {/* Favourites, then oldest first, so a tile keeps its place when somebody is added. */}
+        {people && favoritesFirst(people.toReversed()).map(p => (
+          <div key={p.id} className="vs-tile"><button type="button" aria-pressed={saved?.id === p.id} title={p.description} onClick={() => onChange({ kind: "saved", id: p.id, name: p.name })}>
             <i><Photo src={p.image_url} alt="" width={180} /></i><span>{p.name}</span>
           </button>
+          {onEdit && <TileActions name={p.name} max={40} favorite={!!p.favorite} onFavorite={favorite => onEdit(p.id, { favorite })} onRename={name => onEdit(p.id, { name })} onRemove={() => onEdit(p.id, null)}
+            removing="They are removed for the whole team, in Image Studio too. Videos already made do not change, but one still in progress with this person will need new previews." />}
+          </div>
         ))}
         {OTHERS.map(({ kind: k, label, icon: Icon }) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => { if (kind !== k) onChange(k === "animal" ? { kind: k, text: "" } : { kind: k }); }}>

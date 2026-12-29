@@ -1,12 +1,12 @@
 "use client";
 /**
- * Video Studio: the heading, a card for each step, and the open step's
+ * Video Studio: the heading, a line of steps, and the open step's
  * panel under them. The open step is in the address (?step=prompt), so
  * refresh, Back and a shared link all keep the person's place.
  */
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { TTL, invalidate, useCached } from "@/app/lib/api";
+import { TTL, del, invalidate, patch, useCached } from "@/app/lib/api";
 import type { Avatar } from "../../studio/lib";
 import { missing } from "../choices";
 import { colorOf, reach, scenarioMissing, scenarioName, summary } from "../draft";
@@ -15,6 +15,8 @@ import { makingNote } from "../making";
 import { MADE, NUMBERS, notMade, previewsMissing } from "../previews";
 import { needsWriting, promptInput, promptMissing, versionOf } from "../prompt";
 import { STEPS, stepIndex } from "../steps";
+import { isChosen } from "../scenarios";
+import { useScenarios } from "../_hooks/useScenarios";
 import { useFollowOwnPicture } from "../_hooks/useOwnPicture";
 import { startMaking, useMakingWork } from "../_hooks/useMaking";
 import { makePreviews, useFollowPreviews } from "../_hooks/usePreviewWork";
@@ -27,7 +29,7 @@ import PromptStep from "./prompt/PromptStep";
 import EditStep from "./edit/EditStep";
 import VideoStep from "./video/VideoStep";
 import ScenarioStep from "./scenario/ScenarioStep";
-import StepCards from "./StepCards";
+import Stepper from "./Stepper";
 import StepPanel from "./StepPanel";
 
 const DECISION = stepIndex("decision"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit");
@@ -66,7 +68,14 @@ export default function VideoStudio() {
   const saved = useCached<{ avatars: Avatar[]; suggestions?: string[] }>("/admin/studio/avatars", TTL.list);
   // Added on this page. The stored list is dropped, so the next visit reads the new one.
   const [added, setAdded] = useState<Avatar[]>([]);
-  const people = saved.data && [...added.filter(a => !saved.data!.avatars.some(x => x.id === a.id)), ...saved.data.avatars];
+  // Changed on this page, as the server answered. Null is removed.
+  const [changed, setChanged] = useState<Record<string, Avatar | null>>({});
+  const people = saved.data && [...added.filter(a => !saved.data!.avatars.some(x => x.id === a.id)), ...saved.data.avatars].flatMap(a => { const now = a.id in changed ? changed[a.id] : a; return now ? [now] : []; });
+  const editPerson = async (id: string, to: { name?: string; favorite?: boolean } | null) => {
+    const now = to ? (await patch<{ avatar: Avatar }>(`/admin/studio/avatars/${id}`, to)).avatar : (await del(`/admin/studio/avatars/${id}`), null);
+    invalidate("/admin/studio/avatars"); setChanged(x => ({ ...x, [id]: now }));
+  };
+  const scenarios = useScenarios();
   const addPerson = (a: Avatar) => { invalidate("/admin/studio/avatars"); setAdded(x => [a, ...x]); };
 
   const { busy } = usePromptWork(), making = useMakingWork();
@@ -82,7 +91,7 @@ export default function VideoStudio() {
     if (current === DECISION && index === VIDEO && approval?.holds && !approval.started) void startMaking();
   };
 
-  const chosen = scenarioName(draft);
+  const chosen = scenarioName(draft) && (scenarios.shown.find(t => isChosen(draft, t))?.title ?? scenarioName(draft));
   const look = versionOf(draft)?.checks.filter(c => c.ok === false).length ?? 0;
   const promptNote = busy ? "Working on the words" : promptMissing(draft) ?? (look ? `Ready, but ${look === 1 ? "one check needs" : `${look} checks need`} a look` : "Ready for the previews");
   const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : current === 2 ? promptNote
@@ -92,14 +101,11 @@ export default function VideoStudio() {
   const go = current === 1 && !toWrite ? "Next: Prompt" : current === 2 && !toMake ? "Next: Previews" : current === DECISION && approval?.holds && !approval.started ? "Make my video" : undefined;
   return (
     <div className="vs">
-      <header className="vs-head">
-        <h1>Video Studio</h1>
-        <p>From an idea to a finished video, one step at a time.</p>
-      </header>
-      <StepCards current={current} last={last} onOpen={open} />
+      <header className="vs-head"><h1>Video Studio</h1></header>
+      <Stepper current={current} last={last} onOpen={open} />
       <StepPanel current={current} last={held ? current : last} headingRef={heading} onWalk={walk} note={note} go={go}>
-        {current === 0 ? <ScenarioStep draft={draft} people={people} />
-          : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} />
+        {current === 0 ? <ScenarioStep draft={draft} people={people} scenarios={scenarios} />
+          : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onEdit={editPerson} />
           : current === 2 ? <PromptStep draft={draft} people={people} />
           : current === 3 ? <PreviewsStep draft={draft} people={people} />
           : current === DECISION ? <DecisionStep key={draft.versionAt} draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onPreviews={() => walk(DECISION - 1)} />

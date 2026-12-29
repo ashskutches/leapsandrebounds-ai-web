@@ -8,12 +8,12 @@ import { changeDraft } from "../../_hooks/useVideoDraft";
 import MoreOptions from "./MoreOptions";
 import OwnPictureNote from "./OwnPictureNote";
 import Pick from "./Pick";
-import WhoPicker from "./WhoPicker";
+import WhoPicker, { type EditPerson } from "./WhoPicker";
 
 const lengths = LENGTHS.map(id => ({ id: id as number, label: `${id} s` }));
 
-export default function ChoicesStep({ draft, people, suggestions, peopleError, onAdded }: {
-  draft: VideoDraft; /** Undefined while they load. */ people: Avatar[] | undefined; suggestions: string[]; peopleError: string | null; onAdded: (a: Avatar) => void;
+export default function ChoicesStep({ draft, people, suggestions, peopleError, onAdded, onEdit }: {
+  draft: VideoDraft; /** Undefined while they load. */ people: Avatar[] | undefined; suggestions: string[]; peopleError: string | null; onAdded: (a: Avatar) => void; onEdit: EditPerson;
 }) {
   const c = draft.choices, color = colorOf(draft);
   // Where the server has no voice, there is nothing to hear and nothing to say about it.
@@ -39,7 +39,7 @@ export default function ChoicesStep({ draft, people, suggestions, peopleError, o
               {FRAME_COLORS.map(x => <button key={x.id} type="button" aria-label={x.id} title={x.id} aria-pressed={x.id === color} style={{ background: x.hex }} onClick={() => set({ color: x.id })} />)}
             </div>
           </div>
-          <WhoPicker who={c.who} people={people} suggestions={suggestions} error={peopleError} onChange={who => set({ who })} onAdded={onAdded} />
+          <WhoPicker who={c.who} people={people} suggestions={suggestions} error={peopleError} onChange={who => set({ who })} onAdded={onAdded} onEdit={onEdit} />
           <Pick label="Voice" value={c.voice} items={VOICES} onChange={voice => set({ voice })} />
           {sample && <div className="chs-hear"><span>Hear {sample.name}</span><audio key={sample.sample} src={sample.sample!} controls preload="none" aria-label={`A sample of ${sample.name}`} /></div>}
           {c.voice === "own" && <p className="chs-note">You add your recording in the Video step.</p>}

@@ -84,16 +84,16 @@ test("the cards and the panel move together, and the address keeps the place", a
   await fakeWriter(page);
   await page.getByRole("link", { name: "Video Studio" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
-  await expect(page.locator(".vs-card")).toHaveCount(8);
+  await expect(page.locator(".vs-step")).toHaveCount(8);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Choose a scenario");
 
   // Nothing else opens until there is a scenario, not even from a link.
   await expect(next(page)).toBeDisabled();
-  await expect(page.locator(".vs-card").nth(3)).toBeDisabled();
+  await expect(page.locator(".vs-step").nth(3)).toBeDisabled();
   await page.goto("/videos?step=prompt");
   await expect(page).toHaveURL(/step=scenario/);
-  await page.getByRole("button", { name: /Outdoors/ }).click();
-  await expect(page.getByRole("button", { name: /Outdoors/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await expect(page.getByRole("button", { name: /^Outdoors/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".vs-note")).toHaveText("Chosen: Outdoors");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Choose a scenario");
 
@@ -102,20 +102,101 @@ test("the cards and the panel move together, and the address keeps the place", a
   await expect(page.getByRole("heading", { level: 2 })).toBeFocused();
 
   // The previews need a prompt, and going back to the choices keeps it.
-  await expect(page.locator(".vs-card").nth(3)).toBeDisabled();
+  await expect(page.locator(".vs-step").nth(3)).toBeDisabled();
   await page.getByRole("button", { name: "Write my prompt" }).click();
   await expect(page.getByRole("button", { name: "Show me 6 previews" })).toBeEnabled();
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("button", { name: "Next: Prompt" })).toBeEnabled();
 
-  await page.locator(".vs-card").nth(3).click();
+  await page.locator(".vs-step").nth(3).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("See six preview images");
-  await expect(page.locator(".vs-cards [aria-current=step]")).toContainText("Previews");
-  await expect(page.locator(".vs-cards .is-done")).toHaveCount(3);
+  await expect(page.locator(".vs-steps [aria-current=step]")).toContainText("Previews");
+  await expect(page.locator(".vs-steps .is-done")).toHaveCount(3);
   await page.reload();
-  await expect(page.locator(".vs-cards .is-current")).toContainText("Previews");
+  await expect(page.locator(".vs-steps .is-current")).toContainText("Previews");
   await page.goBack();
-  await expect(page.locator(".vs-cards .is-current")).toContainText("Choices");
+  await expect(page.locator(".vs-steps .is-current")).toContainText("Choices");
+});
+
+test("scenarios and people can be named, favourited and removed, and it is saved", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await fakePictures(page);
+  // A server that keeps what it is told.
+  const team = new Map<string, Record<string, unknown>>(); let people = PEOPLE.map(p => ({ ...p, favorite: false })), down = true;
+  await page.route("**/api/bot/admin/studio/avatars", r => r.fulfill({ json: { avatars: people, suggestions: [] } }));
+  await page.route("**/api/bot/admin/studio/avatars/*", r => {
+    const id = r.request().url().split("/").at(-1)!;
+    if (r.request().method() === "DELETE") { people = people.filter(p => p.id !== id); return r.fulfill({ json: { ok: true } }); }
+    people = people.map(p => (p.id === id ? { ...p, ...r.request().postDataJSON() } : p));
+    return r.fulfill({ json: { avatar: people.find(p => p.id === id) } });
+  });
+  await page.route("**/api/bot/admin/studio/videos/scenarios", r => {
+    if (r.request().method() === "GET") return r.fulfill({ json: { scenarios: [...team.values()] } });
+    const b = r.request().postDataJSON(), scenario = { favorite: false, hidden: false, ...b }; team.set(b.id, scenario);
+    return r.fulfill({ status: 201, json: { scenario } });
+  });
+  await page.route("**/api/bot/admin/studio/videos/scenarios/*", r => {
+    if (down) return r.fulfill({ status: 500, json: { error: "The database did not answer" } });
+    const id = r.request().url().split("/").at(-1)!, scenario = { id, title: null, favorite: false, hidden: false, ...team.get(id), ...r.request().postDataJSON() }; team.set(id, scenario);
+    return r.fulfill({ json: { scenario } });
+  });
+  const tiles = page.locator(".scn-scene strong"), dialog = page.getByRole("dialog");
+  await page.goto("/videos");
+
+  // Not saved is said, and nothing looks changed.
+  await page.getByRole("button", { name: "Favourite: Outdoors" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tiles.first()).toHaveText("Living room");
+  down = false;
+
+  await page.getByRole("button", { name: "Favourite: Outdoors" }).click();
+  await expect(tiles.first()).toHaveText("Outdoors");
+  await page.getByRole("button", { name: "Rename or remove Outdoors" }).click();
+  await dialog.getByLabel("Name").fill("Garden");
+  expect(await accessibilityProblems(page, ".modal")).toEqual([]);
+  await dialog.getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("button", { name: /^Garden/ }).click();
+  await expect(page.locator(".vs-note")).toHaveText("Chosen: Garden");
+  await page.getByRole("button", { name: "Rename or remove Work break" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(tiles).toHaveCount(5);
+  await page.reload();
+  await expect(tiles).toHaveCount(5);
+  await expect(tiles.first()).toHaveText("Garden");
+  await page.getByText("Removed scenarios (1)").click();
+  await page.getByRole("button", { name: "Bring back Work break" }).click();
+  await expect(tiles).toHaveCount(6);
+
+  // The person's own scenario becomes one of the list, and can be picked again.
+  await page.getByLabel("Describe your own scenario").fill("Mountains, clouds and a dog on the grass");
+  await page.getByRole("button", { name: "Create picture" }).click();
+  await page.getByRole("button", { name: "Save to scenarios" }).click({ timeout: 20_000 });
+  await expect(page.getByText("In your scenarios")).toBeVisible();
+  await page.getByRole("button", { name: /^Garden/ }).click();
+  await page.getByRole("button", { name: /^Mountains, clouds/ }).click();
+  await expect(page.locator(".vs-note")).toHaveText("Chosen: Mountains, clouds and a dog on");
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tiles-scenario.png`, fullPage: true });
+
+  await next(page).click();
+  const who = page.getByRole("group", { name: "Who is in it" });
+  await who.getByRole("button", { name: "Favourite: Avatar 2" }).click();
+  await expect(who.locator(".vs-tile").first()).toContainText("Avatar 2");
+  await who.getByRole("button", { name: "Rename or remove Avatar 2" }).click();
+  await dialog.getByLabel("Name").fill("Tom");
+  await page.keyboard.press("Enter");
+  await expect(who.getByRole("button", { name: "Tom", exact: true })).toBeVisible();
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tiles-people.png` });
+  await who.getByRole("button", { name: "Rename or remove Maya" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await page.reload();
+  await expect(who.locator(".vs-tile")).toHaveCount(1);
+  await expect(who.locator(".vs-tile")).toContainText("Tom");
 });
 
 test("your own words choose themselves, and changing your mind loses nothing", async ({ page }) => {
@@ -123,12 +204,12 @@ test("your own words choose themselves, and changing your mind loses nothing", a
   await fakeApi(page, { batches: false, research: false });
   const asked = await fakePictures(page);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Living room/ }).click();
+  await page.getByRole("button", { name: /^Living room/ }).click();
   const box = page.getByLabel("Describe your own scenario", { exact: true });
   await box.fill("a mum takes ten minutes for herself");
   await expect(way(page, "Describe your own")).toContainText("Chosen");
-  await expect(page.getByRole("button", { name: /Living room/ })).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: /Work break/ }).click();
+  await expect(page.getByRole("button", { name: /^Living room/ })).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: /^Work break/ }).click();
   await expect(box).toHaveValue("a mum takes ten minutes for herself");
   const mine = way(page, "Describe your own"), note = page.locator(".vs-note");
   await mine.getByRole("button", { name: "Use this instead" }).click();
@@ -195,7 +276,7 @@ test("the choices are made already, follow the scenario, and are remembered", as
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await next(page).click();
   const group = (name: string) => page.getByRole("group", { name, exact: true }), note = page.locator(".vs-note"), go = page.getByRole("button", { name: "Write my prompt" });
   await expect(note).toHaveText("Outdoors. Red, Maya, 15 seconds, Reels and TikTok, warm female");
@@ -218,7 +299,7 @@ test("the choices are made already, follow the scenario, and are remembered", as
   await expect(note).toHaveText("Outdoors. Blue, a white rabbit, 30 seconds, Reels and TikTok, warm female");
   // A colour that was pressed stays when the scenario changes.
   await page.getByRole("button", { name: "Back" }).click();
-  await page.getByRole("button", { name: /Living room/ }).click();
+  await page.getByRole("button", { name: /^Living room/ }).click();
   await next(page).click();
   await expect(note).toContainText("Living room. Blue");
   const asked = await fakeWriter(page);
@@ -235,7 +316,7 @@ test("the prompt and script can be edited, added to, undone and written again", 
   await fakeApi(page, { batches: false, research: false });
   const asked = await fakeWriter(page);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   // Opening the step from a link writes nothing by itself.
   await page.goto("/videos?step=prompt");
   await expect(page.getByRole("button", { name: "Write my prompt" })).toBeVisible();
@@ -285,7 +366,7 @@ test("a choice changed later keeps the person's words and says what no longer ma
   await fakeApi(page, { batches: false, research: false });
   const asked = await fakeWriter(page, [{ id: "length", ok: true, note: "" }, { id: "voice", ok: false, note: "Part 2 is pushy." }, { id: "claims", ok: null, note: "Not reviewed." }]);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await expect(page.locator(".vs-note")).toHaveText("Ready, but one check needs a look");
   await expect(page.locator(".pr-checks")).toContainText("Part 2 is pushy.");
@@ -310,7 +391,7 @@ test("six previews are made once, one can be marked and made again, and the rest
   await fakeWriter(page);
   const asked = await fakePreviews(page, [4]);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   const note = page.locator(".vs-note"), decide = page.getByRole("button", { name: "Next: Decision" }), image = (n: number) => page.getByRole("listitem", { name: new RegExp(`^Image ${n},`) });
@@ -367,7 +448,7 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   });
   await page.route("**/api/bot/admin/studio/videos/directions", r => { said.push(r.request().postDataJSON()); return r.fulfill({ json: { directions: [1, 2, 3].map(n => ({ title: `Way ${n}`, what: `We see something else first, number ${n}. Then it goes on another way.` })) } }); });
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   const note = page.locator(".vs-note"), decide = page.getByRole("button", { name: "Next: Decision" });
@@ -431,7 +512,7 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   await page.getByRole("button", { name: "A different person" }).click();
   const go = page.getByRole("button", { name: "Make 5 new previews" });
   await expect(go).toBeDisabled();
-  await page.getByRole("group", { name: "Who is in it" }).getByRole("button", { name: "Avatar 2" }).click();
+  await page.getByRole("group", { name: "Who is in it" }).getByRole("button", { name: "Avatar 2", exact: true }).click();
   await page.waitForTimeout(400);
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-person.png`, fullPage: true });
@@ -450,7 +531,7 @@ test("the free preview plays through and can be moved by hand", async ({ page })
   await fakeWriter(page);
   await fakePreviews(page);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 40_000 });
@@ -481,7 +562,7 @@ test("a restarted server is explained, and what was finished stays", async ({ pa
   await fakeWriter(page);
   await fakePreviews(page);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   await expect(page.getByRole("listitem", { name: /^Image 1,/ }).locator("img")).toBeVisible({ timeout: 15_000 });
@@ -496,7 +577,7 @@ test("the API really makes the previews, with the first one shown to the rest", 
   test.setTimeout(150_000);
   await signIn(page, "previewer");
   await page.goto("/videos/new");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("listitem", { name: "Part 4, The room" }).getByLabel("What we see").fill("Waist down: an odd bounce.");
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
@@ -514,7 +595,7 @@ test("a server without prompt writing says so", async ({ page }) => {
   await fakeApi(page, { batches: false, research: false });
   await page.route("**/api/bot/admin/studio/videos/prompt", r => r.fulfill({ status: 404, json: { error: "Not found" } }));
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await page.goto("/videos?step=prompt");
   await page.getByRole("button", { name: "Write my prompt" }).click();
   await expect(page.locator(".pr").getByRole("alert")).toContainText("Writing prompts is not turned on for this server yet.");
@@ -525,7 +606,7 @@ test("the API really writes, updates and checks", async ({ page }) => {
   test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
   await signIn(page);
   await page.goto("/videos/new");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await expect(page.getByLabel("Your prompt")).toHaveValue(/a backyard deck in golden evening light/);
   await expect(page.locator(".pr-script > li")).toHaveCount(6);
@@ -549,7 +630,7 @@ test("a new person is added to the list and chosen", async ({ page }) => {
     await r.fulfill({ status: 201, json: { avatar: { id: "9", name: "Nora", description: "x", image_url: "/brand/scenarios/cosy.webp" } } });
   });
   await page.goto("/videos");
-  await page.getByRole("button", { name: /Outdoors/ }).click();
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
   await next(page).click();
   await page.getByRole("button", { name: "New person" }).click();
   const dialog = page.getByRole("dialog", { name: "New person" }), create = dialog.getByRole("button", { name: "Create person" });
@@ -562,7 +643,7 @@ test("a new person is added to the list and chosen", async ({ page }) => {
   await create.click();
   await expect(dialog).toHaveCount(0);
   expect(asked).toEqual({ name: "Nora", description: "a white woman in her early 60s with a silver bob and glasses, slim build" });
-  await expect(page.getByRole("button", { name: "Nora" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Nora", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".vs-note")).toContainText("Nora");
 });
 
@@ -631,7 +712,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await fakeApi(page, { batches: false, research: true });
     await page.route("**/api/bot/admin/studio/research/latest", r => r.fulfill({ json: { active: null, run: null, failed: null, usual: { seconds: 300 }, ready: true, missing: [], brands: [] } }));
     await page.goto("/videos");
-    await page.getByRole("button", { name: /Living room/ }).click();
+    await page.getByRole("button", { name: /^Living room/ }).click();
     const sizes: string[] = [];
     await fakeQuote(page);
     for (const step of ["scenario", "choices", "prompt", "previews", "decision"]) {
@@ -644,18 +725,17 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
       }
       await page.goto(`/videos?step=${step}`);
       if (step === "choices") { await page.getByText("More options").click(); await page.evaluate(() => window.scrollTo(0, 0)); }
-      const open = page.locator(".vs-cards .is-current");
+      const open = page.locator(".vs-steps .is-current");
       await expect(open).toBeInViewport();
-      await page.waitForTimeout(600); // the cards finish growing
-      const widths = await page.locator(".vs-cards > li").evaluateAll(els => els.map(e => e.getBoundingClientRect().width));
-      expect(Math.max(...widths)).toBeGreaterThan(2 * Math.min(...widths));
-      const box = (await open.locator(".vs-card").boundingBox())!;
+      // One line at every width, and it leaves the room to the step itself.
+      expect((await page.locator(".vs-steps").boundingBox())!.height).toBeLessThan(90);
+      const box = (await open.locator(".vs-step").boundingBox())!;
       sizes.push(`${Math.round(box.width)} x ${Math.round(box.height)}`);
       expect(await sidewaysScroll(page)).toEqual([]);
-      // On a laptop or wider all eight cards show at once, and no name is cut.
+      // On a laptop or wider all eight names show, and none is cut.
       if (width >= 1200) {
-        expect(await page.locator(".vs-cards").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
-        expect(await page.locator(".vs-card-text strong").evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent))).toEqual([]);
+        expect(await page.locator(".vs-steps").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+        expect(await page.locator(".vs-step strong").evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent))).toEqual([]);
       }
       expect(await accessibilityProblems(page, ".vs")).toEqual([]);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}.png` });
@@ -688,7 +768,7 @@ test.describe("saved videos", () => {
     // Looking is not making: nothing reaches the list until something is chosen.
     await expect(page.locator(".vs-bar")).toContainText("Not saved yet");
     expect(await sql(page, "select id from studio_videos")).toHaveLength(0);
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
     await page.getByLabel("Video name").fill("Evening on the deck");
@@ -718,7 +798,7 @@ test.describe("saved videos", () => {
     test.setTimeout(150_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
@@ -742,7 +822,7 @@ test.describe("saved videos", () => {
     await other.goto(page.url().replace("step=decision", "step=prompt"));
     await other.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("New words");
     await saved(other);
-    await expect(other.locator(".vs-card").nth(5)).toBeDisabled();
+    await expect(other.locator(".vs-step").nth(5)).toBeDisabled();
     await page.reload();
     await expect(page.locator(".dc-ask")).toContainText("Something was changed after saver approved this video");
     await expect(closed).toBeDisabled();
@@ -758,7 +838,7 @@ test.describe("saved videos", () => {
     test.setTimeout(240_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await writePrompt(page);
     // The sandbox's reviewer fails a shot with this word in it, every time.
@@ -837,7 +917,7 @@ test.describe("saved videos", () => {
     test.setTimeout(240_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
@@ -885,7 +965,7 @@ test.describe("saved videos", () => {
     test.setTimeout(300_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
@@ -981,12 +1061,12 @@ test.describe("saved videos", () => {
   test("two people on one video are asked, and neither loses their work", async ({ page, browser }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     const other = await (await browser.newContext()).newPage();
     await signIn(other, "colleague");
     await other.goto(page.url());
-    await other.getByRole("button", { name: /Work break/ }).click();
+    await other.getByRole("button", { name: /^Work break/ }).click();
     await saved(other);
     await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum rests");
     const notice = page.locator(".vs-saved > .notice-bad");
@@ -999,11 +1079,11 @@ test.describe("saved videos", () => {
     // The other way: take theirs.
     const mine = page.url();
     await other.goto(mine);
-    await other.getByRole("button", { name: /Calm morning/ }).click();
+    await other.getByRole("button", { name: /^Calm morning/ }).click();
     await saved(other);
-    await page.getByRole("button", { name: /Cosy evening/ }).click();
+    await page.getByRole("button", { name: /^Cosy evening/ }).click();
     await notice.getByRole("button", { name: "Load theirs" }).click();
-    await expect(page.getByRole("button", { name: /Calm morning/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Calm morning/ })).toHaveAttribute("aria-pressed", "true");
     await saved(page);
     await other.context().close();
   });
@@ -1011,14 +1091,14 @@ test.describe("saved videos", () => {
   test("a change made while the server is away is kept, and sent when it is back", async ({ page }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await page.route("**/api/bot/admin/studio/videos/*", r => (r.request().method() === "PATCH" ? r.fulfill({ status: 500, json: { error: "Something went wrong." } }) : r.fallback()));
-    await page.getByRole("button", { name: /Living room/ }).click();
+    await page.getByRole("button", { name: /^Living room/ }).click();
     await expect(page.locator(".vs-bar [role=status]")).toContainText("Not saved");
     // Closing the page now loses nothing.
     await page.reload();
-    await expect(page.getByRole("button", { name: /Living room/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Living room/ })).toHaveAttribute("aria-pressed", "true");
     await page.unroute("**/api/bot/admin/studio/videos/*");
     await saved(page);
     expect(await sql(page, "select title from studio_videos")).toEqual([{ title: "Living room" }]);
@@ -1028,14 +1108,14 @@ test.describe("saved videos", () => {
     test.setTimeout(150_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Making your previews");
     await page.getByRole("link", { name: "All videos" }).click();
     await page.getByRole("link", { name: "New video" }).first().click();
-    await page.getByRole("button", { name: /Living room/ }).click();
+    await page.getByRole("button", { name: /^Living room/ }).click();
     await saved(page);
     await expect(page.locator(".vs-note")).toHaveText("Chosen: Living room");
     await page.getByRole("link", { name: "All videos" }).click();
@@ -1051,7 +1131,7 @@ test.describe("saved videos", () => {
   test("the list renames, duplicates, archives, finds and deletes", async ({ page }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await page.getByRole("link", { name: "All videos" }).click();
     const menu = async (name: string, item: string) => { await page.getByRole("button", { name: `More for ${name}` }).click(); await page.getByRole("menuitem", { name: item }).click(); };
@@ -1079,7 +1159,7 @@ test.describe("saved videos", () => {
     await fresh(page);
     await page.route("**/api/bot/admin/studio/options", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, features: { ...json.features, video_saving: false } } }); });
     await page.goto("/videos");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Making your previews");
@@ -1102,7 +1182,7 @@ test.describe("saved videos", () => {
     // Made while saving was off, in this browser.
     await page.route("**/api/bot/admin/studio/options", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, features: { ...json.features, video_saving: false } } }); });
     await page.goto("/videos");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await writePrompt(page);
     await page.unroute("**/api/bot/admin/studio/options");
     await page.evaluate(() => sessionStorage.clear());
@@ -1136,7 +1216,7 @@ test.describe("saved videos", () => {
   test("the whole card opens the video, and its menu does not", async ({ page }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
@@ -1163,7 +1243,7 @@ test.describe("saved videos", () => {
       await page.goto(at);
       await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
       if (at === "/videos") await expect(page.getByLabel("Show", { exact: true })).toBeVisible();
-      if (at === "/videos/new") { await page.getByRole("button", { name: /Outdoors/ }).click(); await saved(page); await page.evaluate(() => scrollTo(0, 0)); }
+      if (at === "/videos/new") { await page.getByRole("button", { name: /^Outdoors/ }).click(); await saved(page); await page.evaluate(() => scrollTo(0, 0)); }
       await page.waitForTimeout(500);
       expect(await sidewaysScroll(page)).toEqual([]);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/saved-${at.length}-${width}.png` });

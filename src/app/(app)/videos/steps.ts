@@ -1,5 +1,5 @@
 /**
- * The eight steps of Video Studio, in order. The cards and the panel both
+ * The eight steps of Video Studio, in order. The line of steps and the panel both
  * read this list, so a step is named and described in one place.
  */
 
@@ -7,11 +7,11 @@ export type StepId = "scenario" | "choices" | "prompt" | "previews" | "decision"
 
 export interface Step {
   id: StepId;
-  /** Short name, for the cards. */
+  /** Short name, for the line of steps. */
   label: string;
-  /** One line on the open card. */
+  /** One line, shown when it is pointed at. */
   blurb: string;
-  /** Heading and introduction of the panel under the cards. */
+  /** Heading and introduction of the panel under the steps. */
   title: string;
   intro: string;
   /** The button that leads on, when it does more than open the next step. */
