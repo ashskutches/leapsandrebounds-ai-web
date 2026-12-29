@@ -2,15 +2,20 @@
 import { ApiError, api, errorText } from "@/app/lib/api";
 
 const POLL_MS = 3_000, HIDDEN_MS = 15_000;
+/** No answer is not a no: the page was left, or the line dropped, just after the press. The server may well be at work, and it is paid for, so it is asked. */
+export const noAnswer = (err: unknown) => err instanceof ApiError && err.code === "offline";
+
 const following = new Set<string>();
 
 /**
  * Asks the server how far some work is until it is over. `take` puts an answer where
- * it belongs and says whether to go on. One question at a time for each job.
+ * it belongs and says whether to go on. One question at a time for each video and job.
  */
-export async function followJob<J>(o: { id: string; path: string; first?: J | undefined; take: (job: J) => boolean; /** The server does not know it any more. */ lost: () => void; /** Signed out. */ refused: (text: string) => void }) {
-  if (following.has(o.id)) return;
-  following.add(o.id);
+export async function followJob<J>(o: { /** The video it is for. */ key: string; id: string; path: string; first?: J | undefined; take: (job: J) => boolean; /** The server does not know it any more. */ lost: () => void; /** Signed out. */ refused: (text: string) => void }) {
+  // A video that was just moved to the server is followed there while the old one is still letting go.
+  const mine = `${o.key} ${o.id}`;
+  if (following.has(mine)) return;
+  following.add(mine);
   let job = o.first;
   try {
     for (;;) {
@@ -24,5 +29,5 @@ export async function followJob<J>(o: { id: string; path: string; first?: J | un
         await new Promise(r => setTimeout(r, POLL_MS));
       }
     }
-  } finally { following.delete(o.id); }
+  } finally { following.delete(mine); }
 }

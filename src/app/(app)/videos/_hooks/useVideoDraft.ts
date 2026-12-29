@@ -199,9 +199,8 @@ export const localVideo = (): VideoDraft | null => { const d = openDraft(parseDr
 export async function moveLocalVideo(): Promise<string> {
   const d = localVideo(), id = newId();
   if (!d) throw new Error("There is no video in this browser.");
-  // Work the old way was followed by a server that may not know it any more. Its finished pictures are in the draft.
-  const draft = { ...d, ownJob: null, previews: { ...d.previews, job: null } };
-  await post(path, { id, name: "", meta: describe(draft), draft });
+  // Pictures still being made go with it, and are followed there. If the server no longer knows them, the page says so.
+  await post(path, { id, name: "", meta: describe(d), draft: d });
   drop(LOCAL_KEY); videos.delete(LOCAL); tell();
   return id;
 }

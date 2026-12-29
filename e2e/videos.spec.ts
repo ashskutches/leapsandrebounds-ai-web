@@ -76,8 +76,9 @@ async function fakeApi(page: Page, features: { batches: boolean; research: boole
 
 test("the cards and the panel move together, and the address keeps the place", async ({ page }) => {
   await signIn(page);
-  await page.goto("/dashboard");
+  // Before the first page: the menu reads ahead, and an answer from the real API would be kept.
   await fakeApi(page, { batches: false, research: false });
+  await page.goto("/dashboard");
   await fakeWriter(page);
   await page.getByRole("link", { name: "Video Studio" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
@@ -845,6 +846,29 @@ test.describe("saved videos", () => {
     await expect(row(page, /.*/)).toHaveCount(1);
     await page.goto("/videos/00000000-0000-4000-8000-000000000000");
     await expect(page.getByRole("alert").filter({ hasText: "no longer exists" })).toBeVisible();
+  });
+
+  test("a video that is saved while its previews are being made still gets them", async ({ page }) => {
+    test.setTimeout(150_000);
+    await fresh(page);
+    await page.route("**/api/bot/admin/studio/options", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, features: { ...json.features, video_saving: false } } }); });
+    await page.goto("/videos");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await writePrompt(page);
+    await page.getByRole("button", { name: "Show me 6 previews" }).click();
+    await expect(page.locator(".vs-note")).toHaveText("Making your previews");
+    await page.unroute("**/api/bot/admin/studio/options");
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto("/videos");
+    await page.getByRole("button", { name: "Save it" }).click();
+    await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
+    await page.goto(`${new URL(page.url()).pathname}?step=previews`);
+    await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 60_000 });
+    await saved(page);
+    // Exactly what the server finished, and paid for once.
+    const [job] = await sql(page, "select result from studio_video_jobs") as { result: { shots: { url: string }[] } }[];
+    expect((await sql(page, "select url from studio_video_previews where on_show order by position")).map((x: { url: string }) => x.url)).toEqual(job!.result.shots.map(x => x.url));
+    expect(await sql(page, "select sum(units)::int n from studio_video_spend where kind = 'pictures'")).toEqual([{ n: 5 }]);
   });
 
   test("a video from before saving is offered, and moves whole", async ({ page }) => {

@@ -10,7 +10,7 @@ import { newId } from "@/app/lib/new-id";
 import type { Avatar } from "../../studio/lib";
 import { savedPerson, whoKey, whoName, type Who } from "../choices";
 import { colorOf, takeOwnJob, type OwnJobAnswer } from "../draft";
-import { followJob } from "./followJob";
+import { followJob, noAnswer } from "./followJob";
 import { perVideo } from "./perVideo";
 import { LOCAL, activeVideo, changeDraft, readDraft } from "./useVideoDraft";
 
@@ -24,7 +24,7 @@ const forget = (key: string) => changeDraft(d => ({ ...d, ownJob: null }), key);
 const follow = (key: string, id: string, first?: OwnJobAnswer) => {
   work.set(key, { busy: true, error: null });
   return followJob<OwnJobAnswer>({
-    id, path, first,
+    key, id, path, first,
     take: job => {
       if (readDraft(key).ownJob?.id !== id) { work.set(key, { busy: false, error: null }); return false; }
       if (job.status === "running") return true;
@@ -34,7 +34,7 @@ const follow = (key: string, id: string, first?: OwnJobAnswer) => {
       invalidate("/admin/studio/summary"); invalidate("/admin/studio/earlier-images");
       return false;
     },
-    lost: () => { forget(key); work.set(key, { busy: false, error: "The server restarted while the picture was being made. If it was finished, it is under \"Start from a picture\"." }); },
+    lost: () => { forget(key); work.set(key, { busy: false, error: "The server restarted while the picture was being made, or never got the request. If it was finished, it is under \"Start from a picture\"." }); },
     refused: error => work.set(key, { busy: false, error }),
   });
 };
@@ -55,6 +55,8 @@ export async function makeOwnPicture() {
     const job = await post<OwnJobAnswer>(path, { id, idea, color, who: send(who, savedPerson(who, avatars)), goal, ...(key === LOCAL ? {} : { video_id: key }) });
     void follow(key, id, job);
   } catch (err) {
+    const asked = readDraft(key).ownJob?.id;
+    if (asked && noAnswer(err)) { void follow(key, asked); return; }
     forget(key);
     const off = err instanceof ApiError && err.status === 404;
     work.set(key, { busy: false, error: off ? "Making pictures is not turned on for this server yet." : errorText(err, "The picture could not be made.") });

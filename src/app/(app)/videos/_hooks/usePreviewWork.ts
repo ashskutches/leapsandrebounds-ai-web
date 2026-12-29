@@ -6,7 +6,7 @@ import { newId } from "@/app/lib/new-id";
 import { colorOf } from "../draft";
 import { startJob, takeJob, type Job } from "../previews";
 import { promptInput, versionOf } from "../prompt";
-import { followJob } from "./followJob";
+import { followJob, noAnswer } from "./followJob";
 import { perVideo } from "./perVideo";
 import { activeVideo, changeDraft, readDraft, videoIdOf } from "./useVideoDraft";
 
@@ -19,7 +19,7 @@ const path = "/admin/studio/videos/previews";
 const forget = (key: string) => changeDraft(d => ({ ...d, previews: { ...d.previews, job: null } }), key);
 
 const follow = (key: string, id: string, first?: Job) => followJob<Job>({
-  id, path, first,
+  key, id, path, first,
   take: job => {
     changeDraft(d => takeJob(d, job), key);
     // What could not be made stays on show, with why, until something else is made.
@@ -28,7 +28,7 @@ const follow = (key: string, id: string, first?: Job) => followJob<Job>({
     if (!going) { invalidate("/admin/studio/summary"); invalidate("/admin/studio/earlier-images"); }
     return going;
   },
-  lost: () => { forget(key); work.set(key, { job: null, error: "The server restarted while these were being made. Pictures that were finished are in Image Studio. Make the missing ones again." }); },
+  lost: () => { forget(key); work.set(key, { job: null, error: "The server restarted while these were being made, or never got the request. Pictures that were finished are in Image Studio. Make the missing ones again." }); },
   refused: error => work.set(key, { ...work.get(key), error }),
 });
 
@@ -46,6 +46,7 @@ export async function makePreviews(only: readonly number[], people: readonly { i
     });
     void follow(key, id, job);
   } catch (err) {
+    if (noAnswer(err)) { void follow(key, id); return; }
     forget(key);
     const off = err instanceof ApiError && err.status === 404;
     work.set(key, { job: null, error: off ? "Making previews is not turned on for this server yet." : errorText(err, "The previews could not be started.") });
