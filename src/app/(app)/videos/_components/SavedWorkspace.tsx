@@ -51,5 +51,5 @@ export default function SavedWorkspace() {
     </div>
   );
   if (!open || open !== activeVideo()) return <div className="skeleton" style={{ height: 480 }} aria-busy="true" />;
-  return <div className="vs-saved"><SaveBar onOpen={id => { setOpen(id); window.history.replaceState(null, "", `/videos/${id}${window.location.search}`); }} /><VideoStudio key={open} /></div>;
+  return <div className="vs-saved"><SaveBar onOpen={id => { setOpen(id); window.history.replaceState(null, "", `/videos/${id}${window.location.search}`); }} /><VideoStudio key={open} titled /></div>;
 }

@@ -83,8 +83,10 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
           })}
         </ol>
         {!running && p.together.ok === false && <div className="notice"><AlertCircle size={16} /><span><strong>All together:</strong> {p.together.note}</span></div>}
-        {!running && !none.length && !old.length && children}
-        {none.length < MADE && <Player beats={v.beats} shots={p.shots} color={color} shape={shape} captions={draft.choices.captions} />}
+        <div className="pv-below">
+          {!running && !none.length && !old.length && children}
+          {none.length < MADE && <Player beats={v.beats} shots={p.shots} color={color} shape={shape} captions={draft.choices.captions} />}
+        </div>
       </>}
       {zoom && <PhotoViewer url={zoom} alt="Preview" onClose={() => setZoom(null)} />}
     </div>

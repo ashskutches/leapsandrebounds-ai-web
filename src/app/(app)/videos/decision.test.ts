@@ -37,7 +37,7 @@ test("the video step opens only with an approval that still holds", () => {
   assert.equal(reachDecided(made, 7, 4, { ...yes, holds: false }), 4);
   // Begun, and then changed: there is something to stop, or to look at.
   assert.equal(reachDecided(made, 7, 4, { ...yes, holds: false, started: true }), 5);
-  assert.equal(reachDecided(made, 7, 4, { ...yes, started: true, made: true }), 7);
+  assert.equal(reachDecided(made, 7, 4, { ...yes, started: true, made: true }), 6);
   assert.equal(reachDecided(made, 2, 4, yes), 2);
   assert.equal(reachDecided({ ...made, previews: { ...made.previews, job: { id: "j", keys: {}, over: [] } } }, 7, 4, yes), 4);
 });

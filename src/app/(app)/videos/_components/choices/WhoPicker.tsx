@@ -35,7 +35,7 @@ export default function WhoPicker({ who, people, suggestions, error, onChange, o
             <i><Photo src={p.image_url} alt="" width={180} /></i><span>{p.name}</span>
           </button>
           {onEdit && <TileActions name={p.name} max={40} favorite={!!p.favorite} onFavorite={favorite => onEdit(p.id, { favorite })} onRename={name => onEdit(p.id, { name })} onRemove={() => onEdit(p.id, null)}
-            removing="They are removed for the whole team, in Image Studio too. Videos already made do not change, but one still in progress with this person will need new previews." />}
+            removing="They are deleted for the whole team, in Image Studio too, and cannot be brought back. Videos already made do not change, but one still in progress with this person will need new previews." />}
           </div>
         ))}
         {OTHERS.map(({ kind: k, label, icon: Icon }) => (

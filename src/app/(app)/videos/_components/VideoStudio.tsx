@@ -27,15 +27,14 @@ import DecisionStep from "./decision/DecisionStep";
 import PreviewsStep from "./previews/PreviewsStep";
 import PromptStep from "./prompt/PromptStep";
 import EditStep from "./edit/EditStep";
-import ExportStep from "./export/ExportStep";
 import VideoStep from "./video/VideoStep";
 import ScenarioStep from "./scenario/ScenarioStep";
 import Stepper from "./Stepper";
 import StepPanel from "./StepPanel";
 
-const PREVIEWS = stepIndex("previews"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit"), EXPORT = stepIndex("export");
+const PREVIEWS = stepIndex("previews"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit");
 
-export default function VideoStudio() {
+export default function VideoStudio({ titled = false }: { /** The name of the page is above it already. */ titled?: boolean }) {
   const draft = useVideoDraft();
   const asked = stepIndex(useSearchParams().get("step"));
   const { approval } = useOpenVideo(), last = reachDecided(draft, reach(draft, STEPS.length), PREVIEWS, approval);
@@ -102,9 +101,9 @@ export default function VideoStudio() {
   const go = current === 1 && !toWrite ? "Next: Prompt" : current === 2 && !toMake ? "Next: Previews" : current === PREVIEWS && approval?.holds && !approval.started ? "Make my video" : undefined;
   return (
     <div className="vs">
-      <header className="vs-head"><h1>Video Studio</h1></header>
+      {!titled && <header className="vs-head"><h1>Video Studio</h1></header>}
       <Stepper current={current} last={last} onOpen={open} />
-      <StepPanel current={current} last={held ? current : last} headingRef={heading} onWalk={walk} note={note} go={go} skip={current === VIDEO && last >= EXPORT ? { label: "Skip editing", to: EXPORT } : undefined}>
+      <StepPanel current={current} last={held ? current : last} headingRef={heading} onWalk={walk} note={note} go={go}>
         {current === 0 ? <ScenarioStep draft={draft} people={people} scenarios={scenarios} />
           : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onEdit={editPerson} />
           : current === 2 ? <PromptStep draft={draft} people={people} />
@@ -112,8 +111,7 @@ export default function VideoStudio() {
             <DecisionStep key={draft.versionAt} draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onSent={() => heading.current?.focus()} />
           </PreviewsStep>
           : current === VIDEO ? <VideoStep draft={draft} onDecision={() => walk(PREVIEWS)} />
-          : current === EDIT ? <EditStep onExport={() => walk(EXPORT)} />
-          : <ExportStep shape={draft.choices.shape} onEdit={() => walk(EDIT)} />}
+          : <EditStep />}
       </StepPanel>
     </div>
   );

@@ -9,6 +9,14 @@ import { STEPS } from "./steps.ts";
 export interface VideoCard {
   id: string; name: string; title: string; step: number; cover_url: string | null; version: number;
   created_by: string | null; created_at: string; updated_at: string; archived_at: string | null;
+  /** How far making it is, once it was begun. Missing from an API from before it could say. */ making?: "waiting" | "running" | "paused" | "stopped" | "done" | null;
+}
+/** Where a video stands: the step it opens on, and that in words. `step` is what its own page saved, which knows nothing of the making. */
+export function standing(v: Pick<VideoCard, "step" | "making">): { step: number; words: string; ready: boolean } {
+  if (v.making) return { step: 5, ready: v.making === "done", words: v.making === "done" ? "Video ready" : v.making === "paused" ? "Needs your answer" : v.making === "stopped" ? "Stopped" : "Being made" };
+  // Approving was once a step of its own, so older ones can say 5.
+  const step = Math.min(v.step, 4);
+  return { step, words: STEPS[step - 1]?.label ?? "", ready: false };
 }
 export interface VideoPage { videos: VideoCard[]; next_cursor: string | null }
 

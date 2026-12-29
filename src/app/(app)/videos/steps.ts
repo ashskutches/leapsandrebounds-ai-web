@@ -1,9 +1,9 @@
 /**
- * The seven steps of Video Studio, in order. The line of steps and the panel both
+ * The six steps of Video Studio, in order. The line of steps and the panel both
  * read this list, so a step is named and described in one place.
  */
 
-export type StepId = "scenario" | "choices" | "prompt" | "previews" | "video" | "edit" | "export";
+export type StepId = "scenario" | "choices" | "prompt" | "previews" | "video" | "edit";
 
 export interface Step {
   id: StepId;
@@ -24,12 +24,11 @@ export const STEPS: readonly Step[] = [
   { id: "prompt", label: "Prompt", blurb: "Read the prompt and the short script. Change anything you like.", title: "Review the prompt", intro: "The studio turns your choices into a clear prompt and a short script. You can change it, add to it, or ask for a new one.", go: "Show me 6 previews" },
   { id: "previews", label: "Previews", blurb: "See six images in the order of the video, then approve them or say what to change.", title: "See your previews and approve", intro: "Six images in the order of the video. The video is only made after you approve, with the price shown first." },
   { id: "video", label: "Video", blurb: "Your full video is made in one go and checked against the real product.", title: "The video is made", intro: "It takes a few minutes and runs in the background. You can close the page." },
-  { id: "edit", label: "Edit", blurb: "Trim, reorder and change the captions, voice and music.", title: "Edit your video", intro: "You can skip this step. The video opens already cut together, with captions, voice and music in place. Editing is free." },
-  { id: "export", label: "Export", blurb: "Watch it once more, then download it.", title: "Download your video", intro: "One last look, then download. Nothing is posted anywhere." },
+  { id: "edit", label: "Edit", blurb: "Trim it and change the captions, voice and music, then download it.", title: "Edit and download", intro: "Your video opens already cut together. Change what you like, then press Download MP4. Editing is free." },
 ];
 
-/** Approving had a step of its own. A link to it opens the previews, where it is now. */
-const MOVED: Record<string, StepId> = { decision: "previews" };
+/** Approving and exporting had steps of their own. A link to one opens the step where it is now. */
+const MOVED: Record<string, StepId> = { decision: "previews", export: "edit" };
 /** Where a step sits in the list. An unknown or missing id is the first step, so an old link still opens. */
 export function stepIndex(id: string | null | undefined): number {
   return Math.max(0, STEPS.findIndex(s => s.id === (MOVED[id ?? ""] ?? id)));

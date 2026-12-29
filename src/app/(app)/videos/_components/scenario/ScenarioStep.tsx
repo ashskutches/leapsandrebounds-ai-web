@@ -35,7 +35,7 @@ export default function ScenarioStep({ draft, people, scenarios }: { draft: Vide
         ))}
       </div>
       {removed.length > 0 && (
-        <details className="scn-removed"><summary>Removed scenarios ({removed.length})</summary>
+        <details className="scn-removed"><summary>Deleted scenarios ({removed.length})</summary>
           <ul>{removed.map(t => <li key={t.id}><span>{t.title}</span><button type="button" className="link" onClick={() => void bringBack(t.id)} aria-label={`Bring back ${t.title}`}>Bring back</button></li>)}</ul>
         </details>
       )}

@@ -28,6 +28,7 @@ export default function SaveBar({ onOpen }: { onOpen: (id: string) => void }) {
     <>
       <div className="vs-bar">
         <Link href="/videos" className="btn btn-quiet btn-sm"><ArrowLeft size={15} /> All videos</Link>
+        <h1>Video Studio</h1>
         <span className="grow" />
         <span role="status"><Status state={v.state} error={v.error} /></span>
         <input className="input" value={v.name} maxLength={60} aria-label="Video name" placeholder={videoName({ name: "", title: describe(v.draft).title })} onChange={e => renameVideo(e.target.value)} />

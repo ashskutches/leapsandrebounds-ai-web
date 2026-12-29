@@ -84,7 +84,7 @@ test("the cards and the panel move together, and the address keeps the place", a
   await fakeWriter(page);
   await page.getByRole("link", { name: "Video Studio" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
-  await expect(page.locator(".vs-step")).toHaveCount(7);
+  await expect(page.locator(".vs-step")).toHaveCount(6);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Choose a scenario");
 
   // Nothing else opens until there is a scenario, not even from a link.
@@ -153,20 +153,23 @@ test("scenarios and people can be named, favourited and removed, and it is saved
 
   await page.getByRole("button", { name: "Favourite: Outdoors" }).click();
   await expect(tiles.first()).toHaveText("Outdoors");
-  await page.getByRole("button", { name: "Rename or remove Outdoors" }).click();
+  await page.getByRole("button", { name: "Rename Outdoors" }).click();
   await dialog.getByLabel("Name").fill("Garden");
   expect(await accessibilityProblems(page, ".modal")).toEqual([]);
   await dialog.getByRole("button", { name: "Save name" }).click();
   await page.getByRole("button", { name: /^Garden/ }).click();
   await expect(page.locator(".vs-note")).toHaveText("Chosen: Garden");
-  await page.getByRole("button", { name: "Rename or remove Work break" }).click();
-  await dialog.getByRole("button", { name: "Remove" }).click();
-  await dialog.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Delete Work break" }).click();
+  await expect(dialog).toHaveAccessibleName("Delete Work break?");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(tiles).toHaveCount(6);
+  await page.getByRole("button", { name: "Delete Work break" }).click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(tiles).toHaveCount(5);
   await page.reload();
   await expect(tiles).toHaveCount(5);
   await expect(tiles.first()).toHaveText("Garden");
-  await page.getByText("Removed scenarios (1)").click();
+  await page.getByText("Deleted scenarios (1)").click();
   await page.getByRole("button", { name: "Bring back Work break" }).click();
   await expect(tiles).toHaveCount(6);
 
@@ -185,15 +188,14 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   const who = page.getByRole("group", { name: "Who is in it" });
   await who.getByRole("button", { name: "Favourite: Avatar 2" }).click();
   await expect(who.locator(".vs-tile").first()).toContainText("Avatar 2");
-  await who.getByRole("button", { name: "Rename or remove Avatar 2" }).click();
+  await who.getByRole("button", { name: "Rename Avatar 2" }).click();
   await dialog.getByLabel("Name").fill("Tom");
   await page.keyboard.press("Enter");
   await expect(who.getByRole("button", { name: "Tom", exact: true })).toBeVisible();
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tiles-people.png` });
-  await who.getByRole("button", { name: "Rename or remove Maya" }).click();
-  await dialog.getByRole("button", { name: "Remove" }).click();
-  await dialog.getByRole("button", { name: "Remove" }).click();
+  await who.getByRole("button", { name: "Delete Maya" }).click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
   await page.reload();
   await expect(who.locator(".vs-tile")).toHaveCount(1);
   await expect(who.locator(".vs-tile")).toContainText("Tom");
@@ -713,7 +715,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await page.route("**/api/bot/admin/studio/research/latest", r => r.fulfill({ json: { active: null, run: null, failed: null, usual: { seconds: 300 }, ready: true, missing: [], brands: [] } }));
     await page.goto("/videos");
     await page.getByRole("button", { name: /^Living room/ }).click();
-    const sizes: string[] = [];
+    const sizes: number[] = [];
     await fakeQuote(page);
     for (const step of ["scenario", "choices", "prompt", "previews"]) {
       if (step === "prompt") { await fakeWriter(page); await writePrompt(page); await page.evaluate(() => window.scrollTo(0, 0)); }
@@ -728,16 +730,18 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
       const open = page.locator(".vs-steps .is-current");
       await expect(open).toBeInViewport();
       // One line at every width, and it leaves the room to the step itself.
-      expect((await page.locator(".vs-steps").boundingBox())!.height).toBeLessThan(90);
+      expect((await page.locator(".vs-steps").boundingBox())!.height).toBeLessThan(50);
       const box = (await open.locator(".vs-step").boundingBox())!;
-      sizes.push(`${Math.round(box.width)} x ${Math.round(box.height)}`);
+      sizes.push(Math.round(box.height));
       expect(await sidewaysScroll(page)).toEqual([]);
       // On a laptop or wider all eight names show, and none is cut.
       if (width >= 1200) {
         expect(await page.locator(".vs-steps").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
         expect(await page.locator(".vs-step strong").evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent))).toEqual([]);
       }
-      expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+      // What has scrolled behind the bar at the bottom is not too small, only out of view.
+      const bar = (position: string) => page.locator(".vs-panel > footer").evaluate((e, p) => { e.style.position = p; }, position);
+      await bar("static"); expect(await accessibilityProblems(page, ".vs")).toEqual([]); await bar("");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}.png` });
       if (process.env.SHOTS) {
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -745,7 +749,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
         await page.screenshot({ path: `${process.env.SHOTS}/${step}-${width}-end.png` });
       }
     }
-    // Every open card is as large as the first one.
+    // The line of steps keeps its height from step to step.
     expect(new Set(sizes).size, sizes.join(", ")).toBe(1);
   });
 }
@@ -886,19 +890,18 @@ test.describe("saved videos", () => {
     await whole.getByRole("button", { name: "Download MP4" }).click();
     expect((await down).suggestedFilename()).toBe("leaps-and-rebounds-outdoors.mp4");
     expect(fs.readFileSync(await (await down).path()).subarray(4, 8).toString()).toBe("ftyp");
-    // Nobody has to edit: the export is one press away, with the same video.
-    await other.getByRole("button", { name: "Skip editing" }).click();
-    await expect(other).toHaveURL(/step=export/);
-    const last = other.getByRole("region", { name: "Your video", exact: true });
-    await expect(last).toContainText("15 seconds, as it was made.");
-    const again = other.waitForEvent("download");
-    await last.getByRole("button", { name: "Download MP4" }).click();
-    await again;
-    expect(await accessibilityProblems(other, ".vs")).toEqual([]);
-    expect(await sql(other, "select id from studio_video_exports")).toEqual([]);
-    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/export-plain.png`, fullPage: true });
-    await other.goBack();
+    // The list says so too, and opens it there. The editor gives the same video as long as nothing is changed.
+    await other.getByRole("link", { name: "All videos" }).click();
+    await expect(other.getByRole("listitem", { name: "Outdoors" })).toContainText("Video ready");
+    await other.getByRole("link", { name: "Outdoors" }).click();
     await expect(other).toHaveURL(/step=video/);
+    await other.getByRole("button", { name: "Next: Edit" }).click();
+    const same = other.waitForEvent("download");
+    await other.getByRole("button", { name: "Download MP4" }).click({ timeout: 30_000 });
+    await same;
+    expect(await sql(other, "select id from studio_video_exports")).toEqual([]);
+    await other.goto(url);
+    await expect(film).toHaveCount(1, { timeout: 30_000 });
 
     // A track of one's own takes the place of the music, for nothing, and can be taken out again.
     const paid = async () => (await sql(other, "select sum(usd)::float n from studio_video_spend where kind = 'video'"))[0].n as number, before = await paid(), was = await film.getAttribute("src");
@@ -1017,30 +1020,29 @@ test.describe("saved videos", () => {
     await expect(page.locator(".ve-saved")).toHaveText("Saved", { timeout: 10_000 });
 
     const spent = (await sql(page, "select sum(usd)::float n from studio_video_spend"))[0].n;
-    // Straight on after a change that is not saved yet: it is waited for, and the file is made by itself.
+    // Straight on after a change that is not saved yet: it is in the file, which downloads by itself once it is made.
     await track(page, "Text").first().click();
     await page.getByRole("textbox", { name: "Words" }).fill("Made for late evenings");
-    await page.getByRole("button", { name: "Next: Export" }).click();
-    await expect(page).toHaveURL(/step=export/);
-    const theirs = page.getByRole("region", { name: "Your video", exact: true });
-    await expect(theirs).toContainText("14 seconds, with your edits.", { timeout: 120_000 });
-    expect((await sql(page, "select project::text like '%Made for late evenings%' ok from studio_video_exports order by created_at desc limit 1"))[0].ok).toBe(true);
-    const down = page.waitForEvent("download");
-    await theirs.getByRole("button", { name: "Download MP4" }).click();
-    expect((await down).suggestedFilename()).toBe("leaps-and-rebounds-outdoors.mp4");
+    let down = page.waitForEvent("download", { timeout: 120_000 });
+    await page.getByRole("button", { name: "Download MP4" }).click();
+    await expect(page.locator(".ed-foot")).toContainText("Making your video");
+    const got = await down;
+    expect(got.suggestedFilename()).toBe("leaps-and-rebounds-outdoors.mp4");
+    await expect(page.locator(".ed-foot")).toContainText("Your video was downloaded.");
+    expect((await sql(page, "select project::text like '%Made for late evenings%' ok, seconds::float s from studio_video_exports"))).toEqual([{ ok: true, s: 14 }]);
+    // Pressed again, the same file comes at once.
+    down = page.waitForEvent("download", { timeout: 10_000 });
+    await page.getByRole("button", { name: "Download MP4" }).click();
+    await down;
+    expect(await sql(page, "select count(*)::int n from studio_video_exports")).toEqual([{ n: 1 }]);
     expect(await accessibilityProblems(page, ".vs")).toEqual([]);
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/export-edited.png`, fullPage: true });
-    await page.getByRole("button", { name: "Without edits" }).click();
-    await expect(theirs).toContainText("15 seconds, as it was made.");
-    const side = await page.context().newPage();
+    await expect(page.locator(".ve-saved")).toHaveText("Saved", { timeout: 10_000 });
+    const side = await page.context().newPage(), bytes = fs.readFileSync(await got.path()).toString("base64");
     await side.setViewportSize({ width: 1440, height: 900 });
-    await side.goto(page.url());
-    const film = side.getByRole("region", { name: "Your video", exact: true }).locator("video");
-    await expect(film).toBeVisible({ timeout: 30_000 });
-    // Back in the editor, nothing stands under it but the way on.
-    await page.getByRole("button", { name: "Edit it" }).click();
-    await expect(time).toContainText("/ 0:14.0", { timeout: 30_000 });
-    await expect(page.locator(".ed video[controls]")).toHaveCount(0);
+    await side.setContent(`<video muted style="height:460px" src="data:video/mp4;base64,${bytes}"></video>`);
+    const film = side.locator("video");
+    await expect.poll(() => film.evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThan(1);
+    await page.bringToFront();
     expect((await sql(page, "select sum(usd)::float n from studio_video_spend"))[0].n).toBe(spent);
 
     // The file and the editor show the same picture at the same moment: words, crop, slow move and end card.

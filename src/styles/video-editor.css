@@ -1,6 +1,6 @@
 /* The video editor (components/video-editor). Sizes follow the width it is given, not the window. */
 .ve { container: ve / inline-size; outline: none; }
-.ve-in { display: grid; grid-template: "error error error" auto "lib stage set" minmax(320px, 56vh) "bar bar bar" auto "time time time" auto / 232px minmax(0, 1fr) 256px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); overflow: hidden; }
+.ve-in { display: grid; grid-template: "error error error" auto "lib stage set" minmax(300px, var(--ve-stage, 56vh)) "bar bar bar" auto "time time time" auto / 232px minmax(0, 1fr) 256px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); overflow: hidden; }
 .ve-error { grid-area: error; align-items: center; margin: var(--s-3); }
 .ve-error > span { flex: 1; }
 .ve-hint { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.5; }
