@@ -18,11 +18,13 @@ test("the note says what the video waits for", () => {
   assert.equal(makingNote(null), "");
   assert.equal(makingNote(make()), "1 of 2 shots ready");
   assert.equal(makingNote(make({ stopping: true })), "Stopping");
-  assert.equal(makingNote(make({ status: "paused", shots: [shot({ state: "asking" })] })), "One shot needs your answer");
+  assert.equal(makingNote(make({ status: "paused", shots: [shot(), shot({ state: "asking" })] })), "One shot needs your answer");
+  assert.equal(makingNote(make({ status: "paused", shots: [shot({ state: "asking" })] })), "Your video needs your answer");
+  assert.equal(makingNote(make({ shots: [shot({ state: "finishing", covers: [1, 2, 3, 4, 5] })] })), "Being made in full quality");
   assert.equal(makingNote(make({ status: "paused" })), "Waiting for you");
   assert.equal(makingNote(make({ status: "done" })), "All shots are ready");
   assert.equal(makingNote(make({ status: "done", cut: { url: "/v", download: "/d", seconds: 15 } })), "Your video is ready");
-  assert.equal(makingNote(make({ shots: [shot({ url: "/1" }), shot({ kind: "still" })] })), "Joining the shots");
+  assert.equal(makingNote(make({ shots: [shot({ url: "/1" }), shot({ kind: "still" })] })), "Putting it together");
 });
 
 test("the whole video can be watched once every shot has its clip or its image", () => {
@@ -36,7 +38,7 @@ test("the sound says how it stands, and never that something is in the video bef
   const ready = { voice: { state: "ready" as const, note: "", name: "Bella" }, music: { state: "off" as const, note: "Music is off." } };
   assert.equal(soundLine("voice", make({ status: "done", sound: ready })), "Bella");
   assert.equal(soundLine("music", make({ status: "done", sound: ready })), "Music is off.");
-  assert.equal(soundLine("music", make({ status: "done", sound: ready }), "Sunny.mp3"), "Sunny.mp3 is added. It is put in when the shots are joined");
+  assert.equal(soundLine("music", make({ status: "done", sound: ready }), "Sunny.mp3"), "Sunny.mp3 is added. It is put in when the video is put together");
   assert.equal(soundLine("voice", make({ status: "done" })), "Not made yet");
   assert.equal(soundLine("voice", make({ status: "done", sound: { ...ready, voice: { state: "none", note: "" } } })), "No voice");
   assert.equal(soundLine("voice", make({ sound: ready })), "Being made, or put in");

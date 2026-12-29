@@ -59,6 +59,7 @@ export async function reject(answers: Answers, people: People, who: Who | null) 
     ...base, look: v!.look ?? "", beats: v!.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })), answers,
   }));
   putIn(key, out, people, answers.images.length && !who ? answers.images : NUMBERS, answers, input, who);
+  return !!out;
 }
 /** The second no in a row: something else instead of the same thing once more. */
 export async function askDirections(answers: Answers, people: People, who: Who | null) {
@@ -70,6 +71,7 @@ export async function takeDirection(x: Direction, people: People) {
   const key = activeVideo(), { who } = work.get(key), input = inputWith(readDraft(key), people, who);
   const out = await ask<Written>(key, "direction", people, who, base => post(`${path}/prompt`, { ...base, mode: "write", direction: `${x.title}. ${x.what}`.slice(0, 600) }));
   putIn(key, out, people, NUMBERS, null, input, who);
+  return !!out;
 }
 export const dropDirections = () => { const key = activeVideo(); work.set(key, { ...work.get(key), directions: null, who: null }); };
 

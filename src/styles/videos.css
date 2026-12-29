@@ -278,11 +278,7 @@
 .pv-side dd { margin: 0; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .pv-layer > div:not(.pv-end) { transform: none !important; } }
 
-/* Step 5: the decision */
-.dc-six { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-2); max-width: 720px; margin: 0; padding: 0; list-style: none; }
-.dc-six .pv-img { border-radius: var(--r-md); border: 1px solid var(--line); }
-.dc-six > li { position: relative; }
-.dc-six .pv-flag { left: 6px; top: 6px; padding: 2px 8px; }
+/* The decision, under the previews */
 .dc-ask { display: grid; gap: var(--s-4); max-width: 720px; }
 .dc-ask > p { margin-top: calc(-1 * var(--s-2)); color: var(--ink-2); font-size: var(--text-sm); }
 .dc-ask > p.dc-hint { color: var(--ink-3); }
@@ -336,7 +332,7 @@
 .mk-ask { display: grid; gap: var(--s-3); justify-items: start; font-size: var(--text-sm); }
 .mk-hint { color: var(--ink-3); font-size: var(--text-xs); }
 
-/* Step 7: the editor, and the file made from it */
+/* Step 6: the editor, and the file made from it */
 .ed { display: grid; gap: var(--s-4); }
 .ed .notice { flex-wrap: wrap; align-items: center; }
 .ed .notice > span { flex: 1 1 260px; }
@@ -366,7 +362,6 @@
   .pv-six, .pv-six[data-tall] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pr-script { grid-template-columns: minmax(0, 1fr); }
   .dc-models, .dc-ways { grid-template-columns: minmax(0, 1fr); }
-  .dc-six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mk-list > li { grid-template-columns: 56px minmax(0, 1fr); }
   .mk-state { grid-column: 1 / -1; justify-items: start; text-align: left; }
   .mk-more, .mk-film { grid-template-columns: minmax(0, 1fr); }
@@ -383,3 +378,5 @@
 }
 
 @media (max-width: 520px) { .vs-bar .input { flex: 1 0 100%; order: 3; } }
+
+.mk-parts > summary { width: fit-content; margin-bottom: var(--s-3); color: var(--ink-2); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }

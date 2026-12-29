@@ -1,6 +1,6 @@
 "use client";
-/** Step 4: is this the right direction? Six images in the order of the video, before any video is paid for. */
-import { useState, type CSSProperties } from "react";
+/** Step 4: is this the right direction? Six images in the order of the video, and the yes or no under them, before any video is paid for. */
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { AlertCircle, Flag, ImagePlus, Loader2, Maximize2, RefreshCw } from "lucide-react";
 import type { Avatar } from "../../../studio/lib";
 import { Photo } from "../../../studio/_components/workspace/bits";
@@ -16,7 +16,7 @@ import Player from "./Player";
 const DOING: Partial<Record<ShotState, string>> = { waiting: "Waiting", making: "Being made", checking: "Being checked", again: "Making it once more" };
 const list = (ns: number[]) => (ns.length < 2 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}`);
 
-export default function PreviewsStep({ draft, people }: { draft: VideoDraft; people: Avatar[] | undefined }) {
+export default function PreviewsStep({ draft, people, children }: { draft: VideoDraft; people: Avatar[] | undefined; /** The yes or no, once there is something to decide about. */ children: ReactNode }) {
   const { job, error } = usePreviewWork();
   const [zoom, setZoom] = useState<string | null>(null);
   const v = versionOf(draft), p = draft.previews;
@@ -55,7 +55,7 @@ export default function PreviewsStep({ draft, people }: { draft: VideoDraft; peo
       {shown && <>
         <div className="pv-head">
           <h3>Is this the right direction?</h3>
-          <p>Press an image to mark it if something is wrong with it.</p>
+          <p>The video is filmed from image 1, and the others show where the story goes. Press an image to mark it if something is wrong with it.</p>
         </div>
         <ol className="pv-six" data-tall={shape === "9:16" || undefined} style={{ "--shape": shape.replace(":", " / ") } as CSSProperties}>
           {v.beats.map((b, i) => {
@@ -83,6 +83,7 @@ export default function PreviewsStep({ draft, people }: { draft: VideoDraft; peo
           })}
         </ol>
         {!running && p.together.ok === false && <div className="notice"><AlertCircle size={16} /><span><strong>All together:</strong> {p.together.note}</span></div>}
+        {!running && !none.length && !old.length && children}
         {none.length < MADE && <Player beats={v.beats} shots={p.shots} color={color} shape={shape} captions={draft.choices.captions} />}
       </>}
       {zoom && <PhotoViewer url={zoom} alt="Preview" onClose={() => setZoom(null)} />}

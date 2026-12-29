@@ -32,21 +32,21 @@ import ScenarioStep from "./scenario/ScenarioStep";
 import Stepper from "./Stepper";
 import StepPanel from "./StepPanel";
 
-const DECISION = stepIndex("decision"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit");
+const PREVIEWS = stepIndex("previews"), VIDEO = stepIndex("video"), EDIT = stepIndex("edit");
 
 export default function VideoStudio() {
   const draft = useVideoDraft();
   const asked = stepIndex(useSearchParams().get("step"));
-  const { approval } = useOpenVideo(), last = reachDecided(draft, reach(draft, STEPS.length), DECISION, approval);
+  const { approval } = useOpenVideo(), last = reachDecided(draft, reach(draft, STEPS.length), PREVIEWS, approval);
   const current = Math.min(asked, last);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
 
   // A link to a step that is not open yet lands on the first one. A step that closes while it is
-  // open, such as the decision once new pictures are on their way, leaves the person at the last open one.
+  // open, such as the video once new pictures are on their way, leaves the person at the last open one.
   const arrived = useRef(false);
   useEffect(() => {
-    const open = reachDecided(readDraft(), reach(readDraft(), STEPS.length), DECISION, readOpen(activeVideo()).approval);
+    const open = reachDecided(readDraft(), reach(readDraft(), STEPS.length), PREVIEWS, readOpen(activeVideo()).approval);
     if (asked > open) {
       if (arrived.current) moveFocus.current = true;
       window.history.replaceState(null, "", `?step=${STEPS[arrived.current ? open : 0]!.id}`);
@@ -88,17 +88,17 @@ export default function VideoStudio() {
     moveFocus.current = true; open(index);
     if (current === 1 && index === 2 && toWrite && people) void askForPrompt("write", people);
     if (current === 2 && index === 3 && toMake && people) void makePreviews(NUMBERS, people);
-    if (current === DECISION && index === VIDEO && approval?.holds && !approval.started) void startMaking();
+    if (current === PREVIEWS && index === VIDEO && approval?.holds && !approval.started) void startMaking();
   };
 
   const chosen = scenarioName(draft) && (scenarios.shown.find(t => isChosen(draft, t))?.title ?? scenarioName(draft));
   const look = versionOf(draft)?.checks.filter(c => c.ok === false).length ?? 0;
   const promptNote = busy ? "Working on the words" : promptMissing(draft) ?? (look ? `Ready, but ${look === 1 ? "one check needs" : `${look} checks need`} a look` : "Ready for the previews");
   const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : current === 2 ? promptNote
-    : current === 3 ? previewsMissing(draft, input) ?? (draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Ready for your decision") : current === DECISION ? (approval?.holds ? "Approved" : previewsMissing(draft, input) ?? "Waiting for your yes or no") : current === VIDEO ? makingNote(making.card?.make) : current === EDIT ? "Every change is saved by itself" : "";
+    : current === PREVIEWS ? (busy ? "Working on the words" : null) ?? previewsMissing(draft, input) ?? (approval?.holds ? "Approved" : draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Ready for your decision") : current === VIDEO ? makingNote(making.card?.make) : current === EDIT ? "Every change is saved by itself" : "";
   // What is open here may still be held back by something on this step: words being written, or pictures that no longer match.
-  const held = (current === 2 && !!busy) || (current === 3 && !!previewsMissing(draft, input));
-  const go = current === 1 && !toWrite ? "Next: Prompt" : current === 2 && !toMake ? "Next: Previews" : current === DECISION && approval?.holds && !approval.started ? "Make my video" : undefined;
+  const held = (current === 2 && !!busy) || (current === PREVIEWS && (!!busy || !!previewsMissing(draft, input)));
+  const go = current === 1 && !toWrite ? "Next: Prompt" : current === 2 && !toMake ? "Next: Previews" : current === PREVIEWS && approval?.holds && !approval.started ? "Make my video" : undefined;
   return (
     <div className="vs">
       <header className="vs-head"><h1>Video Studio</h1></header>
@@ -107,9 +107,10 @@ export default function VideoStudio() {
         {current === 0 ? <ScenarioStep draft={draft} people={people} scenarios={scenarios} />
           : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onEdit={editPerson} />
           : current === 2 ? <PromptStep draft={draft} people={people} />
-          : current === 3 ? <PreviewsStep draft={draft} people={people} />
-          : current === DECISION ? <DecisionStep key={draft.versionAt} draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onPreviews={() => walk(DECISION - 1)} />
-          : current === VIDEO ? <VideoStep draft={draft} onDecision={() => walk(DECISION)} />
+          : current === PREVIEWS ? <PreviewsStep draft={draft} people={people}>
+            <DecisionStep key={draft.versionAt} draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onSent={() => heading.current?.focus()} />
+          </PreviewsStep>
+          : current === VIDEO ? <VideoStep draft={draft} onDecision={() => walk(PREVIEWS)} />
           : current === EDIT ? <EditStep />
           : <div className="empty">This step is not ready yet.</div>}
       </StepPanel>

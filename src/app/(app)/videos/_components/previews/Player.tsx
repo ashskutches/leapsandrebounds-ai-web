@@ -26,6 +26,8 @@ export default function Player({ beats, shots, color, shape, captions, clips = [
   const at = times(beats), total = at.at(-1)!.to;
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
+  /** Moved again while a clip was still on its way somewhere: once it is there, it is looked at again. */
+  const [, lookAgain] = useState(0);
   const last = useRef(0), films = useRef(new Map<number, HTMLVideoElement>()), wanted = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     if (!playing) return;
@@ -63,7 +65,7 @@ export default function Player({ beats, shots, color, shape, captions, clips = [
   return (
     <div className="pv-play" style={{ "--shape": shape.replace(":", " / "), "--ratio": w! / h! } as CSSProperties}>
       <div className="pv-screen">
-        {clips.map(c => <div key={c.url} className="pv-layer" data-on={c === clip || undefined} aria-hidden={c !== clip}><video ref={el => { if (el) films.current.set(c.covers[0]!, el); else films.current.delete(c.covers[0]!); }} src={c.url} muted playsInline preload="auto" tabIndex={-1} /></div>)}
+        {clips.map(c => <div key={c.url} className="pv-layer" data-on={c === clip || undefined} aria-hidden={c !== clip}><video ref={el => { if (el) films.current.set(c.covers[0]!, el); else films.current.delete(c.covers[0]!); }} src={c.url} muted playsInline preload="auto" onSeeked={() => lookAgain(n => n + 1)} tabIndex={-1} /></div>)}
         {shots.map((s, n) => s && !clips.some(c => c.covers.includes(n + 1)) && <div key={s.url} className="pv-layer" data-on={n === index || undefined} aria-hidden={n !== index}><div style={{ transform: n === index ? move(b.camera, p) : undefined }}><Photo src={s.url} alt="" width={900} /></div></div>)}
         <div className="pv-layer" data-on={end || undefined} aria-hidden={!end}><EndCard color={color} words={beats.at(-1)!.caption} /></div>
         {!end && b.caption && <p className={`pv-words is-${captions}`}>{captions === "word" ? words.map((w, n) => <span key={n} data-on={n <= said || undefined}>{w} </span>) : b.caption}</p>}

@@ -84,7 +84,7 @@ test("the cards and the panel move together, and the address keeps the place", a
   await fakeWriter(page);
   await page.getByRole("link", { name: "Video Studio" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
-  await expect(page.locator(".vs-step")).toHaveCount(8);
+  await expect(page.locator(".vs-step")).toHaveCount(7);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Choose a scenario");
 
   // Nothing else opens until there is a scenario, not even from a link.
@@ -109,7 +109,7 @@ test("the cards and the panel move together, and the address keeps the place", a
   await expect(page.getByRole("button", { name: "Next: Prompt" })).toBeEnabled();
 
   await page.locator(".vs-step").nth(3).click();
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText("See six preview images");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("See your previews and approve");
   await expect(page.locator(".vs-steps [aria-current=step]")).toContainText("Previews");
   await expect(page.locator(".vs-steps .is-done")).toHaveCount(3);
   await page.reload();
@@ -388,21 +388,22 @@ test("six previews are made once, one can be marked and made again, and the rest
   test.setTimeout(120_000);
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
+  await fakeQuote(page);
   await fakeWriter(page);
   const asked = await fakePreviews(page, [4]);
   await page.goto("/videos");
   await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
-  const note = page.locator(".vs-note"), decide = page.getByRole("button", { name: "Next: Decision" }), image = (n: number) => page.getByRole("listitem", { name: new RegExp(`^Image ${n},`) });
+  const note = page.locator(".vs-note"), yes = page.getByRole("button", { name: /^Yes, approve/ }), image = (n: number) => page.getByRole("listitem", { name: new RegExp(`^Image ${n},`) });
   await expect(note).toHaveText("Making your previews");
-  await expect(decide).toBeDisabled();
+  await expect(yes).toHaveCount(0);
   await expect(image(1)).toContainText("Being made");
   // Refreshing the page finds the work again and starts nothing new.
   await page.reload();
   await expect(image(5).locator("img")).toBeVisible({ timeout: 40_000 });
   await expect(note).toHaveText("Ready for your decision", { timeout: 10_000 });
-  await expect(decide).toBeEnabled();
+  await expect(yes).toBeVisible();
   expect(asked).toHaveLength(1);
   expect(asked[0]).toMatchObject({ only: [1, 2, 3, 4, 5], keep: [], choices: { color: "red" }, scenario: { kind: "scene", id: "deck" } });
   await expect(image(6)).toContainText("Find your bounce");
@@ -425,11 +426,11 @@ test("six previews are made once, one can be marked and made again, and the rest
   await second.getByLabel("What we see").fill("Another moment by the window.");
   await page.getByRole("button", { name: "Next: Previews" }).click();
   await expect(page.locator(".pv .notice")).toContainText("image 2 no longer matches");
-  await expect(decide).toBeDisabled();
+  await expect(yes).toHaveCount(0);
   await expect(image(2)).toContainText("New words");
   expect(asked).toHaveLength(2);
   await page.getByRole("button", { name: "Make it again" }).click();
-  await expect(decide).toBeEnabled({ timeout: 20_000 });
+  await expect(yes).toBeVisible({ timeout: 20_000 });
   expect(asked[2]).toMatchObject({ only: [2], look: "A plain gray tee." });
   expect(asked[2]!.beats[1]!.shows).toBe("Another moment by the window.");
 });
@@ -451,24 +452,25 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
-  const note = page.locator(".vs-note"), decide = page.getByRole("button", { name: "Next: Decision" });
-  await expect(decide).toBeEnabled({ timeout: 40_000 });
+  const note = page.locator(".vs-note"), yes = page.getByRole("button", { name: /^Yes, approve/ });
+  await expect(yes).toBeVisible({ timeout: 40_000 });
   await page.getByRole("button", { name: "Something is wrong with image 2" }).click();
-  await decide.click();
-
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Approve or reject");
   await expect(page.locator(".dc-price")).toContainText("Never more than$4.50");
   await page.getByRole("button", { name: /^Lower cost/ }).click();
   await expect(page.locator(".dc-price")).toContainText("Never more than$2.10");
   // Without saving there is nowhere to keep an approval, and the video step stays shut.
-  await expect(page.getByRole("button", { name: /^Yes, approve/ })).toBeDisabled();
+  await expect(yes).toBeDisabled();
   await expect(page.getByRole("button", { name: "Next: Video" })).toBeDisabled();
   await page.waitForTimeout(600); // the cards finish growing
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
 
-  // The image that was marked is chosen already.
+  // The image that was marked is chosen already, and stays the same thing as the mark.
   await page.getByRole("button", { name: "No, something is not right" }).click();
   await expect(page.getByRole("button", { name: "2. First bounce" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "4. The room" }).click();
+  await expect(page.getByRole("button", { name: "Something is wrong with image 4" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Something is wrong with image 4" }).click();
+  await expect(page.getByRole("button", { name: "4. The room" })).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "The light or mood" }).click();
   await page.getByRole("button", { name: "Warmer" }).click();
   await page.getByLabel("Or say it in your own words").fill("like early evening");
@@ -476,18 +478,17 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-no.png`, fullPage: true });
   await page.getByRole("button", { name: "Make 1 new preview" }).click();
-  await expect(page).toHaveURL(/step=previews/);
+  await expect(page.getByRole("heading", { level: 2 })).toBeFocused();
   await expect(note).toHaveText("Ready for your decision", { timeout: 20_000 });
   expect(said[0]!.answers).toEqual({ wrong: ["light"], instead: ["warmer"], note: "like early evening", images: [2] });
   expect(asked[1]).toMatchObject({ only: [2], fix: "Not right: the light or mood. Wanted instead: warmer. like early evening" });
   expect(asked[1]!.keep.map(k => k.n)).toEqual([1, 3, 4, 5]);
-  // Only what was made again says so, here and on the decision.
+  // Only what was made again says so, and nothing else.
   await expect(page.locator(".pv-flag.is-new")).toHaveCount(1);
   await expect(page.getByRole("listitem", { name: /^Image 2,/ })).toContainText("New");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/previews-new.png`, fullPage: true });
 
   // Twice in a row: something else is offered.
-  await decide.click();
   await page.getByRole("button", { name: "No, something is not right" }).click();
   await expect(page.getByText("None chosen, so all five are made again.")).toBeVisible();
   await page.getByRole("button", { name: "The story" }).click();
@@ -503,7 +504,6 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   expect(wrote.at(-1)).toMatchObject({ mode: "write", direction: "Way 2. We see something else first, number 2. Then it goes on another way." });
   expect(asked[2]!.only).toEqual([1, 2, 3, 4, 5]);
   // A new way of telling it starts the count again.
-  await decide.click();
   await page.getByRole("button", { name: "No, something is not right" }).click();
   await expect(page.getByRole("button", { name: "Make 5 new previews" })).toBeVisible();
 
@@ -715,7 +715,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await page.getByRole("button", { name: /^Living room/ }).click();
     const sizes: string[] = [];
     await fakeQuote(page);
-    for (const step of ["scenario", "choices", "prompt", "previews", "decision"]) {
+    for (const step of ["scenario", "choices", "prompt", "previews"]) {
       if (step === "prompt") { await fakeWriter(page); await writePrompt(page); await page.evaluate(() => window.scrollTo(0, 0)); }
       if (step === "previews") {
         await fakePreviews(page, [2]);
@@ -802,8 +802,7 @@ test.describe("saved videos", () => {
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
-    await page.getByRole("button", { name: "Next: Decision" }).click();
+    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
     const yes = page.getByRole("button", { name: /^Yes, approve up to \$/ }), closed = page.getByRole("button", { name: "Next: Video" }), video = page.getByRole("button", { name: "Make my video" });
     await expect(closed).toBeDisabled();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-price.png`, fullPage: true });
@@ -812,17 +811,17 @@ test.describe("saved videos", () => {
     await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
     await expect(video).toBeEnabled();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-approved.png`, fullPage: true });
-    expect(await sql(page, "select model, shots, seconds, approved_by, cardinality(preview_ids) n, revoked_at from studio_video_approvals")).toEqual([{ model: "kling-4.5", shots: 4, seconds: 12, approved_by: "saver", n: 5, revoked_at: null }]);
+    expect(await sql(page, "select model, shots, seconds, approved_by, cardinality(preview_ids) n, revoked_at from studio_video_approvals")).toEqual([{ model: "kling-4.5", shots: 1, seconds: 13, approved_by: "saver", n: 5, revoked_at: null }]);
 
     // A colleague sees it, and a changed word on screen undoes it for both.
     const other = await (await browser.newContext()).newPage();
     await signIn(other, "colleague");
     await other.goto(page.url());
     await expect(other.locator(".dc-ask")).toContainText("Approved by saver");
-    await other.goto(page.url().replace("step=decision", "step=prompt"));
+    await other.goto(page.url().replace("step=previews", "step=prompt"));
     await other.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("New words");
     await saved(other);
-    await expect(other.locator(".vs-step").nth(5)).toBeDisabled();
+    await expect(other.locator(".vs-step").nth(4)).toBeDisabled();
     await page.reload();
     await expect(page.locator(".dc-ask")).toContainText("Something was changed after saver approved this video");
     await expect(closed).toBeDisabled();
@@ -834,25 +833,24 @@ test.describe("saved videos", () => {
     await other.context().close();
   });
 
-  test("an approved video is made while the page is closed, asks about a shot, and is never paid for twice", async ({ page, browser }) => {
+  test("an approved video is made while the page is closed, asks when it is not right, and is never paid for twice", async ({ page, browser }) => {
     test.setTimeout(240_000);
     await fresh(page);
     await page.goto("/videos/new");
     await page.getByRole("button", { name: /^Outdoors/ }).click();
     await saved(page);
     await writePrompt(page);
-    // The sandbox's reviewer fails a shot with this word in it, every time.
+    // The sandbox's reviewer fails a video with this word in it, every time.
     await page.getByRole("listitem", { name: "Part 5, The feeling" }).getByLabel("What we see").fill("Chest up: a wobbly smile.");
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
-    await page.getByRole("button", { name: "Next: Decision" }).click();
+    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
     await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
     await expect(page.locator(".dc-ask")).toContainText("Nothing is made or paid for until you press Make my video.");
     expect(await sql(page, "select id from studio_video_makes")).toEqual([]);
     await page.getByRole("button", { name: "Make my video" }).click();
     await expect(page).toHaveURL(/step=video/);
     await expect(page.locator(".mk [role=status]").first()).toContainText("you can close the page");
-    await expect(page.getByRole("list", { name: "Shots" }).getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByRole("list", { name: "Your video" }).getByRole("listitem")).toHaveCount(1);
     const url = page.url();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/video-making.png`, fullPage: true });
     await page.goto("/dashboard");
@@ -862,11 +860,11 @@ test.describe("saved videos", () => {
     const other = await (await browser.newContext()).newPage();
     await signIn(other, "colleague");
     await other.goto(url);
-    const shot = other.getByRole("listitem", { name: "Shot 5, The feeling" });
+    const shot = other.getByRole("listitem", { name: "Your full video" });
     await expect(shot).toContainText("The front legs join at 1.4 seconds.");
     await expect(shot.locator("video")).toHaveAttribute("src", /\/object\/sign\/studio-videos\//);
     await expect.poll(() => shot.locator("video").evaluate(v => (v as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBeGreaterThan(0);
-    await expect(other.locator(".vs-note")).toHaveText("One shot needs your answer");
+    await expect(other.locator(".vs-note")).toHaveText("Your video needs your answer");
     await other.waitForTimeout(600); // the cards finish growing
     expect(await accessibilityProblems(other, ".vs")).toEqual([]);
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-asking.png`, fullPage: true });
@@ -874,9 +872,7 @@ test.describe("saved videos", () => {
     expect(await sidewaysScroll(other)).toEqual([]);
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-390.png`, fullPage: true });
     await other.setViewportSize({ width: 1440, height: 900 });
-    await shot.getByRole("button", { name: "Use the image instead" }).click();
-    await expect(shot).toContainText("Your image, with a slow zoom");
-    await expect(shot.getByRole("button")).toHaveCount(0);
+    await shot.getByRole("button", { name: "Use it as it is" }).click();
     await expect(other.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 60_000 });
     // The file itself plays, with a voice and music in it.
     const whole = other.getByRole("region", { name: "Your complete video" }), film = whole.locator("video"), sound = whole.getByRole("region", { name: "Sound" });
@@ -905,11 +901,12 @@ test.describe("saved videos", () => {
     await other.waitForTimeout(400);
     if (process.env.SHOTS) await whole.screenshot({ path: `${process.env.SHOTS}/video-sound.png` });
     expect(await accessibilityProblems(other, ".vs")).toEqual([]);
-    await other.getByRole("listitem", { name: "Shot 2, First bounce" }).getByRole("button", { name: "Watch" }).click();
-    await expect(other.getByRole("listitem", { name: "Shot 2, First bounce" }).locator("video")).toBeVisible();
+    // One video to watch, and no list of clips.
+    await expect(other.locator(".mk video")).toHaveCount(1);
+    await expect(other.locator(".mk-list")).toHaveCount(0);
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-done.png`, fullPage: true });
-    // Four drafts and one more try of the bad one, then three finals.
-    expect(await sql(page, "select kind, count(*)::int n, bool_and(status = 'done') ok from studio_video_requests group by 1 order by 1")).toEqual([{ kind: "draft", n: 5, ok: true }, { kind: "final", n: 3, ok: true }]);
+    // A draft and one more try of it, then one final.
+    expect(await sql(page, "select kind, count(*)::int n, bool_and(status = 'done') ok from studio_video_requests group by 1 order by 1")).toEqual([{ kind: "draft", n: 2, ok: true }, { kind: "final", n: 1, ok: true }]);
     await other.context().close();
   });
 
@@ -921,40 +918,39 @@ test.describe("saved videos", () => {
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
-    await page.getByRole("button", { name: "Next: Decision" }).click();
+    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
     await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
     await page.getByRole("button", { name: "Make my video" }).click();
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Stopped", { timeout: 40_000 });
     const asked = async () => (await sql(page, "select count(*)::int n from studio_video_requests"))[0].n as number;
     const before = await asked();
-    expect(before).toBeLessThan(8);
+    expect(before).toBeLessThan(2);
     await page.getByRole("button", { name: "Go on" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 90_000 });
-    expect((await sql(page, "select count(*)::int n from studio_video_requests where status = 'done'"))[0].n).toBe(8);
+    expect((await sql(page, "select count(*)::int n from studio_video_requests where status = 'done'"))[0].n).toBe(2);
 
-    // While there is no file yet, the clips themselves play in their places, then the image, then the end card.
+    // While there is no file yet, the video itself plays, then the end card.
     await page.route("**/api/bot/admin/studio/videos/*/make", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, make: { ...json.make, cut: null } } }); });
     await page.reload();
     const whole = page.getByRole("region", { name: "Your complete video" });
-    await expect(whole.locator("video")).toHaveCount(4);
+    await expect(whole.locator("video")).toHaveCount(1);
     const showing = () => whole.locator(".pv-layer[data-on]").evaluate(l => (l.querySelector("video") ? "clip" : l.querySelector(".pv-end") ? "end" : "image"));
     await whole.getByRole("button", { name: "Play preview" }).click();
     await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
     const move = whole.getByLabel("Move through the preview");
-    for (const [t, kind] of [["7", "image"], ["9", "clip"], ["14", "end"], ["1", "clip"]] as const) { await move.fill(t); await expect.poll(showing).toBe(kind); }
+    for (const [t, kind] of [["7", "clip"], ["9", "clip"], ["14", "end"], ["1", "clip"]] as const) { await move.fill(t); await expect.poll(showing).toBe(kind); }
     await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => [(v as HTMLVideoElement).paused, Math.round((v as HTMLVideoElement).currentTime * 10) / 10])).toEqual([true, 1]);
     await page.unroute("**/api/bot/admin/studio/videos/*/make");
 
-    // Other words on screen: a new yes, and not one new clip.
+    // Other words on screen: a new yes, and no new video.
     const total = await asked();
     await page.goto(page.url().replace("step=video", "step=prompt"));
     await page.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("New words");
     await saved(page);
     await page.goto(page.url().replace("step=prompt", "step=video"));
     await expect(page.locator(".mk")).toContainText("Something was changed after this video was approved");
-    await page.getByRole("button", { name: "Open Decision" }).click();
+    await page.getByRole("button", { name: "Open Previews" }).click();
     await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
     await page.getByRole("button", { name: "Make my video" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 30_000 });
@@ -969,8 +965,7 @@ test.describe("saved videos", () => {
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: "Next: Decision" })).toBeEnabled({ timeout: 90_000 });
-    await page.getByRole("button", { name: "Next: Decision" }).click();
+    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
     await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
     await page.getByRole("button", { name: "Make my video" }).click();
     const on = page.getByRole("button", { name: "Next: Edit" });
@@ -980,18 +975,17 @@ test.describe("saved videos", () => {
     await expect(page).toHaveURL(/step=edit/);
     const track = (p: Page, name: string) => p.getByRole("group", { name: `${name} track` }).getByRole("button"), time = page.locator(".ve-time");
     await expect(time).toContainText("/ 0:15.0", { timeout: 30_000 });
-    for (const [name, n] of [["Video", 6], ["Text", 5], ["Voice", 3], ["Music", 1]] as const) await expect(track(page, name)).toHaveCount(n);
+    for (const [name, n] of [["Video", 2], ["Text", 5], ["Voice", 3], ["Music", 1]] as const) await expect(track(page, name)).toHaveCount(n);
     await expect(track(page, "Video").last()).toHaveAccessibleName(/^End card/);
     expect(await sql(page, "select * from studio_video_edits")).toEqual([]); // looking changes nothing
 
-    // Other words, a shorter first shot, and a nearer second one.
+    // Other words, and a shorter and nearer picture.
     await track(page, "Text").first().click();
     await page.getByRole("textbox", { name: "Words" }).fill("Made for evenings");
     await page.getByRole("group", { name: "Style" }).getByRole("button", { name: "Box" }).click();
     await track(page, "Video").first().click();
-    await page.getByLabel("Length").fill("2"); await page.keyboard.press("Enter");
+    await page.getByLabel("Length").fill("12"); await page.keyboard.press("Enter");
     await expect(time).toContainText("/ 0:14.0");
-    await track(page, "Video").nth(1).click();
     await page.getByLabel(/^Nearer/).fill("1.5");
     await expect(page.locator(".ve-saved")).toHaveText("Saved", { timeout: 10_000 });
     expect((await sql(page, "select version > 0 ok, updated_by from studio_video_edits"))[0]).toEqual({ ok: true, updated_by: "saver" });
@@ -1001,9 +995,9 @@ test.describe("saved videos", () => {
 
     // A file of one's own goes straight to the storage and is ready to be used.
     await page.getByLabel("Video and image files").setInputFiles("e2e/fixtures/two.mp4");
-    await expect(track(page, "Video")).toHaveCount(7, { timeout: 30_000 });
+    await expect(track(page, "Video")).toHaveCount(3, { timeout: 30_000 });
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(track(page, "Video")).toHaveCount(6);
+    await expect(track(page, "Video")).toHaveCount(2);
     await expect(page.getByRole("button", { name: "Add two.mp4" })).toBeVisible();
     await expect(page.locator(".ve-saved")).toHaveText("Saved", { timeout: 10_000 });
 

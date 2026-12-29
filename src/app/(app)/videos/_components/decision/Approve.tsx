@@ -28,7 +28,7 @@ export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () =
     const label = models?.find(m => m.model === approval.model)?.label;
     return (
       <section className="dc-ask" aria-labelledby="dc-yes">
-        <div className="notice notice-ok" role="status"><Check size={16} /><span><strong id="dc-yes">Approved{approval.approved_by ? ` by ${approval.approved_by}` : ""}, {day(approval.created_at)}.</strong> {label ? `${label}: ` : ""}{approval.shots} moving {approval.shots === 1 ? "shot" : "shots"}, {approval.seconds} seconds, and never more than {money(approval.max_usd)} without asking you again.</span></div>
+        <div className="notice notice-ok" role="status"><Check size={16} /><span><strong id="dc-yes">Approved{approval.approved_by ? ` by ${approval.approved_by}` : ""}, {day(approval.created_at)}.</strong> {label ? `${label}: ` : ""}{approval.shots === 1 ? "One full video" : `${approval.shots} moving shots`}, {approval.seconds} seconds and the end card, and never more than {money(approval.max_usd)} without asking you again.</span></div>
         <p className="dc-hint">{approval.started ? "" : "Nothing is made or paid for until you press Make my video. "}If you change the script, an image or a choice, you will be asked to approve it again.</p>
         <div className="dc-row"><button type="button" className="btn" disabled={!!busy} onClick={() => void takeBack()}>Take the approval back</button></div>
       </section>
@@ -48,7 +48,7 @@ export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () =
             <div className="is-sum"><dt>About</dt><dd>{money(q.estimate_usd)}</dd></div>
             <div className="is-sum"><dt>Never more than</dt><dd>{money(q.max_usd)}</dd></div>
           </dl>
-          <p className="dc-hint">The highest price leaves room for one more try if a shot goes wrong. Past it, you are asked first.</p>
+          <p className="dc-hint">The highest price leaves room for one more try if something goes wrong. Past it, you are asked first.</p>
           {key !== LOCAL && <Spent id={key} />}
           {q.refused && <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>{q.refused}</span></div>}
         </>}

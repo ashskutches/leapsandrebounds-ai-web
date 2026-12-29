@@ -15,7 +15,7 @@ export default function VideoRow({ v, busy, onRename, onDuplicate, onArchive, on
   const [menu, setMenu] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const ref = useDismiss(menu, () => setMenu(false));
-  const step = STEPS[v.step - 1] ?? STEPS[0]!, title = videoName(v), href = `/videos/${v.id}?step=${step.id}`;
+  const at = Math.min(v.step, 4), /* saved while approving was a step of its own */ step = STEPS[at - 1] ?? STEPS[0]!, title = videoName(v), href = `/videos/${v.id}?step=${step.id}`;
   const act = (fn: () => void) => () => { setMenu(false); fn(); };
   const save = () => { if (name !== null && name.trim() !== v.name) onRename(name.trim()); setName(null); };
   return (
@@ -27,7 +27,7 @@ export default function VideoRow({ v, busy, onRename, onDuplicate, onArchive, on
         {v.name && v.title && <p>{v.title}</p>}
         <small suppressHydrationWarning>{[v.created_by, `changed ${ago(v.updated_at)}`].filter(Boolean).join(", ")}</small>
       </div>
-      <div className="bl-state"><span className="badge">Step {v.step} of {STEPS.length}</span><span>{step.label}</span></div>
+      <div className="bl-state"><span className="badge">Step {at} of {STEPS.length}</span><span>{step.label}</span></div>
       <div className="bl-actions">
         <div className="ic-pop" ref={ref}>
           <button type="button" className="icon-btn" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(x => !x)}><MoreVertical size={18} /></button>

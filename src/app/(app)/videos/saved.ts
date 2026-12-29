@@ -17,7 +17,7 @@ export function describe(d: VideoDraft): { title: string; step: number; cover_ur
   const own = ownPicture(d), scene = d.start === "scene" ? SCENES.find(s => s.id === d.scene) : undefined;
   const title = d.start === "own" ? d.own.trim() : d.start === "research" ? d.research?.idea || d.research?.text || "" : d.start === "picture" ? d.picture?.note ?? "" : scene?.title ?? "";
   // The step to carry on with: the furthest one that is open, as far as there is something to do there.
-  const step = Math.min(reach(d, STEPS.length), 4) + 1;
+  const step = Math.min(reach(d, STEPS.length), 3) + 1;
   return { title: title.slice(0, 200), step, cover_url: d.previews.shots.find(s => s)?.url ?? (d.start === "own" ? own?.url : undefined) ?? (scene ? scenePicture(scene.id) : null) };
 }
 export const videoName = (v: Pick<VideoCard, "name" | "title">) => v.name || (v.title.length > 60 ? `${v.title.slice(0, 57).trimEnd()}...` : v.title) || "Untitled video";
