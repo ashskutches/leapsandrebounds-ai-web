@@ -23,6 +23,7 @@ test("rejections in a row are counted through edits by hand, and end with a fres
 
 test("the answers become one line, whatever was skipped", () => {
   assert.equal(inWords({ wrong: ["light", "angle"], instead: ["warmer"], note: " softer ", images: [2] }), "Not right: the light or mood, the camera angle. Wanted instead: warmer. softer");
+  assert.equal(inWords({ wrong: ["person"], instead: ["other"], note: "", images: [] }), "Not right: the person.");
   assert.equal(inWords({ wrong: [], instead: [], note: "", images: [] }), "");
   assert.deepEqual(parseAnswers({ wrong: ["light", 3], images: [2, 9] }), { wrong: ["light"], instead: [], note: "", images: [2] });
   assert.equal(parseAnswers(undefined), null);
@@ -35,5 +36,5 @@ test("the video step opens only with an approval that still holds", () => {
   assert.equal(reachDecided(made, 7, 4, yes), 5);
   assert.equal(reachDecided(made, 7, 4, { ...yes, holds: false }), 4);
   assert.equal(reachDecided(made, 2, 4, yes), 2);
-  assert.equal(reachDecided({ ...made, previews: { ...made.previews, job: { id: "j", keys: {} } } }, 7, 4, yes), 4);
+  assert.equal(reachDecided({ ...made, previews: { ...made.previews, job: { id: "j", keys: {}, over: [] } } }, 7, 4, yes), 4);
 });

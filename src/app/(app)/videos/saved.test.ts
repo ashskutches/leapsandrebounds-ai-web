@@ -32,7 +32,7 @@ test("versions from before they had ids get one, once, and a copy gets its own",
   const old = openDraft({ ...deck, versions: [{ ...version(""), id: undefined }], versionAt: 0 });
   assert.match(old.versions[0]!.id, /^[0-9a-f-]{36}$/);
   assert.equal(openDraft(old).versions[0]!.id, old.versions[0]!.id);
-  const copy = copyDraft({ ...old, previews: { ...old.previews, job: { id: "j", keys: {} } } });
+  const copy = copyDraft({ ...old, previews: { ...old.previews, job: { id: "j", keys: {}, over: [] } } });
   assert.notEqual(copy.versions[0]!.id, old.versions[0]!.id);
   assert.equal(copy.previews.job, null);
   assert.equal(openDraft("nonsense").start, null);

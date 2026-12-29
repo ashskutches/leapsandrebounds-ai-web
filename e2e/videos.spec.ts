@@ -397,6 +397,10 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   expect(said[0]!.answers).toEqual({ wrong: ["light"], instead: ["warmer"], note: "like early evening", images: [2] });
   expect(asked[1]).toMatchObject({ only: [2], fix: "Not right: the light or mood. Wanted instead: warmer. like early evening" });
   expect(asked[1]!.keep.map(k => k.n)).toEqual([1, 3, 4, 5]);
+  // Only what was made again says so, here and on the decision.
+  await expect(page.locator(".pv-flag.is-new")).toHaveCount(1);
+  await expect(page.getByRole("listitem", { name: /^Image 2,/ })).toContainText("New");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/previews-new.png`, fullPage: true });
 
   // Twice in a row: something else is offered.
   await decide.click();
@@ -418,6 +422,22 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   await decide.click();
   await page.getByRole("button", { name: "No, something is not right" }).click();
   await expect(page.getByRole("button", { name: "Make 5 new previews" })).toBeVisible();
+
+  // Somebody else: not until one is chosen, and then in every image.
+  await page.getByRole("button", { name: "2. First bounce" }).click();
+  await page.getByRole("button", { name: "A different person" }).click();
+  const go = page.getByRole("button", { name: "Make 5 new previews" });
+  await expect(go).toBeDisabled();
+  await page.getByRole("group", { name: "Who is in it" }).getByRole("button", { name: "Avatar 2" }).click();
+  await page.waitForTimeout(400);
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-person.png`, fullPage: true });
+  await go.click();
+  await expect(note).toHaveText("Ready for your decision", { timeout: 40_000 });
+  expect(said[2]).toMatchObject({ choices: { who: { kind: "saved", id: "2" } }, answers: { instead: ["other"], images: [] } });
+  expect(asked[3]).toMatchObject({ only: [1, 2, 3, 4, 5], keep: [], choices: { who: { kind: "saved", id: "2" } } });
+  expect(asked[3]).not.toHaveProperty("fix");
+  await expect(page.locator(".pv-flag.is-new")).toHaveCount(5);
 });
 
 test("the free preview plays through and can be moved by hand", async ({ page }) => {
@@ -704,6 +724,7 @@ test.describe("saved videos", () => {
     const yes = page.getByRole("button", { name: /^Yes, approve up to \$/ }), video = page.getByRole("button", { name: "Next: Video" });
     await expect(video).toBeDisabled();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-price.png`, fullPage: true });
+    await expect(page.locator(".dc-ask")).toContainText(/This video has used about \$0\.\d\d so far/);
     await yes.click();
     await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
     await expect(video).toBeEnabled();

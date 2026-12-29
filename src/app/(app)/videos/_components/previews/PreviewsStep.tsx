@@ -68,6 +68,7 @@ export default function PreviewsStep({ draft, people }: { draft: VideoDraft; peo
                     <button type="button" className="pv-mark" aria-pressed={marked} aria-label={`Something is wrong with image ${n}`} onClick={() => changeDraft(d => toggleMark(d, n))} />
                   </> : <div className={busy && busy.state !== "failed" ? "skeleton" : "pv-none"} />}
                   {marked && <span className="pv-flag"><Flag size={13} /> Marked</span>}
+                  {!marked && !busy && p.fresh.includes(n) && <span className="pv-flag is-new">New</span>}
                   {busy && DOING[busy.state] && <span className="pv-doing"><Loader2 size={13} className={busy.state === "waiting" ? "" : "spin"} /> {DOING[busy.state]}</span>}
                   {shot && !end && <button type="button" className="icon-btn pv-zoom" onClick={() => setZoom(shot.url)} aria-label={`See image ${n} full size`}><Maximize2 size={15} /></button>}
                 </div>

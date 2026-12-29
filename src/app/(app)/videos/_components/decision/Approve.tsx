@@ -5,10 +5,16 @@ import { AlertCircle, Check, Loader2 } from "lucide-react";
 import { TTL, useCached } from "@/app/lib/api";
 import { money, type Quote } from "../../decision";
 import type { VideoDraft } from "../../draft";
-import { approve, quotePath, takeBack, useDecisionWork } from "../../_hooks/useDecision";
+import { approve, quotePath, spentPath, takeBack, useDecisionWork } from "../../_hooks/useDecision";
 import { LOCAL, useOpenVideo } from "../../_hooks/useVideoDraft";
 
 const day = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** What the words and pictures of this video have used already. Not part of the price above. */
+function Spent({ id }: { id: string }) {
+  const { data } = useCached<{ usd: number }>(spentPath(id), 0);
+  return data?.usd ? <p className="dc-hint">This video has used about {money(data.usd)} so far, for its words and images.</p> : null;
+}
 
 export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () => void }) {
   const { busy } = useDecisionWork(), { key, approval } = useOpenVideo();
@@ -43,6 +49,7 @@ export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () =
             <div className="is-sum"><dt>Never more than</dt><dd>{money(q.max_usd)}</dd></div>
           </dl>
           <p className="dc-hint">The highest price leaves room for one more try if a shot goes wrong. Past it, you are asked first.</p>
+          {key !== LOCAL && <Spent id={key} />}
           {q.refused && <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>{q.refused}</span></div>}
         </>}
       {key === LOCAL && <div className="notice"><AlertCircle size={16} /><span>An approval is saved with the video, so it needs saving to be turned on for this server.</span></div>}

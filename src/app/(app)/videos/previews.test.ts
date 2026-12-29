@@ -39,6 +39,9 @@ test("making one again replaces it and its mark, and leaves the others alone", (
   let d = toggleMark(toggleMark(made, 2), 4);
   d = takeJob(startJob(d, "b", input(d), [2]), { ...job("b", [2]), shots: [...job("b", [2]).shots, { n: 4, state: "ready", url: "/a-4", score: null, ok: false, note: "Odd." }] });
   assert.equal(d.previews.shots[1]!.url, "/b-2");
+  // What changed is named. Nothing is "new" in a first set, and the next round starts again.
+  assert.deepEqual([made.previews.fresh, d.previews.fresh], [[], [2]]);
+  assert.deepEqual(startJob(d, "c", input(d), [3]).previews.fresh, []);
   assert.deepEqual(d.previews.marks, [4]);
   // A kept picture keeps its product check, and gets the reviewer's new opinion.
   assert.deepEqual([d.previews.shots[3]!.score, d.previews.shots[3]!.ok, d.previews.shots[3]!.note], [86, false, "Odd."]);
@@ -49,6 +52,7 @@ test("an answer about other work is ignored, and a failed picture leaves the old
   assert.equal(takeJob(made, job("zzz", [1])), made);
   const d = takeJob(startJob(made, "c", input(made), [3]), job("c", [], { shots: [{ n: 3, state: "failed", url: null, score: null, ok: false, note: "Refused." }] }));
   assert.equal(d.previews.shots[2]!.url, "/a-3");
+  assert.deepEqual(d.previews.fresh, []);
 });
 
 test("previews survive a refresh, with the work still going", () => {

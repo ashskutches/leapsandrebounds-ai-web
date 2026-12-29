@@ -7,7 +7,7 @@ import { allMade } from "./previews.ts";
 
 /** The same ids as the API (utils/video-studio/schema.ts). */
 export const WRONG = [{ id: "person", label: "The person" }, { id: "place", label: "The place" }, { id: "light", label: "The light or mood" }, { id: "angle", label: "The camera angle" }, { id: "product", label: "The rebounder" }, { id: "story", label: "The story" }] as const;
-export const INSTEAD = [{ id: "brighter", label: "Brighter" }, { id: "warmer", label: "Warmer" }, { id: "energy", label: "More energy" }, { id: "calmer", label: "Calmer" }, { id: "closer", label: "Closer to the rebounder" }, { id: "room", label: "More of the room" }] as const;
+export const INSTEAD = [{ id: "brighter", label: "Brighter" }, { id: "warmer", label: "Warmer" }, { id: "energy", label: "More energy" }, { id: "calmer", label: "Calmer" }, { id: "closer", label: "Closer to the rebounder" }, { id: "room", label: "More of the room" }, { id: "other", label: "A different person" }] as const;
 export const NOTE_MAX = 300;
 
 export interface Answers { wrong: string[]; instead: string[]; note: string; /** Pictures 1 to 5. None is all of them. */ images: number[] }
@@ -35,9 +35,9 @@ export function rejections(d: VideoDraft): Answers[] {
 }
 
 const names = (list: readonly { id: string; label: string }[], ids: string[]) => list.filter(x => ids.includes(x.id)).map(x => x.label.toLowerCase()).join(", ");
-/** The answers in one line, for the picture maker. */
+/** The answers in one line, for the picture maker. A new person is in their own photo, so that is not said again. */
 export const inWords = (a: Answers): string => [
-  a.wrong.length ? `Not right: ${names(WRONG, a.wrong)}.` : "", a.instead.length ? `Wanted instead: ${names(INSTEAD, a.instead)}.` : "", a.note.trim(),
+  a.wrong.length ? `Not right: ${names(WRONG, a.wrong)}.` : "", a.instead.some(x => x !== "other") ? `Wanted instead: ${names(INSTEAD, a.instead.filter(x => x !== "other"))}.` : "", a.note.trim(),
 ].filter(Boolean).join(" ").slice(0, 500);
 
 /** The furthest step: making the video opens with an approval that still holds, and what comes after needs the video. */

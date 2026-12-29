@@ -19,9 +19,10 @@ export interface Previews {
   /** Pictures 1 to 5, in order. */ shots: (PreviewShot | null)[];
   together: { ok: boolean | null; note: string };
   /** Pictures the person says something is wrong with. The end card is 6. */ marks: number[];
-  /** The work going on at the server, and what each picture in it is made from. */ job: { id: string; keys: Record<string, string> } | null;
+  /** The work going on at the server, and what each picture in it is made from. */ job: { id: string; keys: Record<string, string>; /** Those that had a picture before. */ over: number[] } | null;
+  /** Made again in the last round, so the person sees what changed. */ fresh: number[];
 }
-export const NO_PREVIEWS: Previews = { shots: [null, null, null, null, null], together: { ok: null, note: "" }, marks: [], job: null };
+export const NO_PREVIEWS: Previews = { shots: [null, null, null, null, null], together: { ok: null, note: "" }, marks: [], job: null, fresh: [] };
 
 export type ShotState = "waiting" | "making" | "checking" | "again" | "ready" | "failed" | "stopped";
 /** The server's answer. */
@@ -43,7 +44,7 @@ export const notMade = (d: VideoDraft): number[] => NUMBERS.filter(n => !d.previ
 export const allMade = (d: VideoDraft): boolean => !notMade(d).length && !d.previews.job;
 
 export const startJob = (d: VideoDraft, id: string, input: PromptInput, only: readonly number[]): VideoDraft =>
-  ({ ...d, previews: { ...d.previews, job: { id, keys: Object.fromEntries(only.map(n => [n, shotKey(d, input, n)])) } } });
+  ({ ...d, previews: { ...d.previews, fresh: [], job: { id, keys: Object.fromEntries(only.map(n => [n, shotKey(d, input, n)])), over: only.filter(n => d.previews.shots[n - 1]) } } });
 
 /** Take in what the server has so far. A new picture takes the old one's place, and the mark on it goes. */
 export function takeJob(d: VideoDraft, job: Job): VideoDraft {
@@ -59,7 +60,8 @@ export function takeJob(d: VideoDraft, job: Job): VideoDraft {
     shots[s.n - 1] = { url: s.url, score: keys[s.n] ? s.score : old?.score ?? null, ok: s.ok, note: s.note, made };
   }
   const over = job.status !== "running" && job.shots.every(s => ["ready", "failed", "stopped"].includes(s.state));
-  return { ...d, previews: { shots, together: over ? job.together : p.together, marks: p.marks.filter(n => !fresh.has(n)), job: over ? null : p.job } };
+  return { ...d, previews: { shots, together: over ? job.together : p.together, marks: p.marks.filter(n => !fresh.has(n)), job: over ? null : p.job,
+    fresh: NUMBERS.filter(n => p.fresh.includes(n) || (fresh.has(n) && p.job!.over.includes(n))) } };
 }
 export const toggleMark = (d: VideoDraft, n: number): VideoDraft =>
   ({ ...d, previews: { ...d.previews, marks: d.previews.marks.includes(n) ? d.previews.marks.filter(x => x !== n) : [...d.previews.marks, n].sort((a, b) => a - b) } });
@@ -76,13 +78,14 @@ export function previewsMissing(d: VideoDraft, input: PromptInput | null): strin
 
 const text = (v: unknown): v is string => typeof v === "string";
 const answer = (v: unknown) => (typeof v === "boolean" ? v : null);
+const numbers = (v: unknown, most: number): number[] => (Array.isArray(v) ? v : []).filter(n => Number.isInteger(n) && n >= 1 && n <= most);
 export function parsePreviews(raw: unknown): Previews {
   const p = raw as Partial<Previews> | null;
   if (!p || typeof p !== "object" || !Array.isArray(p.shots)) return NO_PREVIEWS;
-  const job = p.job && text(p.job.id) && p.job.keys && typeof p.job.keys === "object" ? { id: p.job.id, keys: Object.fromEntries(Object.entries(p.job.keys).filter(([, v]) => text(v))) } : null;
+  const job = p.job && text(p.job.id) && p.job.keys && typeof p.job.keys === "object" ? { id: p.job.id, keys: Object.fromEntries(Object.entries(p.job.keys).filter(([, v]) => text(v))), over: numbers(p.job.over, MADE) } : null;
   return {
     shots: NUMBERS.map(n => { const s = p.shots![n - 1]; return s && text(s.url) && text(s.made) ? { url: s.url, made: s.made, score: typeof s.score === "number" ? s.score : null, ok: answer(s.ok), note: text(s.note) ? s.note : "" } : null; }),
     together: { ok: answer(p.together?.ok), note: text(p.together?.note) ? p.together.note : "" },
-    marks: (Array.isArray(p.marks) ? p.marks : []).filter(n => Number.isInteger(n) && n >= 1 && n <= MADE + 1), job,
+    marks: numbers(p.marks, MADE + 1), job, fresh: numbers(p.fresh, MADE),
   };
 }

@@ -97,7 +97,7 @@ export default function VideoStudio() {
           : current === 1 ? <ChoicesStep draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} />
           : current === 2 ? <PromptStep draft={draft} people={people} />
           : current === 3 ? <PreviewsStep draft={draft} people={people} />
-          : current === DECISION ? <DecisionStep key={draft.versionAt} draft={draft} people={people} onPreviews={() => walk(DECISION - 1)} />
+          : current === DECISION ? <DecisionStep key={draft.versionAt} draft={draft} people={people} suggestions={saved.data?.suggestions ?? []} peopleError={saved.error} onAdded={addPerson} onPreviews={() => walk(DECISION - 1)} />
           : <div className="empty">This step is not ready yet.</div>}
       </StepPanel>
     </div>
