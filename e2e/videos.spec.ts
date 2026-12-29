@@ -796,7 +796,21 @@ test.describe("saved videos", () => {
     await shot.getByRole("button", { name: "Use the image instead" }).click();
     await expect(shot).toContainText("Your image, with a slow zoom");
     await expect(shot.getByRole("button")).toHaveCount(0);
-    await expect(other.locator(".vs-note")).toHaveText("All shots are ready", { timeout: 30_000 });
+    await expect(other.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 60_000 });
+    // The whole video: the clips in their places, then the image, then the end card.
+    const whole = other.getByRole("region", { name: "Your complete video" });
+    await expect(whole.locator("video")).toHaveCount(3);
+    const showing = () => whole.locator(".pv-layer[data-on]").evaluate(l => (l.querySelector("video") ? "clip" : l.querySelector(".pv-end") ? "end" : "image"));
+    await whole.getByRole("button", { name: "Play preview" }).click();
+    await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
+    expect(await showing()).toBe("clip");
+    const move = whole.getByLabel("Move through the preview");
+    for (const [t, kind] of [["7", "image"], ["9", "clip"], ["12", "image"], ["14", "end"], ["1", "clip"]] as const) { await move.fill(t); await expect.poll(showing).toBe(kind); }
+    // Moved by hand, the clip is at that moment and stands still.
+    await expect.poll(() => whole.locator(".pv-layer[data-on] video").evaluate(v => [(v as HTMLVideoElement).paused, Math.round((v as HTMLVideoElement).currentTime * 10) / 10])).toEqual([true, 1]);
+    const file = await other.request.get((await whole.getByRole("link", { name: "Download MP4" }).getAttribute("href"))!);
+    expect([file.status(), (await file.body()).subarray(4, 8).toString()]).toEqual([200, "ftyp"]);
+    expect(await accessibilityProblems(other, ".vs")).toEqual([]);
     await other.getByRole("listitem", { name: "Shot 2, First bounce" }).getByRole("button", { name: "Watch" }).click();
     await expect(other.getByRole("listitem", { name: "Shot 2, First bounce" }).locator("video")).toBeVisible();
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-done.png`, fullPage: true });
@@ -823,7 +837,7 @@ test.describe("saved videos", () => {
     const before = await asked();
     expect(before).toBeLessThan(8);
     await page.getByRole("button", { name: "Go on" }).click();
-    await expect(page.locator(".vs-note")).toHaveText("All shots are ready", { timeout: 90_000 });
+    await expect(page.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 90_000 });
     expect((await sql(page, "select count(*)::int n from studio_video_requests where status = 'done'"))[0].n).toBe(8);
 
     // Other words on screen: a new yes, and not one new clip.
@@ -836,7 +850,7 @@ test.describe("saved videos", () => {
     await page.getByRole("button", { name: "Open Decision" }).click();
     await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
     await page.getByRole("button", { name: "Make my video" }).click();
-    await expect(page.locator(".vs-note")).toHaveText("All shots are ready", { timeout: 30_000 });
+    await expect(page.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 30_000 });
     expect(await asked()).toBe(total);
   });
 

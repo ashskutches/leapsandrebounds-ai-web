@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makingNote, said, type Making, type MakingShot } from "./making.ts";
+import { allReady, makingNote, said, type Making, type MakingShot } from "./making.ts";
 
 const shot = (over: Partial<MakingShot> = {}): MakingShot => ({ id: "s", n: 1, covers: [1], kind: "moving", seconds: 3, image_url: "/1", state: "ready", tries: 0, note: "", score: 88, passed: true, url: null, final: false, by: null, ...over });
 const make = (over: Partial<Making> = {}): Making => ({ id: "m", status: "running", note: "", stopping: false, by: null, current: true, shots: [shot(), shot({ state: "making" })], ...over });
@@ -21,4 +21,13 @@ test("the note says what the video waits for", () => {
   assert.equal(makingNote(make({ status: "paused", shots: [shot({ state: "asking" })] })), "One shot needs your answer");
   assert.equal(makingNote(make({ status: "paused" })), "Waiting for you");
   assert.equal(makingNote(make({ status: "done" })), "All shots are ready");
+  assert.equal(makingNote(make({ status: "done", cut: { url: "/v", download: "/d", seconds: 15 } })), "Your video is ready");
+  assert.equal(makingNote(make({ shots: [shot({ url: "/1" }), shot({ kind: "still" })] })), "Joining the shots");
+});
+
+test("the whole video can be watched once every shot has its clip or its image", () => {
+  assert.equal(allReady(make({ shots: [shot({ url: "/1" }), shot({ kind: "still" })] })), true);
+  assert.equal(allReady(make({ shots: [shot({ url: null })] })), false);
+  assert.equal(allReady(make({ shots: [shot({ url: "/1", state: "asking" })] })), false);
+  assert.equal(allReady(make({ shots: [] })), false);
 });

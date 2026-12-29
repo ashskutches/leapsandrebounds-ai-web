@@ -7,11 +7,14 @@ export interface MakingShot {
 }
 export interface Making {
   id: string; status: "waiting" | "running" | "paused" | "stopped" | "done"; note: string; stopping: boolean; by: string | null; /** For the approval there is now. */ current: boolean; shots: MakingShot[];
+  /** Everything joined into one file. Missing from an API from before it could. */ cut?: { url: string | null; download: string | null; seconds: number } | null;
 }
 export interface MakingCard { /** Making videos is turned on for this server. */ on: boolean; make: Making | null }
 export type Answer = "keep" | "again" | "still";
 
 export const going = (m: Making | null | undefined) => m?.status === "waiting" || m?.status === "running";
+/** Every shot has what it needs, so the whole video can be watched. */
+export const allReady = (m: Pick<Making, "shots">) => m.shots.length > 0 && m.shots.every(s => s.state === "ready" && (s.kind === "still" || !!s.url));
 /** How far a shot is, in steps and not in time: nobody knows how long the video service takes. */
 const FAR: Record<ShotState, number> = { waiting: 0, making: 1, checking: 2, passed: 3, asking: 3, finishing: 4, comparing: 5, ready: 6 };
 export const STEPS_OF_A_SHOT = 6;
@@ -34,8 +37,8 @@ export function said(s: MakingShot, m: Pick<Making, "status">): string {
 export function makingNote(m: Making | null | undefined): string {
   if (!m) return "";
   const ready = m.shots.filter(s => s.state === "ready").length;
-  if (m.status === "done") return "All shots are ready";
-  if (going(m)) return m.stopping ? "Stopping" : `${ready} of ${m.shots.length} shots ready`;
+  if (m.status === "done") return m.cut ? "Your video is ready" : "All shots are ready";
+  if (going(m)) return m.stopping ? "Stopping" : allReady(m) ? "Joining the shots" : `${ready} of ${m.shots.length} shots ready`;
   const asking = m.shots.filter(s => s.state === "asking").length;
   return asking ? `${asking === 1 ? "One shot needs" : `${asking} shots need`} your answer` : m.status === "stopped" ? "Stopped" : "Waiting for you";
 }
