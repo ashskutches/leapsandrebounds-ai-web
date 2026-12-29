@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { COOKIE_NAME, createToken, type Role } from "../src/app/lib/session";
 import { accessibilityProblems, sidewaysScroll, signIn } from "./helpers";
 
 /** A picture of nothing much, big enough to be read. */
@@ -586,7 +587,7 @@ test("the API really makes the picture that is asked for", async ({ page }) => {
   await expect(page.locator(".vs-bar [role=status]")).toContainText("Saved", { timeout: 15_000 });
   // Closing the page while it is made loses nothing, and pays for nothing twice.
   await page.goto("/videos");
-  await page.getByRole("link", { name: /^Continue: a mum takes/ }).first().click();
+  await page.getByRole("link", { name: /^A mum takes|^a mum takes/ }).first().click();
   await expect(page.locator(".scn-own-shot img")).toBeVisible({ timeout: 30_000 });
   const sql = async (text: string) => (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: text })).json();
   const [made] = await sql("select compiled_prompt p from generated_assets order by created_at desc limit 1") as { p: string }[];
@@ -706,7 +707,7 @@ test.describe("saved videos", () => {
     await expect(row(other, "Evening on the deck")).toContainText("Previews");
     expect(await accessibilityProblems(other, ".bl")).toEqual([]);
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/videos-list.png` });
-    await other.getByRole("link", { name: "Continue: Evening on the deck" }).click();
+    await other.getByRole("link", { name: "Evening on the deck" }).click();
     await other.getByRole("button", { name: "Back" }).click();
     await expect(other.getByLabel("Your prompt")).toHaveValue("My own words.");
     await other.context().close();
@@ -900,7 +901,7 @@ test.describe("saved videos", () => {
     await saved(page);
     await expect(page.locator(".vs-note")).toHaveText("Chosen: Living room");
     await page.getByRole("link", { name: "All videos" }).click();
-    await page.getByRole("link", { name: "Continue: Outdoors" }).click();
+    await page.getByRole("link", { name: "Outdoors" }).click();
     await expect(page.locator(".vs-bar")).toBeVisible();
     await page.goto(`${new URL(page.url()).pathname}?step=previews`);
     await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 90_000 });
@@ -977,6 +978,44 @@ test.describe("saved videos", () => {
     await page.goto("/videos");
     await expect(row(page, "Outdoors")).toBeVisible();
     await expect(page.locator(".bl-import")).toHaveCount(0);
+  });
+
+  test("a guest is told why they cannot approve or make a video, and an admin is let through", async ({ page, baseURL }) => {
+    test.skip(!process.env.SESSION_SECRET, "Only where the web app's own SESSION_SECRET is known");
+    await page.goto("/login");
+    const id = "00000000-0000-4000-8000-000000000000";
+    const as = async (role: Role) => { await page.context().addCookies([{ name: COOKIE_NAME, value: await createToken(role, process.env.SESSION_SECRET!, { id: "9", username: "someone", avatar: null }), url: baseURL! }]); };
+    const press = (path: string) => page.request.post(`/api/bot/admin/studio/videos/${id}/${path}`, { data: { version: 1, model: "kling-3.0-pro", max_usd: 1.9 } });
+    await as("guest");
+    for (const path of ["approval", "make"]) {
+      const r = await press(path);
+      expect([r.status(), (await r.json()).detail]).toEqual([403, "Approving and making a video needs dashboard access. Ask Ash to add you to the team directory, then sign in again."]);
+    }
+    // Past the door: the API itself says there is no such video.
+    for (const role of ["teammate", "admin"] as const) { await as(role); expect((await press("approval")).status()).toBe(404); }
+  });
+
+  test("the whole card opens the video, and its menu does not", async ({ page }) => {
+    await fresh(page);
+    await page.goto("/videos/new");
+    await page.getByRole("button", { name: /Outdoors/ }).click();
+    await saved(page);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/videos");
+      const card = row(page, "Outdoors");
+      await expect(card.getByText(/^(Open|Continue)$/)).toHaveCount(0);
+      await card.getByRole("button", { name: "More for Outdoors" }).click();
+      await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+      await expect(page).toHaveURL(/\/videos$/);
+      expect(await accessibilityProblems(page, ".bl")).toEqual([]);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/list-card-${width}.png` });
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem")).toHaveCount(0);
+      const box = (await card.boundingBox())!;
+      await page.mouse.click(box.x + box.width * 0.6, box.y + box.height - 6);
+      await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}\?step=/);
+    }
   });
 
   for (const width of [1440, 768, 390]) test(`the list and the save bar fit at ${width}px`, async ({ page }) => {

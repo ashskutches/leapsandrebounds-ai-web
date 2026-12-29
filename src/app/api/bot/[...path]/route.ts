@@ -356,7 +356,9 @@ async function proxy(req: NextRequest, path: string[]) {
         return NextResponse.json(
             {
                 error: "Forbidden",
-                detail: upstreamPath.startsWith("admin/studio")
+                detail: /^admin\/studio\/videos\/[^/]+\/(approval|make)/.test(upstreamPath)
+                    ? "Approving and making a video needs dashboard access. Ask Ash to add you to the team directory, then sign in again."
+                    : upstreamPath.startsWith("admin/studio")
                     ? "Deleting this needs dashboard access. Archive it instead."
                     : upstreamPath.startsWith("admin/social")
                     ? "Social Studio needs dashboard access. Ask Ash to add you to the team directory."

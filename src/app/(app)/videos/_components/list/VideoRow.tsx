@@ -1,8 +1,8 @@
 "use client";
-/** One video in the list. */
+/** One video in the list. The title's link covers the whole card, and the menu sits above it, as in Image Studio. */
 import { useState } from "react";
 import Link from "next/link";
-import { Archive, ArchiveRestore, Clapperboard, Copy, MoreHorizontal, PenLine, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Clapperboard, Copy, MoreVertical, PenLine, Trash2 } from "lucide-react";
 import { useDismiss } from "../../../studio/ScorePanel";
 import { Photo } from "../../../studio/_components/workspace/bits";
 import { ago } from "../../../studio/batches";
@@ -29,9 +29,8 @@ export default function VideoRow({ v, busy, onRename, onDuplicate, onArchive, on
       </div>
       <div className="bl-state"><span className="badge">Step {v.step} of {STEPS.length}</span><span>{step.label}</span></div>
       <div className="bl-actions">
-        <Link href={href} className="btn btn-sm" aria-label={`Continue: ${title}`}>Continue</Link>
         <div className="ic-pop" ref={ref}>
-          <button type="button" className="icon-btn" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(x => !x)}><MoreHorizontal size={18} /></button>
+          <button type="button" className="icon-btn" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(x => !x)}><MoreVertical size={18} /></button>
           {menu && (
             <div className="bl-menu" role="menu">
               <button type="button" role="menuitem" autoFocus onClick={act(() => setName(v.name))}><PenLine size={15} /> Rename</button>

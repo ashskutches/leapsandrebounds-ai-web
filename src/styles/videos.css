@@ -20,6 +20,21 @@
 /* This list has one filter, so it stays in view on a phone instead of moving into a sheet. */
 .vl .bl-bar { flex-wrap: wrap; }
 .vl .bl-view { display: block; }
+/* The whole card opens the video: the title's link is stretched over it, and what has its own job sits above. */
+.vl .bl-row { position: relative; grid-template-columns: 88px minmax(0, 1fr) 160px 36px; transition: background .15s var(--ease), border-color .15s var(--ease); }
+.vl .bl-row:hover { background: var(--surface-2); }
+.vl .bl-main h2 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-lg); }
+.vl .bl-main h2 a:hover { text-decoration: none; }
+.vl .bl-row:has(h2 a:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.vl .bl-main h2 a:focus-visible { outline: none; box-shadow: none; }
+.vl .bl-thumbs, .vl .bl-actions .icon-btn { position: relative; z-index: 1; }
+.vl .bl-actions .icon-btn:hover, .vl .bl-actions .icon-btn[aria-expanded="true"] { background: var(--line); }
+@media (max-width: 1180px) { .vl .bl-row { grid-template-columns: 88px minmax(0, 1fr) 150px 36px; } }
+@media (max-width: 767px) {
+  .vl .bl-row { grid-template-columns: 88px minmax(0, 1fr) 44px; }
+  .vl .bl-state { grid-row: 2; }
+  .vl .bl-actions { grid-column: 3; grid-row: 1; }
+}
 
 /* ── cards ──────────────────────────────────────────────────────────────── */
 .vs-cards { position: relative; display: flex; align-items: center; gap: 10px; min-height: 304px; margin: var(--s-6) 0; padding: 0; list-style: none; }
