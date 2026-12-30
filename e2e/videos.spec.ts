@@ -1330,7 +1330,7 @@ test.describe("saved videos", () => {
     await other.goto(mine);
     await pick(other, "Calm morning");
     await saved(other);
-    await pick(page, "Cosy evening");
+    await pick(page, "Simple and clean");
     await notice.getByRole("button", { name: "Load theirs" }).click();
     await expect(page.getByRole("button", { name: /^Calm morning/ })).toHaveAttribute("aria-pressed", "true");
     await saved(page);
