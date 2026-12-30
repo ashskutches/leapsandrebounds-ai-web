@@ -2,6 +2,7 @@
 /** Step 2: the rebounder, its colour, who is in the video, and how long it is. All of it is chosen already. */
 import { TTL, useCached } from "@/app/lib/api";
 import { FRAME_COLORS, type Avatar } from "../../../studio/lib";
+import RebounderPicker from "@/components/rebounder/RebounderPicker";
 import { LENGTHS, SHAPES, VOICES, VOICE_LIST, rebounderPicture, type Choices, type VoiceList } from "../../choices";
 import { colorOf, type VideoDraft } from "../../draft";
 import { changeDraft } from "../../_hooks/useVideoDraft";
@@ -24,11 +25,8 @@ export default function ChoicesStep({ draft, people, suggestions, peopleError, o
       <OwnPictureNote draft={draft} people={people} />
       <div className="chs-two">
         <div className="chs-col">
-          <figure className="chs-hero">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={rebounderPicture(color)} alt={`The rebounder with ${color} bungees`} width={620} height={389} />
-            <figcaption>Your real product photo. It changes with the colour, and the video is built from it.</figcaption>
-          </figure>
+          <RebounderPicker color={color} size={c.size === "48" ? "48" : "40"} view={c.view} onView={view => set({ view })} onSize={size => set({ size })} photo={rebounderPicture(color)}
+            kept="Every image and the whole video show the rebounder from exactly this angle." free="The video starts from this angle, then the camera moves around the rebounder." />
           <Pick label="Length" hint="15 seconds is a good start" value={c.length} items={lengths} onChange={length => set({ length })} />
           <Pick label="Where it will run" value={c.shape} items={SHAPES} onChange={shape => set({ shape })} />
         </div>

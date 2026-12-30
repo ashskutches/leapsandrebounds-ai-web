@@ -9,6 +9,7 @@ import {
   FRAME_COLORS, INITIAL_STATE, api, aspectOf, errorText, invalidate, post, postCached, shortTitle, sizeFor,
   type Avatar, type CreatorState, type Layer, type PostCopy,
 } from "../lib";
+import { anglePicture } from "@/components/rebounder/picture";
 import type { StudioData } from "./useStudioData";
 import { NO_PEOPLE } from "../_components/workspace/bits";
 
@@ -79,12 +80,18 @@ export function useStudioForm(host: FormHost) {
     ...(refSet ? { reference_set_id: refSet.id } : {}),
     ...(product ? { product_id: product.product_id } : {}),
     ...(s.color ? { color: s.color } : {}),
+    ...(refSet && s.rebounder === "48" ? { size_label: "48" } : {}), ...(refSet && s.view?.lock === false ? { rebounder_free: true } : {}),
     ...(avatar && !noPerson ? { person_reference_url: avatar.image_url } : {}),
     ...(theme ? { color_theme: theme.description } : {}),
     shot_type: shotType, realism: true, full_product: true,
-  }), [refSet, product, s.color, avatar, noPerson, theme, shotType]);
+  }), [refSet, product, s.color, s.rebounder, s.view?.lock, avatar, noPerson, theme, shotType]);
 
   // ── The scene: written from the choices until somebody edits it ────────────
+  /** The rebounder from the angle it was turned to, stored when a picture is really made. Null from the front, where the photograph itself is used. */
+  const angleField = async (): Promise<{ rebounder_view_url?: string; rebounder_tilt?: number }> => {
+    const url = refSet && s.view && s.view.lock ? await anglePicture({ color: s.color || "grey", size: s.rebounder ?? "40", view: s.view }) : null;
+    return url ? { rebounder_view_url: url, rebounder_tilt: s.view!.tilt } : {};
+  };
   const choices = choicesKey(s);
   const reworded = isReworded(s);
   const composeBody = useCallback((polish: boolean) => ({ idea: s.idea, answers: s.answers, polish, brief, ...(s.avatarId ? { avatar_id: s.avatarId } : {}) }), [s.idea, s.answers, s.avatarId, brief]);
@@ -214,7 +221,7 @@ export function useStudioForm(host: FormHost) {
   return {
     s, set, setQuiet, copy, editLayers, busy, options, products, sets, avatars, refSet, product, avatar, theme, layout, size, aspect: aspectOf(size),
     placementLabel: options.placements.find(p => p.id === s.placement)?.label ?? "", hasText: !!layout?.textBox,
-    customSubject, noPerson, refPhotos, isPost, brief, productFields, choices, reworded, composeScene, currentScene, compose, lock,
+    customSubject, noPerson, refPhotos, isPost, brief, productFields, angleField, choices, reworded, composeScene, currentScene, compose, lock,
     promptOpen, setPromptOpen, setWordsOpen, writeCopy, ideas, ideasBusy, loadIdeas, setWord, switchMode, chooseMode,
     readInspiration, pickPerson, pickSubject, newAvatar, setNewAvatar, makeAvatar, uploadAvatar,
   };

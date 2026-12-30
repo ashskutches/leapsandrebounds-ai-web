@@ -2,6 +2,8 @@
  * Step 2: every choice about the video, with the lists behind them. Each has a
  * default, so the step can be passed without touching it. No network and no React.
  */
+import { FRONT, isFront, viewOf, type View } from "../../../components/rebounder/angle.ts";
+
 export interface Item { id: string; label: string }
 
 export const LENGTHS = [6, 10, 15, 20, 30, 45] as const;
@@ -32,11 +34,14 @@ export interface Choices {
   // More options. An empty light, mood or theme is the scenario's own.
   size: string; action: string; light: string; mood: string; theme: string; camera: string; music: string; captions: string;
   goal: string; offer: string; cta: string;
+  /** How the rebounder was turned in 3D, and whether that angle is kept. */ view: View;
 }
+/** What the API is told. Seen from the front and kept is what it does by itself, and older videos say nothing. */
+export const sentView = (v: View): View | undefined => (isFront(v) && v.lock ? undefined : v);
 export const DEFAULTS: Choices = {
   color: null, who: { kind: "saved", id: "", name: "" }, length: 15, shape: "9:16", voice: "warm_female",
   size: "40", action: "bouncing", light: "", mood: "", theme: "", camera: "push_in", music: "soft", captions: "clean",
-  goal: "lifestyle", offer: "", cta: "",
+  goal: "lifestyle", offer: "", cta: "", view: FRONT,
 };
 
 /** The saved person to use: the chosen one, or the team's first when nobody was chosen or the chosen one is gone. The list is newest first. */
@@ -72,7 +77,7 @@ export function parseChoices(raw: unknown): Choices {
   return {
     color: COLORS.has(c.color as string) ? c.color as string : null, who: parseWho(c.who), length: LENGTHS.includes(c.length as 6) ? c.length as number : DEFAULTS.length,
     shape: from(SHAPES, "shape"), voice: from(VOICES, "voice"), size: from(SIZES, "size"), action: from(ACTIONS, "action"), camera: from(CAMERAS, "camera"), music: from(MUSIC, "music"), captions: from(CAPTIONS, "captions"),
-    light: text("light"), mood: text("mood"), theme: text("theme"), goal: text("goal"), offer: text("offer", OFFER_MAX), cta: text("cta", CTA_MAX),
+    light: text("light"), mood: text("mood"), theme: text("theme"), goal: text("goal"), offer: text("offer", OFFER_MAX), cta: text("cta", CTA_MAX), view: viewOf(c.view as Partial<View> | undefined),
   };
 }
 /** The seven colours the rebounder is sold in. Their shades are Image Studio's (FRAME_COLORS). */

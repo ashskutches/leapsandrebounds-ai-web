@@ -1,0 +1,22 @@
+/* The rebounder in 3D (components/rebounder), in both studios. */
+.r3 { display: grid; gap: var(--s-2); min-width: 0; }
+.r3-stage { position: relative; width: 100%; aspect-ratio: 10 / 8.5; max-height: clamp(220px, 36vh, 340px); border: 1px solid var(--line); border-radius: var(--r-lg); background: #fff; overflow: hidden; }
+.r3-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.r3-stage[data-held] canvas { cursor: grabbing; }
+.r3-stage canvas:focus-visible { outline: 3px solid var(--brand); outline-offset: -3px; border-radius: var(--r-lg); }
+.r3-stage > .skeleton { position: absolute; inset: 0; border-radius: 0; pointer-events: none; }
+.r3-stage > img { display: block; width: 100%; height: 100%; padding: var(--s-2); object-fit: contain; }
+.r3-tip { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--ink-2); font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.r3-size { position: absolute; top: 10px; right: 10px; display: flex; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.r3-size button { min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
+.r3-size button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.r3-size button:focus-visible { box-shadow: var(--focus); }
+.r3-lock { display: flex; align-items: flex-start; gap: var(--s-3); }
+.r3-lock > button { flex: none; width: 44px; height: 26px; padding: 3px; border: 0; border-radius: var(--r-pill); background: var(--ink-3); cursor: pointer; transition: background .15s var(--ease); }
+.r3-lock > button[aria-checked="true"] { background: var(--ink); }
+.r3-lock > button i { display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform .15s var(--ease); }
+.r3-lock > button[aria-checked="true"] i { transform: translateX(18px); }
+.r3-lock > button:focus-visible { box-shadow: var(--focus); }
+.r3-lock p { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.5; }
+.r3-lock strong { color: var(--ink); font-size: var(--text-sm); }
+.r3-lock svg { vertical-align: -2px; }

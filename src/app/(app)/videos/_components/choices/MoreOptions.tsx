@@ -1,10 +1,10 @@
 "use client";
 import { TTL, useCached } from "@/app/lib/api";
 import type { StudioOptions } from "../../../studio/lib";
-import { ACTIONS, CAMERAS, CAPTIONS, CTA_MAX, DEFAULTS, MUSIC, OFFER_MAX, SIZES, VOICE_LIST, isPerson, type Choices, type VoiceList } from "../../choices";
+import { ACTIONS, CAMERAS, CAPTIONS, CTA_MAX, DEFAULTS, MUSIC, OFFER_MAX, VOICE_LIST, isPerson, type Choices, type VoiceList } from "../../choices";
 import Pick from "./Pick";
 
-const KEYS = ["size", "action", "light", "mood", "theme", "camera", "music", "captions", "goal", "offer", "cta"] as const;
+const KEYS = ["action", "light", "mood", "theme", "camera", "music", "captions", "goal", "offer", "cta"] as const;
 const FROM_SCENARIO = { id: "", label: "From the scenario" };
 
 /** What most people never need. The line beside the title says when something in here was changed. */
@@ -16,9 +16,8 @@ export default function MoreOptions({ c, set }: { c: Choices; set: (change: Part
   const changed = KEYS.filter(k => c[k] !== DEFAULTS[k]).length;
   return (
     <details className="chs-more">
-      <summary><span>More options</span><small>{changed ? `${changed} changed` : "Size, light, camera, music and offer"}</small></summary>
+      <summary><span>More options</span><small>{changed ? `${changed} changed` : "Light, camera, music and offer"}</small></summary>
       <div className="chs-more-body">
-        <Pick label="Rebounder size" value={c.size} items={SIZES} onChange={size => set({ size })} />
         {isPerson(c.who) && <Pick label="What the person does" value={c.action} items={ACTIONS} onChange={action => set({ action })} />}
         <Pick label="Camera movement" value={c.camera} items={CAMERAS} onChange={camera => set({ camera })} />
         <Pick label="Light" value={c.light} items={question("light")} onChange={light => set({ light })} />

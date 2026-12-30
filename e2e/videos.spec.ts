@@ -304,7 +304,7 @@ test("the choices are made already, follow the scenario, and are remembered", as
   await expect(go).toBeEnabled();
 
   await group("Bungee colour").getByRole("button", { name: "blue" }).click();
-  await expect(page.getByAltText("The rebounder with blue bungees")).toBeVisible();
+  await expect(page.getByRole("slider", { name: /^Angle of the rebounder/ })).toHaveAttribute("aria-valuetext", /^Front/);
   await group("Length").getByRole("button", { name: "30 s" }).click();
   await group("Who is in it").getByRole("button", { name: "Other animal" }).click();
   await expect(note).toHaveText("Say which animal to continue");

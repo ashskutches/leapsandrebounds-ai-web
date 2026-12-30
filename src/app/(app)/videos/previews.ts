@@ -3,6 +3,7 @@
  * by the page. No network and no React. Each picture remembers what it was made
  * from, so one that no longer fits the script or the choices is known.
  */
+import { isFront } from "../../../components/rebounder/angle.ts";
 import type { VideoDraft } from "./draft.ts";
 import type { PromptInput } from "./prompt.ts";
 import { versionOf } from "./prompt.ts";
@@ -33,11 +34,11 @@ export interface Job {
 
 /** Everything a picture shows. The words on screen, the voice and the music can change without a new picture. */
 export function shotKey(d: VideoDraft, input: PromptInput, n: number): string {
-  const { color, who, shape, size, light, mood, theme } = input.choices;
+  const { color, who, shape, size, light, mood, theme, view } = input.choices;
   // The picture of the person's own scenario is only a guide for the room, so making that one again does not undo these.
   const scenario = input.scenario.kind === "own" ? { kind: "own", text: input.scenario.text } : input.scenario;
   const v = versionOf(d);
-  return JSON.stringify([scenario, color, who, shape, size, light, mood, theme, v?.look?.trim() ?? "", v?.beats[n - 1]?.shows.trim() ?? ""]);
+  return JSON.stringify([scenario, color, who, shape, size, light, mood, theme, v?.look?.trim() ?? "", v?.beats[n - 1]?.shows.trim() ?? "", ...(view && !isFront(view) ? [view.turn, view.tilt] : [])]);
 }
 export const outOfDate = (d: VideoDraft, input: PromptInput): number[] => NUMBERS.filter(n => { const s = d.previews.shots[n - 1]; return !!s && s.made !== shotKey(d, input, n); });
 export const notMade = (d: VideoDraft): number[] => NUMBERS.filter(n => !d.previews.shots[n - 1]);

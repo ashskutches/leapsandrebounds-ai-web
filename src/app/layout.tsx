@@ -5,6 +5,7 @@ import "@/styles/app.css";
 import "@/styles/studio.css";
 import "@/styles/batches.css";
 import "@/styles/videos.css";
+import "@/styles/rebounder.css";
 import "@/styles/video-editor.css";
 import Tooltips from "@/components/Tooltips";
 

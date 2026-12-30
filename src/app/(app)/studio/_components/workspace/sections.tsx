@@ -1,5 +1,8 @@
 "use client";
 /** The choices on the left. Each section reads and changes the form through `f` (useStudioForm), so both workspaces use the same ones. */
+import RebounderPicker from "@/components/rebounder/RebounderPicker";
+import { FRONT } from "@/components/rebounder/angle";
+import { rebounderPicture } from "../../../videos/choices";
 import { useRef } from "react";
 import { FileText, ImageIcon, Loader2, Sparkles, Upload, UserRound } from "lucide-react";
 import { Tip } from "../../ScorePanel";
@@ -88,6 +91,8 @@ export function ProductSection({ f, onZoom }: { f: StudioForm; onZoom: (url: str
               ))}
             </div>
           )}
+          {refSet && <RebounderPicker color={s.color || "grey"} size={s.rebounder ?? "40"} view={s.view ?? FRONT} onView={view => set({ view })} onSize={rebounder => set({ rebounder })} photo={rebounderPicture(s.color || "grey")}
+            kept="The image shows the rebounder from exactly this angle." free="The angle is chosen to suit the scene." />}
         </Field>
         <Field label="Person" tip="A saved person keeps the same face across images. With Anyone, a new person is made each time.">
           <div className="ic-avatars">

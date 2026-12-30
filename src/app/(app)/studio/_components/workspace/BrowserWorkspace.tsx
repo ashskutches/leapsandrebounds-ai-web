@@ -100,7 +100,7 @@ export default function BrowserWorkspace({ data, setData }: { data: StudioData; 
     try {
       const [img, copy] = await Promise.all([
         post<{ url: string; variants?: { url: string; accuracy?: { score?: number; verdict?: string; issues?: string[] } | null }[] }>("/admin/generate/image", {
-          prompt: scene, engine: "gpt-image-2", size, resolution: "1K", count: s.drafts, ...f.productFields,
+          prompt: scene, engine: "gpt-image-2", size, resolution: "1K", count: s.drafts, ...f.productFields, ...(await f.angleField()),
         }),
         isPost && !baseCopy ? writeCopy(scene) : Promise.resolve(baseCopy),
       ]);

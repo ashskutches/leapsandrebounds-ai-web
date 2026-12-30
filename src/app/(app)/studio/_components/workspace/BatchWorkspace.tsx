@@ -114,7 +114,7 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
     flash("Research removed", () => b.setForm(x => undoResearch(x, before, after)));
   };
 
-  const promptKey = useMemo(() => JSON.stringify([s.scene, s.pick, s.color, s.avatarId, s.themeId, s.placement, s.answers, s.touched, research]), [s, research]);
+  const promptKey = useMemo(() => JSON.stringify([s.scene, s.pick, s.color, s.view, s.rebounder, s.avatarId, s.themeId, s.placement, s.answers, s.touched, research]), [s, research]);
   const f = useStudioForm({
     s, set, setQuiet, data, setData, copy, editLayers, busy, setBusy, setError, promptKey,
     onMode: () => { setEditText(false); return {}; },
@@ -199,7 +199,7 @@ export default function BatchWorkspace({ startId, onCreated, data, setData }: { 
     catch (err) { setError(errorText(err, fallback)); return false; }
     finally { setAsking(false); }
   };
-  const generate = (count = s.drafts) => act(async () => { await b.generate(count); setPicked(null); setEditText(false); }, "The images could not be started");
+  const generate = (count = s.drafts) => act(async () => { await b.generate(count, await f.angleField()); setPicked(null); setEditText(false); }, "The images could not be started");
   const retry = () => act(async () => { await b.askOnce("retry", () => post(`/admin/studio/batches/${b.id}/retry`, {})); setPicked(null); }, "Those images could not be started again");
   const cancel = () => act(async () => { await post(`/admin/studio/batches/${b.id}/cancel`, {}); await b.refresh(); }, "That could not be cancelled");
   const addFrom = (what: "redo" | "edit", instruction?: string) => act(async () => {

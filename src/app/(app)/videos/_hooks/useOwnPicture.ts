@@ -6,6 +6,7 @@
  */
 import { useEffect } from "react";
 import { ApiError, TTL, cached, errorText, invalidate, post } from "@/app/lib/api";
+import { anglePicture } from "@/components/rebounder/picture";
 import { newId } from "@/app/lib/new-id";
 import type { Avatar } from "../../studio/lib";
 import { savedPerson, whoKey, whoName, type Who } from "../choices";
@@ -49,10 +50,11 @@ export async function makeOwnPicture() {
   work.set(key, { busy: true, error: null });
   try {
     const { avatars } = await cached<{ avatars: Avatar[] }>("/admin/studio/avatars", TTL.list);
-    const { who, goal } = d.choices, color = colorOf(d), id = newId();
+    const { who, goal, view, size } = d.choices, color = colorOf(d), id = newId();
     // Kept before it is asked for, so a page closed in between still finds it.
     changeDraft(now => ({ ...now, ownJob: { id, idea, color, who: whoKey(who, avatars), whoName: whoName(who, avatars) } }), key);
-    const job = await post<OwnJobAnswer>(path, { id, idea, color, who: send(who, savedPerson(who, avatars)), goal, ...(key === LOCAL ? {} : { video_id: key }) });
+    const angle = await anglePicture({ color, size: size === "48" ? "48" : "40", view });
+    const job = await post<OwnJobAnswer>(path, { id, idea, color, size, ...(angle ? { rebounder_view_url: angle, rebounder_tilt: view.tilt } : {}), who: send(who, savedPerson(who, avatars)), goal, ...(key === LOCAL ? {} : { video_id: key }) });
     void follow(key, id, job);
   } catch (err) {
     const asked = readDraft(key).ownJob?.id;
