@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS, typeScript, type Choices } from "./choices.ts";
 import { EMPTY, colorOf, parseDraft, reach, type VideoDraft } from "./draft.ts";
-import { speakingSeconds, addVersion, changedSince, editBeat, editPrompt, keepScript, needsWriting, promptInput, promptMissing, times, undoVersion, versionOf, type Beat, type Version } from "./prompt.ts";
+import { textNow, typeDetail } from "./detail.ts";
+import { speakingSeconds, addVersion, changedSince, needsWriting, promptInput, promptMissing, times, undoVersion, versionOf, type Beat, type Version } from "./prompt.ts";
 
 const people = [{ id: "2" }, { id: "1" }];
 const beat = (seconds: number): Beat => ({ name: "Hook", shows: "A room.", caption: "Hi", says: "", camera: "still", seconds });
@@ -19,26 +20,19 @@ test("choices are sent as ids, with the default person named", () => {
   assert.equal(promptInput(EMPTY, "green", people), null);
 });
 
+const say = (d: VideoDraft, words: string) => typeDetail(d, textNow(d).replace("On screen: Hi", `On screen: ${words}`));
 test("the first edit keeps Claude's version whole, and Undo brings it back", () => {
   let d = addVersion(start(), written(start()));
-  d = editPrompt(editPrompt(d, "First. A"), "First. Also a dog.");
+  d = say(say(d, "Hi t"), "Hi there");
   assert.equal(d.versions.length, 2);
-  assert.equal(promptMissing(d), "Update the script to match your prompt");
-  assert.equal(reach(d, 8), 2);
-  assert.equal(promptMissing(keepScript(d)), null);
-  d = undoVersion(d);
-  assert.equal(versionOf(d)!.prompt, "First.");
   assert.equal(reach(d, 8), 3);
+  assert.equal(reach(typeDetail(d, "Mine."), 8), 2);
+  assert.equal(promptMissing(typeDetail(d, "Mine.")), "Update the prompt to continue");
+  d = undoVersion(d);
+  assert.equal(versionOf(d)!.beats[0]!.caption, "Hi");
   // Something new after an Undo replaces what was undone.
   d = addVersion(d, written(start(), "Second."));
   assert.deepEqual(d.versions.map(v => v.prompt), ["First.", "Second."]);
-});
-
-test("a changed line is no longer a checked line", () => {
-  const d = editBeat(addVersion(start(), written(start())), 1, { says: "Start small" });
-  assert.equal(versionOf(d)!.beats[1]!.says, "Start small");
-  assert.deepEqual(versionOf(d)!.checks.map(c => c.ok), [null]);
-  assert.equal(promptMissing(d), null);
 });
 
 test("a change in step 1 or 2 is named, and only Claude's own words are written again by themselves", () => {
@@ -47,7 +41,7 @@ test("a change in step 1 or 2 is named, and only Claude's own words are written 
   assert.deepEqual(changedSince(versionOf(d)!.input, input(now)), ["colour", "voice"]);
   assert.equal(needsWriting(d, input(d)), false);
   assert.equal(needsWriting(now, input(now)), true);
-  assert.equal(needsWriting(editPrompt(now, "Mine."), input(now)), false);
+  assert.equal(needsWriting(typeDetail(now, "Mine."), input(now)), false);
   assert.equal(needsWriting(start(), input(start())), true);
   // A script with the wrong seconds cannot go on.
   const longer = { ...d, choices: { ...d.choices, length: 30 } };
@@ -56,7 +50,7 @@ test("a change in step 1 or 2 is named, and only Claude's own words are written 
 });
 
 test("versions survive a refresh, and damaged ones are dropped", () => {
-  const d = editPrompt(addVersion(start(), written(start())), "Mine.");
+  const d = typeDetail(addVersion(start(), written(start())), "Mine.");
   assert.deepEqual(parseDraft(JSON.stringify(d)), d);
   const bad = parseDraft(JSON.stringify({ ...d, versions: [{ prompt: "x" }, null, d.versions[0]], versionAt: 9 }));
   assert.deepEqual([bad.versions.length, bad.versionAt], [1, 0]);

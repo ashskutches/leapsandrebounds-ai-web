@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "./choices.ts";
 import { EMPTY, colorOf, parseDraft, reach, type VideoDraft } from "./draft.ts";
-import { addVersion, editBeat, editLook, promptInput } from "./prompt.ts";
+import { textNow, typeDetail } from "./detail.ts";
+import { addVersion, promptInput } from "./prompt.ts";
 import { notMade, outOfDate, previewsMissing, startJob, takeJob, toggleMark, type Job } from "./previews.ts";
 
 const input = (d: VideoDraft) => promptInput(d, colorOf(d), [{ id: "1" }])!;
@@ -24,10 +25,11 @@ test("the decision opens once all five are there and nothing is being made", () 
   assert.equal(reach(made, 8), 7);
 });
 
+const say = (from: string, to: string) => typeDetail(made, textNow(made).replace(from, to));
 test("only a change that can be seen makes a picture out of date", () => {
-  assert.deepEqual(outOfDate(editBeat(made, 1, { shows: "Something else" }), input(made)), [2]);
-  assert.deepEqual(outOfDate(editBeat(made, 1, { caption: "New words", says: "New" }), input(made)), []);
-  assert.equal(outOfDate(editLook(made, "A blue tee."), input(made)).length, 5);
+  assert.deepEqual(outOfDate(say("Shows 2", "Something else"), input(made)), [2]);
+  assert.deepEqual(outOfDate(say("Shows 2\nOn screen: Hi", "Shows 2\nOn screen: New words\nSpoken: New"), input(made)), []);
+  assert.equal(outOfDate(say("Shows 1\n", "Shows 1\nSame throughout: A blue tee.\n"), input(made)).length, 5);
   const quiet = { ...made, choices: { ...made.choices, voice: "none", music: "calm", captions: "bold" } };
   assert.deepEqual(outOfDate(quiet, input(quiet)), []);
   const blue = { ...made, choices: { ...made.choices, color: "blue" } };

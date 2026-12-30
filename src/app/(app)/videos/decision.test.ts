@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { firstQuote, inWords, parseAnswers, reachDecided, rejections, type Answers, type Approval , type Quote } from "./decision.ts";
+import { textNow, typeDetail } from "./detail.ts";
 import { EMPTY, colorOf, type VideoDraft } from "./draft.ts";
-import { addVersion, editPrompt, promptInput, type Beat, type Version } from "./prompt.ts";
+import { addVersion, promptInput, type Beat, type Version } from "./prompt.ts";
 
 const base: VideoDraft = { ...EMPTY, start: "scene", scene: "deck" };
 const beats = [3, 3, 2, 3, 2, 2].map((seconds): Beat => ({ name: "Hook", shows: "A room.", caption: "", says: "", camera: "still", seconds }));
@@ -13,7 +14,7 @@ test("rejections in a row are counted through edits by hand, and end with a fres
   let d = addVersion(addVersion(base, version()), version(no("light")));
   assert.deepEqual(rejections(d), [no("light")]);
   // An edit is not another rejection.
-  d = editPrompt(d, "Mine");
+  d = typeDetail(d, textNow(d).replace("A room.", "A kitchen."));
   assert.equal(d.versions.length, 3);
   assert.equal(rejections(d).length, 1);
   d = addVersion(d, version(no("place")));

@@ -19,7 +19,7 @@ async function fakeWriter(page: Page, checks: { id: string; ok: boolean | null; 
     const body = r.request().postDataJSON(); asked.push(body);
     await new Promise(done => setTimeout(done, 300));
     await r.fulfill({ json: {
-      look: "A plain gray tee.", prompt: body.mode === "write" ? `Prompt number ${asked.length}. A quiet moment at home.` : body.prompt, reviewed: true, checks,
+      look: "A plain gray tee.", prompt: `Summary number ${asked.length}. A quiet moment at home.`, reviewed: true, checks,
       beats: names.map((name, i) => ({ name, shows: `Picture ${i + 1} of answer ${asked.length}.`, caption: i === 5 ? "Find your bounce" : "Step on", says: "Start small", camera: "still", seconds: seconds[i], ...(body.mode === "check" ? body.beats[i] : {}) })),
     } });
   });
@@ -42,6 +42,16 @@ async function fakePreviews(page: Page, wrong: number[] = []) {
   await page.route("**/api/bot/admin/studio/videos/previews/*", r => { looked++; return r.fulfill({ json: answer() }); });
   return asked;
 }
+const box = (page: Page) => page.getByLabel("Your prompt"), summary = (page: Page) => page.getByRole("region", { name: "Summary" });
+/** Changes the text of one part of the prompt: 1 is the hook, 2 to 5 the middle, 6 the outro. */
+async function changePart(page: Page, n: number, change: (part: string) => string) {
+  await expect(box(page)).toHaveValue(/^HOOK/);
+  const text = await box(page).inputValue(), parts = text.split(/(\n{2,})/); // the gaps stay where they were
+  parts[(n - 1) * 2] = change(parts[(n - 1) * 2]!);
+  await box(page).fill(parts.join(""));
+}
+const onScreen = (words: string) => (part: string) => part.replace(/On screen: .*/, `On screen: ${words}`);
+const weSee = (words: string) => (part: string) => part.split("\n").map((l, i, all) => (i === (/^(HOOK|MIDDLE|OUTRO)/.test(all[0]!) ? 1 : 0) ? words : l)).join("\n");
 /** From an open Video Studio with a scenario to a written prompt. */
 async function writePrompt(page: Page) {
   // A saved video gets its own address with its first save.
@@ -403,7 +413,8 @@ test("the choices are made already, follow the scenario, and are remembered", as
   const asked = await fakeWriter(page);
   await go.click();
   await expect(page).toHaveURL(/step=prompt/);
-  await expect(page.getByLabel("Your prompt")).toHaveValue(/^Prompt number 1/);
+  await expect(box(page)).toHaveValue(/Picture 1 of answer 1\./);
+  await expect(summary(page)).toContainText("Summary number 1");
   // Ids, and the words a person typed. Nothing is written twice for one press.
   expect(asked).toHaveLength(1);
   expect(asked[0]).toMatchObject({ mode: "write", scenario: { kind: "scene", id: "living" }, choices: { color: "blue", who: { kind: "animal", text: "a white rabbit" }, length: 30, light: "golden", offer: "20% off" } });
@@ -420,43 +431,79 @@ test("the prompt and script can be edited, added to, undone and written again", 
   await expect(page.getByRole("button", { name: "Write my prompt" })).toBeVisible();
   expect(asked).toHaveLength(0);
   await writePrompt(page);
-  const text = page.getByLabel("Your prompt"), note = page.locator(".vs-note"), go = page.getByRole("button", { name: "Show me 6 previews" });
-  const checks = page.getByRole("list", { name: "Quick checks" });
+  const text = box(page), note = page.locator(".vs-note"), go = page.getByRole("button", { name: "Show me 6 previews" });
+  const checks = page.getByRole("list", { name: "Quick checks" }), first = await text.inputValue();
   await expect(note).toHaveText("Ready for the previews");
   await expect(checks).not.toContainText("not checked");
+  // One text in three parts, and a short summary beside it.
+  expect(first.match(/^(HOOK|MIDDLE|OUTRO), .*$/gm)).toEqual(["HOOK, 0 to 3 seconds", "MIDDLE, 3 to 13 seconds", "OUTRO, 13 to 15 seconds"]);
+  for (let n = 1; n <= 5; n++) expect(first).toContain(`Picture ${n} of answer 1.`);
+  expect(first).toContain("Same throughout: A plain gray tee.");
+  await expect(summary(page)).toContainText("Summary number 1. A quiet moment at home.");
+  await expect(page.getByText("Product locked")).toHaveCount(0);
+  await expect(page.getByText("What we see")).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/prompt.png`, fullPage: true });
 
-  // An edited prompt needs its script again, and stays exactly as it was typed.
+  // The three headings are bold, and stand exactly behind the ones that are typed: a bold layer of the same size as the box, with the same lines.
+  await expect(page.locator(".pr-text b")).toHaveText([/^HOOK/, /^MIDDLE/, /^OUTRO/]);
+  const layers = await page.locator(".pr-text > .input").evaluateAll(els => els.map(el => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, s.font, s.letterSpacing, s.padding, s.borderWidth, s.whiteSpace, s.overflowWrap].join(" "); }));
+  expect(layers[0]).toBe(layers[1]);
+  expect(await text.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+
+  // A wish has to be worked in. It can be let go of, too.
   await page.getByRole("button", { name: "+ More energy" }).click();
   await expect(text).toHaveValue(/Also: More energy\.$/);
-  await expect(note).toHaveText("Update the script to match your prompt");
+  await expect(page.getByRole("button", { name: "+ More energy" })).toHaveCount(0);
+  await expect(note).toHaveText("Update the prompt to continue");
   await expect(go).toBeDisabled();
   await page.waitForTimeout(300); // colours finish changing
   expect(await accessibilityProblems(page, ".pr")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/prompt-wish.png`, fullPage: true });
+  await page.getByRole("button", { name: "Discard this change" }).click();
+  await expect(text).toHaveValue(first);
+  await expect(go).toBeEnabled();
+  await page.getByRole("button", { name: "+ More energy" }).click();
   const mine = await text.inputValue();
-  await page.getByRole("button", { name: "Update the script" }).click();
-  await expect(page.getByLabel("What we see").first()).toHaveValue("Picture 1 of answer 2.");
+  // It is still there after a refresh.
+  await page.reload();
   await expect(text).toHaveValue(mine);
+  await page.getByRole("button", { name: "Update the prompt" }).click();
+  await expect(text).toHaveValue(/Picture 1 of answer 2\./);
+  await expect(text).not.toHaveValue(/Also:/);
+  await expect(summary(page)).toContainText("Summary number 2");
   expect(asked[1]).toMatchObject({ mode: "script", prompt: mine });
 
-  // A line that is changed is counted at once, and is no longer shown as checked.
-  const second = page.getByRole("listitem", { name: "Part 2, First bounce" });
-  await second.getByLabel("Spoken").fill("one two three four five six seven eight nine");
-  await expect(second).toContainText("9 words, 7 fit");
+  // A line that is changed goes straight into its part: counted at once, and no longer shown as checked.
+  await changePart(page, 2, p => p.replace("Start small", "one two three four five six seven eight nine"));
+  await expect(page.getByRole("list", { name: "Too long" })).toContainText("Middle paragraph 1: 9 spoken words, and 7 fit.");
   await expect(checks).toContainText("Fits the seconds: not checked");
+  await expect(summary(page)).toContainText("From before your last changes.");
+  await expect(go).toBeEnabled();
   await page.getByRole("button", { name: "Check the words" }).click();
   await expect(checks).not.toContainText("not checked");
-  await expect(second.getByLabel("Spoken")).toHaveValue(/^one two/);
+  expect((asked[2] as { beats: { says: string }[] }).beats.map(b => b.says)).toEqual(["Start small", "one two three four five six seven eight nine", "Start small", "Start small", "Start small", "Start small"]);
+  await expect(summary(page)).toContainText("Summary number 3");
+  await expect(summary(page)).not.toContainText("From before");
+  await expect(text).toHaveValue(/Spoken: one two/);
 
   await page.reload();
-  await expect(second.getByLabel("Spoken")).toHaveValue(/^one two/);
-  // One step at a time: first the script as it was before the update, then Claude's own words.
+  await expect(text).toHaveValue(/Spoken: one two/);
+  // The script at the bottom is the same words, and changes them from there too, one letter at a time.
+  const script = page.getByRole("textbox", { name: "Your script" });
+  await expect(script).toHaveValue("Start small\none two three four five six seven eight nine\nStart small\nStart small\nStart small\nStart small");
+  await script.press("ControlOrMeta+a");
+  await script.pressSequentially("Kettle is on.\nTwo minutes.");
+  await expect(script).toHaveValue("Kettle is on.\nTwo minutes.");
+  await expect(text).toHaveValue(/^HOOK[^]*Spoken: Kettle is on\.\n[^]*Spoken: Two minutes\.\n/);
+  expect((await text.inputValue()).match(/^Spoken: .*$/gm)).toHaveLength(2);
+  await expect(page.getByRole("list", { name: "Too long" })).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/script.png`, fullPage: true });
+  // Undo goes back to Claude's own words.
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(second.getByLabel("What we see")).toHaveValue("Picture 2 of answer 1.");
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(text).toHaveValue("Prompt number 1. A quiet moment at home.");
+  await expect(text).toHaveValue(first);
   await page.getByRole("button", { name: "Write it again" }).click();
-  await expect(text).toHaveValue(/^Prompt number 4/);
-  expect(asked[3]).toMatchObject({ mode: "write", prompt: "Prompt number 1. A quiet moment at home." });
+  await expect(text).toHaveValue(/Picture 1 of answer 4\./);
+  expect(asked[3]).toMatchObject({ mode: "write", prompt: "Summary number 1. A quiet moment at home." });
 });
 
 test("a choice changed later keeps the person's words and says what no longer matches", async ({ page }) => {
@@ -467,17 +514,16 @@ test("a choice changed later keeps the person's words and says what no longer ma
   await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
   await expect(page.locator(".vs-note")).toHaveText("Ready, but one check needs a look");
-  await expect(page.locator(".pr-checks")).toContainText("Part 2 is pushy.");
+  await expect(page.locator(".pr-checks")).toContainText("Middle paragraph 1 is pushy.");
   await expect(page.locator(".pr-checks")).toContainText("No unsupported claims: not checked");
 
-  await page.getByLabel("Your prompt").fill("My own words.");
-  await page.getByRole("button", { name: "Keep it as it is" }).click();
+  await changePart(page, 2, weSee("My own words."));
   await page.getByRole("button", { name: "Back" }).click();
   await page.getByRole("group", { name: "Bungee colour" }).getByRole("button", { name: "blue" }).click();
   await page.getByRole("group", { name: "Length" }).getByRole("button", { name: "30 s" }).click();
   await page.getByRole("button", { name: "Next: Prompt" }).click();
   await expect(page.locator(".pr .notice")).toContainText("You changed the colour and length after this was written. Your own words were kept");
-  await expect(page.getByLabel("Your prompt")).toHaveValue("My own words.");
+  await expect(box(page)).toHaveValue(/\nMy own words\.\n/);
   await expect(page.locator(".vs-note")).toHaveText("The length changed. Write it again to continue");
   expect(asked).toHaveLength(1);
 });
@@ -519,9 +565,7 @@ test("six previews are made once, one can be marked and made again, and the rest
 
   // A new picture is needed only for what can be seen.
   await page.getByRole("button", { name: "Back" }).click();
-  const second = page.getByRole("listitem", { name: "Part 2, First bounce" });
-  await second.getByLabel("On screen").fill("New words");
-  await second.getByLabel("What we see").fill("Another moment by the window.");
+  await changePart(page, 2, p => weSee("Another moment by the window.")(onScreen("New words")(p)));
   await page.getByRole("button", { name: "Next: Previews" }).click();
   await expect(page.locator(".pv .notice")).toContainText("image 2 no longer matches");
   await expect(yes).toHaveCount(0);
@@ -677,7 +721,7 @@ test("the API really makes the previews, with the first one shown to the rest", 
   await page.goto("/videos/new");
   await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
-  await page.getByRole("listitem", { name: "Part 4, The room" }).getByLabel("What we see").fill("Waist down: an odd bounce.");
+  await changePart(page, 4, weSee("Waist down: an odd bounce."));
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 120_000 });
   await expect(page.locator(".pv-six img[alt]:not([alt=''])")).toHaveCount(5);
@@ -706,17 +750,17 @@ test("the API really writes, updates and checks", async ({ page }) => {
   await page.goto("/videos/new");
   await page.getByRole("button", { name: /^Outdoors/ }).click();
   await writePrompt(page);
-  await expect(page.getByLabel("Your prompt")).toHaveValue(/a backyard deck in golden evening light/);
-  await expect(page.locator(".pr-script > li")).toHaveCount(6);
-  await expect(page.getByRole("listitem", { name: "Part 6, End card" })).toContainText("Find your bounce");
+  await expect(summary(page)).toContainText("a backyard deck in golden evening light");
+  await expect(box(page)).toHaveValue(/^HOOK[^]*\nMIDDLE[^]*\nOUTRO[^]*On screen: Find your bounce/);
+  await expect(box(page)).not.toHaveValue(/The whole scene:/);
   await page.getByRole("button", { name: "+ Keep it calm" }).click();
-  await page.getByRole("button", { name: "Update the script" }).click();
+  await page.getByRole("button", { name: "Update the prompt" }).click();
   await expect(page.locator(".vs-note")).toHaveText("Ready for the previews");
-  await expect(page.getByLabel("Your prompt")).toHaveValue(/Also: Keep it calm\.$/);
+  await expect(box(page)).not.toHaveValue(/Also:/);
   // The rules in the API find what was typed, whatever the reviewer says.
-  await page.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("Burn 300 calories");
+  await changePart(page, 2, onScreen("Burn 300 calories"));
   await page.getByRole("button", { name: "Check the words" }).click();
-  await expect(page.locator(".pr-checks")).toContainText("Part 2 makes a claim we cannot support");
+  await expect(page.locator(".pr-checks")).toContainText("Middle paragraph 1 makes a claim we cannot support");
 });
 
 test("a new person is added to the list and chosen", async ({ page }) => {
@@ -876,9 +920,8 @@ test.describe("saved videos", () => {
     await next(page).click();
     await page.getByRole("group", { name: "Bungee colour" }).getByRole("button", { name: "blue" }).click();
     await page.getByRole("button", { name: "Write my prompt" }).click();
-    await expect(page.getByLabel("Your prompt")).toHaveValue(/backyard deck/);
-    await page.getByLabel("Your prompt").fill("My own words.");
-    await page.getByRole("button", { name: "Keep it as it is" }).click();
+    await expect(summary(page)).toContainText("backyard deck");
+    await changePart(page, 2, weSee("My own words."));
     await saved(page);
     expect(await sql(page, "select by, in_use from studio_video_prompts order by position")).toEqual([{ by: "claude", in_use: true }, { by: "person", in_use: true }]);
 
@@ -891,7 +934,12 @@ test.describe("saved videos", () => {
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/videos-list.png` });
     await other.getByRole("link", { name: "Evening on the deck" }).click();
     await other.getByRole("button", { name: "Back" }).click();
-    await expect(other.getByLabel("Your prompt")).toHaveValue("My own words.");
+    await expect(box(other)).toHaveValue(/\nMy own words\.\n/);
+    // A change that still waits is saved too.
+    await other.getByRole("button", { name: "+ Keep it calm" }).click();
+    await saved(other);
+    await page.reload();
+    await expect(box(page)).toHaveValue(/Also: Keep it calm\.$/);
     await other.context().close();
   });
 
@@ -920,7 +968,7 @@ test.describe("saved videos", () => {
     await other.goto(page.url());
     await expect(other.locator(".dc-ask")).toContainText("Approved by saver");
     await other.goto(page.url().replace("step=previews", "step=prompt"));
-    await other.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("New words");
+    await changePart(other, 2, onScreen("New words"));
     await saved(other);
     await expect(other.locator(".vs-step").nth(4)).toBeDisabled();
     await page.reload();
@@ -942,7 +990,7 @@ test.describe("saved videos", () => {
     await saved(page);
     await writePrompt(page);
     // The sandbox's reviewer fails a video with this word in it, every time.
-    await page.getByRole("listitem", { name: "Part 5, The feeling" }).getByLabel("What we see").fill("Chest up: a wobbly smile.");
+    await changePart(page, 5, weSee("Chest up: a wobbly smile."));
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
     await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
     await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
@@ -1062,7 +1110,7 @@ test.describe("saved videos", () => {
     // Other words on screen: a new yes, and no new video.
     const total = await asked();
     await page.goto(page.url().replace("step=video", "step=prompt"));
-    await page.getByRole("listitem", { name: "Part 2, First bounce" }).getByLabel("On screen").fill("New words");
+    await changePart(page, 2, onScreen("New words"));
     await saved(page);
     await page.goto(page.url().replace("step=prompt", "step=video"));
     await expect(page.locator(".mk")).toContainText("Something was changed after this video was approved");
@@ -1323,7 +1371,7 @@ test.describe("saved videos", () => {
     await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
     await saved(page);
     await page.goto(`${new URL(page.url()).pathname}?step=prompt`);
-    await expect(page.getByLabel("Your prompt")).toHaveValue(/backyard deck/);
+    await expect(summary(page)).toContainText("backyard deck");
     await page.goto("/videos");
     await expect(row(page, "Outdoors")).toBeVisible();
     await expect(page.locator(".bl-import")).toHaveCount(0);

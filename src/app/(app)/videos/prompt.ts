@@ -5,16 +5,17 @@
 import { savedPerson, type Choices } from "./choices.ts";
 import { parseAnswers, type Answers } from "./decision.ts";
 import type { VideoDraft } from "./draft.ts";
+import { waiting } from "./detail.ts";
 import { newId } from "../../lib/new-id.ts";
 
-export const PROMPT_MAX = 2000, LOOK_MAX = 240, PARTS = 6;
+export const LOOK_MAX = 240, PARTS = 6;
 const KEPT = 12;
 
 export interface Beat { name: string; shows: string; caption: string; says: string; camera: "still" | "push_in" | "follow"; seconds: number }
 export type CheckId = "length" | "voice" | "claims";
 /** `ok` is null when nobody has looked at the words as they stand. */
 export interface Check { id: CheckId; ok: boolean | null; note: string }
-export interface Written { prompt: string; /** Clothes and things that stay the same in every picture. Missing on a script from before it existed. */ look?: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
+export interface Written { /** The video in short. The words themselves are in the parts. */ prompt: string; /** Clothes and things that stay the same in every picture. Missing on a script from before it existed. */ look?: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
 
 type Scenario = { kind: "scene"; id: string } | { kind: "own"; text: string; image_url: string | null } | { kind: "research"; text: string; idea: string } | { kind: "picture"; text: string };
 export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color" | "script"> & { color: string; /** Missing on words from before there was one. */ script?: string; who: { kind: string; id?: string; text?: string } } }
@@ -25,7 +26,7 @@ export interface Version extends Written {
   by: "claude" | "person";
   /** What was chosen when it was written. */ input: PromptInput;
   /** The rejection it answers, or null. */ answers?: Answers | null;
-  /** The prompt the script belongs to. Different from `prompt` once that is edited. */ scriptFor: string;
+  /** The summary, as long as it was written for the parts as they are. Something else once they were changed by hand. */ scriptFor: string;
 }
 
 // ── What was chosen ──────────────────────────────────────────────────────────
@@ -58,43 +59,32 @@ export const versionOf = (d: VideoDraft): Version | undefined => d.versions[d.ve
 /** After an Undo, a new version takes the place of the ones that were undone. */
 export function addVersion(d: VideoDraft, v: Version): VideoDraft {
   const versions = [...d.versions.slice(0, d.versionAt + 1), v].slice(-KEPT);
-  return { ...d, versions, versionAt: versions.length - 1 };
+  return { ...d, versions, versionAt: versions.length - 1, typed: null };
 }
-export const undoVersion = (d: VideoDraft): VideoDraft => ({ ...d, versionAt: Math.max(0, d.versionAt - 1) });
+/** A change that was not worked in yet is the last thing that was done, so it goes first. */
+export const undoVersion = (d: VideoDraft): VideoDraft => (waiting(d) ? { ...d, typed: null } : { ...d, versionAt: Math.max(0, d.versionAt - 1), typed: null });
 
 /** A change made by hand. The first one after Claude's words starts a version of its own, so Undo brings those back whole. */
-function edit(d: VideoDraft, change: Partial<Version>): VideoDraft {
+export function edit(d: VideoDraft, change: Partial<Version>): VideoDraft {
   const v = versionOf(d);
   if (!v) return d;
   const next: Version = { ...v, ...change, by: "person" };
   // The rejection belongs to the version that answered it, not to the edits after it.
   return v.by === "claude" ? addVersion(d, { ...next, id: newId(), answers: null }) : { ...d, versions: [...d.versions.slice(0, d.versionAt), next] };
 }
-export const editPrompt = (d: VideoDraft, prompt: string) => edit(d, { prompt: prompt.slice(0, PROMPT_MAX) });
-export function editBeat(d: VideoDraft, index: number, change: Partial<Pick<Beat, "shows" | "caption" | "says">>): VideoDraft {
-  const v = versionOf(d);
-  if (!v) return d;
-  // Nobody has looked at the new words, so no check on them still stands.
-  return edit(d, { beats: v.beats.map((b, i) => (i === index ? { ...b, ...change } : b)), reviewed: false, checks: v.checks.map(c => ({ id: c.id, ok: null, note: "Changed since it was checked." })) });
-}
-export const editLook = (d: VideoDraft, look: string) => edit(d, { look: look.slice(0, LOOK_MAX) });
-/** The person says the script still fits the prompt they edited. */
-export const keepScript = (d: VideoDraft): VideoDraft => edit(d, { scriptFor: versionOf(d)?.prompt ?? "" });
 
-export const scriptBehind = (v: Version) => v.prompt.trim() !== v.scriptFor.trim();
 /** What step 3 still needs, or null. A script for another length cannot be used: its parts have the wrong seconds. */
 export function promptMissing(d: VideoDraft): string | null {
   const v = versionOf(d);
   if (!v) return "Write the prompt to continue";
   if (v.input.choices.length !== d.choices.length) return "The length changed. Write it again to continue";
-  if (!v.prompt.trim()) return "The prompt is empty";
-  if (scriptBehind(v)) return "Update the script to match your prompt";
+  if (waiting(d)) return d.typed!.trim() ? "Update the prompt to continue" : "The prompt is empty";
   return null;
 }
 /** Whether pressing "Write my prompt" should ask for one: there is none, or Claude's own words are out of date. */
 export const needsWriting = (d: VideoDraft, now: PromptInput | null): boolean => {
   const v = versionOf(d);
-  return !v || (!!now && v.by === "claude" && changedSince(v.input, now).length > 0);
+  return !v || (!!now && v.by === "claude" && !waiting(d) && changedSince(v.input, now).length > 0);
 };
 
 // ── Length, as the person types ──────────────────────────────────────────────

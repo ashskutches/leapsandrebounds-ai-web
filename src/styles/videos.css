@@ -207,28 +207,25 @@
 .pr-wait > p { display: flex; align-items: center; gap: var(--s-2); color: var(--ink-2); font-size: var(--text-sm); }
 .pr-wait > p svg { flex: none; }
 .pr-top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--s-5); align-items: start; }
-.pr-prompt, .pr-side, .pr-side > div:first-child { display: grid; gap: var(--s-2); }
-.pr-side { gap: var(--s-3); }
-.pr-prompt > textarea { height: clamp(150px, 28vh, 260px); }
-.pr-lock { display: flex; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--ok-line); border-radius: var(--r-lg); background: var(--ok-soft); color: var(--ink-2); font-size: var(--text-sm); }
-.pr-lock svg { flex: none; margin-top: 2px; color: var(--ok); }
-.pr-lock strong { color: var(--ok); }
-.pr-script-head { padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.pr-prompt, .pr-side { display: grid; gap: var(--s-3); min-width: 0; }
+.pr-side { gap: var(--s-4); }
+/* The text twice, one on the other (PromptText.tsx). Both have to break their lines at the same places. */
+.pr-text { display: grid; border-radius: var(--r-md); background: var(--surface); }
+.pr-text > .input { grid-area: 1 / 1; min-width: 0; min-height: 340px; margin: 0; padding: var(--s-4); line-height: 1.6; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; background: none; }
+.pr-text > textarea { height: 100%; resize: none; overflow: hidden; }
+.pr-text > div { border-color: transparent; color: transparent; pointer-events: none; user-select: none; }
+.pr-text b { font-weight: inherit; color: var(--ink); -webkit-text-stroke: .9px var(--ink); }
+.pr-script { display: grid; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.pr-script > textarea { padding: var(--s-4); }
+.pr-hint { color: var(--ink-3); font-size: var(--text-xs); }
+.pr-long { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--bad); font-size: var(--text-sm); }
+.pr-long svg { vertical-align: -2px; }
+.pr-add { display: grid; gap: var(--s-2); }
+.pr-sum { display: grid; gap: var(--s-2); padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); }
+.pr-sum p { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; }
+.pr-sum small { color: var(--ink-3); font-size: var(--text-xs); }
 .pr-checks { display: grid; gap: var(--s-2); }
 .pr-checks p { color: var(--ink-2); font-size: var(--text-sm); }
-.pr-look .field-label { font-size: var(--text-xs); }
-.pr-script { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
-.pr-script > li { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-lg); }
-.pr-script header { display: flex; align-items: center; gap: var(--s-2); }
-.pr-script header strong { flex: 1; min-width: 0; font-size: var(--text-md); overflow-wrap: anywhere; }
-.pr-script header small { flex: none; color: var(--ink-3); font-size: var(--text-xs); }
-.pr-script .field { gap: 4px; }
-.pr-script .field > p { font-weight: 600; overflow-wrap: anywhere; }
-.pr-script .field-label { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); font-size: var(--text-xs); }
-.pr-script .field-label small { color: var(--ink-3); font-weight: 500; }
-.pr-script .field-label small.is-over { color: var(--bad); font-weight: 700; }
-.pr-script .input { padding: var(--s-2) 10px; font-size: var(--text-sm); }
-.pr-script .input[aria-invalid] { border-color: var(--bad); }
 
 /* ── step 4: the previews ───────────────────────────────────────────────── */
 .pv { display: grid; gap: var(--s-4); }
@@ -368,7 +365,6 @@
   .pv-six[data-tall] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pv-play { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .pr-top, .dc-ways { grid-template-columns: minmax(0, 1fr); }
-  .pr-script { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chs-two, .chs-more-body, .chs-words { grid-template-columns: minmax(0, 1fr); }
 }
 @container vs (max-width: 479px) {
@@ -380,7 +376,6 @@
   .vs-panel > footer .btn { padding: 0 var(--s-3); }
   .vs-panel > footer .btn-primary { flex: 1; }
   .pv-six, .pv-six[data-tall] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pr-script { grid-template-columns: minmax(0, 1fr); }
   .dc-models, .dc-ways { grid-template-columns: minmax(0, 1fr); }
   .mk-list > li { grid-template-columns: 56px minmax(0, 1fr); }
   .mk-state { grid-column: 1 / -1; justify-items: start; text-align: left; }

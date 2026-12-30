@@ -1,5 +1,6 @@
 "use client";
 import { AlertCircle, Check, CircleDashed, Loader2 } from "lucide-react";
+import { inPlaces } from "../../detail";
 import type { CheckId, Version } from "../../prompt";
 
 const NAMES: Record<CheckId, string> = { length: "Fits the seconds", voice: "Sounds like the brand", claims: "No unsupported claims" };
@@ -17,7 +18,7 @@ export default function Checks({ version, busy, onCheck }: { version: Version; b
         ))}
         {open && <li><button type="button" className="btn btn-sm" onClick={onCheck} disabled={busy !== ""}>{busy === "check" ? <><Loader2 size={15} className="spin" /> Checking</> : "Check the words"}</button></li>}
       </ul>
-      {bad.map(c => <p key={c.id}><strong>{NAMES[c.id]}:</strong> {c.note}</p>)}
+      {bad.map(c => <p key={c.id}><strong>{NAMES[c.id]}:</strong> {inPlaces(c.note)}</p>)}
     </div>
   );
 }

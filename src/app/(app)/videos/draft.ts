@@ -49,9 +49,10 @@ export interface VideoDraft {
   choices: Choices;
   /** Step 3: every version of the prompt and script, oldest first, and the one in use. */
   versions: Version[]; versionAt: number;
+  /** Step 3's text while it is being changed, or while a change in it still has to be worked in (detail.ts). Null when the parts say it all. */ typed: string | null;
   /** Step 4. */ previews: Previews;
 }
-export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, ownJob: null, research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1, previews: NO_PREVIEWS };
+export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, ownJob: null, research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1, typed: null, previews: NO_PREVIEWS };
 
 export const ownPicture = (d: VideoDraft): OwnPicture | undefined => d.ownPictures.find(p => p.url === d.ownUrl);
 /** Whether the picture in use was made from the words as they stand now. */
@@ -116,6 +117,7 @@ export function parseDraft(raw: string | null): VideoDraft {
     const text = (v: unknown): v is string => typeof v === "string";
     const pictures = (Array.isArray(d.ownPictures) ? d.ownPictures : []).filter(p => p && [p.url, p.idea, p.color, p.who, p.whoName].every(text)).slice(0, OWN_KEPT)
       .map(p => ({ url: p.url, idea: p.idea, color: p.color, who: p.who, whoName: p.whoName, score: typeof p.score === "number" ? p.score : null, passed: typeof p.passed === "boolean" ? p.passed : null, issue: text(p.issue) ? p.issue : null }));
+    const { versions, versionAt } = parseVersions(d.versions, d.versionAt), v = versions[versionAt];
     return {
       start: ["scene", "own", "research", "picture"].includes(d.start as string) ? d.start! : null,
       scene: SCENES.some(s => s.id === d.scene) ? d.scene! : null,
@@ -124,7 +126,9 @@ export function parseDraft(raw: string | null): VideoDraft {
       ownJob: d.ownJob && [d.ownJob.id, d.ownJob.idea, d.ownJob.color, d.ownJob.who, d.ownJob.whoName].every(text) ? { id: d.ownJob.id, idea: d.ownJob.idea, color: d.ownJob.color, who: d.ownJob.who, whoName: d.ownJob.whoName } : null,
       research: d.research && text(d.research.text) && text(d.research.run_id) && Array.isArray(d.research.parts) && Array.isArray(d.research.picked) ? d.research : null,
       picture: d.picture && text(d.picture.thumb) && text(d.picture.note) ? { thumb: d.picture.thumb, note: d.picture.note } : null,
-      choices: parseChoices(d.choices), ...parseVersions(d.versions, d.versionAt), previews: parsePreviews(d.previews),
+      choices: parseChoices(d.choices), versions, versionAt,
+      // From before the text and the parts were one: a prompt that was edited, and that the parts did not follow yet.
+      typed: text(d.typed) ? d.typed.slice(0, 6000) : d.typed === undefined && v?.scriptFor && v.scriptFor.trim() !== v.prompt.trim() ? v.prompt : null, previews: parsePreviews(d.previews),
     };
   } catch { return EMPTY; }
 }
