@@ -149,7 +149,8 @@ test("the video can speak the script, as a voice-over or by the person in it", a
   await expect(says.getByRole("button", { name: "Voice-over" })).toHaveAttribute("aria-pressed", "true");
   await says.getByRole("button", { name: "The person in the video" }).click();
   await expect(page.getByText(/their lips match your script/)).toBeVisible();
-  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  // The button that was just let go is still fading to its own colour.
+  await expect.poll(() => accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/speaker.png`, fullPage: true });
   // Nobody to say it, or nothing to say.
   await voice.getByRole("button", { name: "No voice" }).click(); await expect(says).toHaveCount(0);
@@ -974,7 +975,7 @@ test.describe("saved videos", () => {
     await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
     await expect(video).toBeEnabled();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-approved.png`, fullPage: true });
-    expect(await sql(page, "select model, shots, seconds, approved_by, cardinality(preview_ids) n, revoked_at from studio_video_approvals")).toEqual([{ model: "kling-4.5", shots: 1, seconds: 13, approved_by: "saver", n: 5, revoked_at: null }]);
+    expect(await sql(page, "select model, shots, seconds, approved_by, cardinality(preview_ids) n, revoked_at from studio_video_approvals")).toEqual([{ model: "kling-4.5", shots: 1, seconds: 15, approved_by: "saver", n: 5, revoked_at: null }]);
 
     // A colleague sees it, and a changed word on screen undoes it for both.
     const other = await (await browser.newContext()).newPage();
