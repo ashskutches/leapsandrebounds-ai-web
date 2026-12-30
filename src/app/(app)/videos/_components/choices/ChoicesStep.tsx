@@ -42,7 +42,7 @@ export default function ChoicesStep({ draft, people, suggestions, peopleError, o
           <WhoPicker who={c.who} people={people} suggestions={suggestions} error={peopleError} onChange={who => set({ who })} onAdded={onAdded} onEdit={onEdit} />
           <Pick label="Voice" value={c.voice} items={VOICES} onChange={voice => set({ voice })} />
           {sample && <div className="chs-hear"><span>Hear {sample.name}</span><audio key={sample.sample} src={sample.sample!} controls preload="none" aria-label={`A sample of ${sample.name}`} /></div>}
-          {c.voice === "own" && <p className="chs-note">You add your recording in the Video step.</p>}
+          {c.voice === "own" && <p className="chs-note">You add your recording in the Edit step.</p>}
           {c.voice === "none" && <p className="chs-note">Captions tell the story.</p>}
         </div>
       </div>

@@ -16,7 +16,7 @@ export default function Shot({ shot: s, make, name, busy }: { shot: MakingShot; 
     <li className={asking ? "is-asking" : ""} aria-label={whole ? name : `Shot ${s.n}, ${name}`}>
       <div className="mk-pic"><Photo src={s.image_url} alt="" width={160} /></div>
       <div className="mk-name">
-        <strong>{name} {moving && <small>{s.seconds} seconds{s.url && !s.final ? ", a small draft so far" : ""}</small>}</strong>
+        <strong>{name} {moving && <small>{s.seconds} seconds</small>}</strong>
         {moving && <progress max={STEPS_OF_A_SHOT} value={far(s)} aria-label={`How far ${name} is`} />}
       </div>
       <div className="mk-state">
@@ -34,7 +34,7 @@ export default function Shot({ shot: s, make, name, busy }: { shot: MakingShot; 
                 <button type="button" className="btn btn-sm" disabled={busy || going(make)} onClick={() => void answerShot(s.id, "again")}>Make it again, calmer</button>
                 <button type="button" className="btn btn-sm" disabled={busy || going(make)} onClick={() => void answerShot(s.id, "still")}>{whole ? "Use the images instead" : "Use the image instead"}</button>
               </div>
-              <p className="mk-hint">{going(make) ? "You can answer when what is being made is finished." : `Making it again is paid for, inside the price you approved. ${whole ? "The images with a slow zoom are free." : "The image with a slow zoom is free."}${s.by ? ` The draft can be finished until ${day(s.by)}.` : ""}`}</p>
+              {going(make) ? <p className="mk-hint">You can answer when what is being made is finished.</p> : s.by && <p className="mk-hint">Answer by {day(s.by)}.</p>}
             </div>
           )}
         </div>

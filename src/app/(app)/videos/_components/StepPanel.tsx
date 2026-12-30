@@ -14,7 +14,7 @@ export default function StepPanel({ current, last, headingRef, onWalk, note, go,
       <header>
         <span className="sr-only">Step {current + 1} of {STEPS.length}</span>
         <h2 id="vs-panel-title" ref={headingRef} tabIndex={-1}>{step.title}</h2>
-        <p>{step.intro}</p>
+        {step.intro && <p>{step.intro}</p>}
       </header>
       <div className="vs-panel-body">{children}</div>
       <footer>

@@ -12,12 +12,11 @@ export interface Making {
   /** Everything joined into one file. Missing from an API from before it could. */ cut?: { url: string | null; download: string | null; seconds: number } | null;
   /** Null on a video from before there was sound. */ sound?: Record<SoundKind, SoundState> | null;
 }
-export interface MakingCard { /** Making videos is turned on for this server. */ on: boolean; /** Videos are made whole. Missing from an API from before it could. */ one_take?: boolean; make: Making | null; /** Files a person added. */ own?: Partial<Record<SoundKind, { name: string; seconds: number }>> }
+export interface MakingCard { /** Making videos is turned on for this server. */ on: boolean; /** Videos are made whole. Missing from an API from before it could. */ one_take?: boolean; make: Making | null; }
 export interface WholeReview { ok: boolean; score: number; checks: { name: string; ok: boolean; at_s: number | null; note: string }[] }
 export type SoundKind = "voice" | "music";
 /** none: not wanted. off: switched off on this server. upload: waits for a person's file. long: the words do not fit. */
 export interface SoundState { state: "ready" | "none" | "off" | "upload" | "failed" | "long"; note: string; name?: string }
-export const SOUND_FILES = "audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav,.mp3,.m4a,.wav", SOUND_MAX = 6 * 1024 * 1024;
 export type Answer = "keep" | "again" | "still";
 
 export const going = (m: Making | null | undefined) => m?.status === "waiting" || m?.status === "running";
@@ -46,17 +45,18 @@ export function said(s: MakingShot, m: Pick<Making, "status">): string {
     case "finishing": return "Being made in full quality";
     case "comparing": return "Checking the finished version";
     case "asking": return "Needs your answer";
-    case "ready": return s.passed === false || s.passed === null ? "Ready, as you chose" : "Ready, product check passed";
+    case "ready": return s.passed === false || s.passed === null ? "Ready, as you chose" : "Ready";
   }
 }
-/** How the voice or the music stands, in a sentence. */
-export function soundLine(kind: SoundKind, m: Pick<Making, "status" | "sound">, own?: string): string {
-  if (going(m as Making)) return own ? `Putting in ${own}` : "Being made, or put in";
-  const s = m.sound?.[kind];
-  if (own && s?.name !== own) return `${own} is added. It is put in when the video is put together`;
-  if (!s) return kind === "voice" ? "Not made yet" : "Not added yet";
-  if (s.state === "ready") return s.name ?? "Ready";
-  return s.note || (kind === "voice" ? "No voice" : "No music");
+/** Why the finished video is without a voice or music that was asked for. Sound that is there says nothing. */
+export function soundTrouble(m: Pick<Making, "status" | "current" | "sound"> | null | undefined): { line: string; /** Trying once more can help. */ again: boolean }[] {
+  if (!m || m.status !== "done") return [];
+  if (!m.sound) return m.current ? [{ line: "This video has no sound yet.", again: true }] : [];
+  return (["voice", "music"] as const).flatMap(kind => {
+    const s = m.sound![kind], name = kind === "voice" ? "The voice" : "The music";
+    if (s.state === "upload") return [{ line: "You chose your own voice. Add your recording in the Edit step.", again: false }];
+    return s.state === "failed" || s.state === "long" || s.state === "off" ? [{ line: s.note || `${name} could not be made.`, again: s.state === "failed" }] : [];
+  });
 }
 /** The line at the bottom of the step. */
 export function makingNote(m: Making | null | undefined): string {

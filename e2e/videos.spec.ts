@@ -988,6 +988,7 @@ test.describe("saved videos", () => {
     await expect(shot.locator("video")).toHaveAttribute("src", /\/object\/sign\/studio-videos\//);
     await expect.poll(() => shot.locator("video").evaluate(v => (v as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBeGreaterThan(0);
     await expect(other.locator(".vs-note")).toHaveText("Your video needs your answer");
+    await expect(other.locator(".mk")).not.toContainText(/\$|paid|price|cost|free/i);
     await other.waitForTimeout(600); // the cards finish growing
     expect(await accessibilityProblems(other, ".vs")).toEqual([]);
     if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/video-asking.png`, fullPage: true });
@@ -998,11 +999,17 @@ test.describe("saved videos", () => {
     await shot.getByRole("button", { name: "Use it as it is" }).click();
     await expect(other.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 60_000 });
     // The file itself plays, with a voice and music in it.
-    const whole = other.getByRole("region", { name: "Your complete video" }), film = whole.locator("video"), sound = whole.getByRole("region", { name: "Sound" });
-    await expect(whole.getByRole("group", { name: "Final check" })).toContainText("87 of 100", { timeout: 60_000 });
+    const whole = other.getByRole("region", { name: "Your complete video" }), film = whole.locator("video");
+    // The last look was done and found nothing, so it says nothing. No price and no green box either.
+    await expect.poll(async () => (await sql(other, "select review->>'score' n from studio_video_makes"))[0].n, { timeout: 60_000 }).toBe("87");
+    await expect(whole.getByRole("group", { name: "Final check" })).toHaveCount(0);
+    await expect(other.locator(".mk")).not.toContainText(/\$|paid|price|cost|free/i);
+    await expect(other.locator(".mk .notice-ok, .mk .badge-ok")).toHaveCount(0);
     await expect(film).toHaveCount(1);
-    await expect(sound.getByRole("group", { name: "Voice" })).toContainText("Bella");
-    await expect(sound.getByRole("group", { name: "Music" })).toContainText("ElevenLabs music");
+    // It has a voice and music, and nothing on the page asks for a file.
+    expect((await sql(other, "select sound->'voice'->>'state' v, sound->'music'->>'state' m from studio_video_makes"))[0]).toEqual({ v: "ready", m: "ready" });
+    await expect(other.locator(".mk input[type=file]")).toHaveCount(0);
+    await expect(other.locator(".mk")).not.toContainText(/recording|music|voice/i);
     await film.evaluate(v => { (v as HTMLVideoElement).muted = true; return (v as HTMLVideoElement).play(); });
     await expect.poll(() => film.evaluate(v => (v as HTMLVideoElement & { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount), { timeout: 10_000 }).toBeGreaterThan(0);
     await film.evaluate(v => (v as HTMLVideoElement).pause());
@@ -1023,19 +1030,6 @@ test.describe("saved videos", () => {
     await other.goto(url);
     await expect(film).toHaveCount(1, { timeout: 30_000 });
 
-    // A track of one's own takes the place of the music, for nothing, and can be taken out again.
-    const paid = async () => (await sql(other, "select sum(usd)::float n from studio_video_spend where kind = 'video'"))[0].n as number, before = await paid(), was = await film.getAttribute("src");
-    await sound.getByLabel("Music file").setInputFiles({ name: "Sunny.mp3", mimeType: "audio/mpeg", buffer: fs.readFileSync(`${process.env.API_FIXTURES}/line.mp3`) });
-    await expect(sound.getByRole("group", { name: "Music" })).toContainText("Sunny.mp3", { timeout: 60_000 });
-    await expect(sound.getByRole("group", { name: "Music" }).getByRole("button", { name: "Remove" })).toBeEnabled({ timeout: 60_000 });
-    await expect(other.locator(".vs-note")).toHaveText("Your video is ready");
-    expect(await film.getAttribute("src")).not.toBe(was);
-    expect(await paid()).toBe(before);
-    await sound.getByLabel("Voice file").setInputFiles({ name: "notes.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not a sound at all, only words. ".repeat(20)) });
-    await expect(other.locator(".mk").getByRole("alert")).toContainText("could not be read as sound");
-    await sound.getByRole("button", { name: "Remove" }).click();
-    await expect(sound.getByRole("group", { name: "Music" })).toContainText("ElevenLabs music", { timeout: 60_000 });
-    await expect(other.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 60_000 });
     await other.waitForTimeout(400);
     if (process.env.SHOTS) await whole.screenshot({ path: `${process.env.SHOTS}/video-sound.png` });
     expect(await accessibilityProblems(other, ".vs")).toEqual([]);

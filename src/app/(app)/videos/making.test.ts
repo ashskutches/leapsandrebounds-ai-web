@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findings, inTakes, allReady, makingNote, said, soundLine, type Making, type MakingShot } from "./making.ts";
+import { findings, inTakes, allReady, makingNote, said, soundTrouble, type Making, type MakingShot } from "./making.ts";
 
 const shot = (over: Partial<MakingShot> = {}): MakingShot => ({ id: "s", n: 1, covers: [1], kind: "moving", seconds: 3, image_url: "/1", state: "ready", tries: 0, note: "", score: 88, passed: true, url: null, final: false, by: null, ...over });
 const make = (over: Partial<Making> = {}): Making => ({ id: "m", status: "running", note: "", stopping: false, by: null, current: true, shots: [shot(), shot({ state: "making" })], ...over });
 
 test("a shot never says it passed when nobody said so", () => {
-  assert.equal(said(shot(), make()), "Ready, product check passed");
+  assert.equal(said(shot(), make()), "Ready");
   assert.equal(said(shot({ passed: false }), make()), "Ready, as you chose");
   assert.equal(said(shot({ passed: null }), make()), "Ready, as you chose");
   assert.equal(said(shot({ kind: "still", passed: null }), make()), "Your image, with a slow zoom");
@@ -34,14 +34,13 @@ test("the whole video can be watched once every shot has its clip or its image",
   assert.equal(allReady(make({ shots: [] })), false);
 });
 
-test("the sound says how it stands, and never that something is in the video before it is", () => {
-  const ready = { voice: { state: "ready" as const, note: "", name: "Bella" }, music: { state: "off" as const, note: "Music is off." } };
-  assert.equal(soundLine("voice", make({ status: "done", sound: ready })), "Bella");
-  assert.equal(soundLine("music", make({ status: "done", sound: ready })), "Music is off.");
-  assert.equal(soundLine("music", make({ status: "done", sound: ready }), "Sunny.mp3"), "Sunny.mp3 is added. It is put in when the video is put together");
-  assert.equal(soundLine("voice", make({ status: "done" })), "Not made yet");
-  assert.equal(soundLine("voice", make({ status: "done", sound: { ...ready, voice: { state: "none", note: "" } } })), "No voice");
-  assert.equal(soundLine("voice", make({ sound: ready })), "Being made, or put in");
+test("sound that is missing says why, and sound that is there says nothing", () => {
+  const ready = { voice: { state: "ready" as const, note: "", name: "Bella" }, music: { state: "none" as const, note: "" } };
+  assert.deepEqual(soundTrouble(make({ status: "done", sound: ready })), []);
+  assert.deepEqual(soundTrouble(make({ status: "running", sound: null })), []);
+  assert.deepEqual(soundTrouble(make({ status: "done", current: true, sound: null })), [{ line: "This video has no sound yet.", again: true }]);
+  assert.deepEqual(soundTrouble(make({ status: "done", sound: { voice: { state: "long", note: "Too long." }, music: { state: "failed", note: "" } } })), [{ line: "Too long.", again: false }, { line: "The music could not be made.", again: true }]);
+  assert.match(soundTrouble(make({ status: "done", sound: { ...ready, voice: { state: "upload", note: "x" } } }))[0]!.line, /Edit step/);
 });
 
 test("a video in a few takes is made the way videos are made now, and separate clips are not", () => {

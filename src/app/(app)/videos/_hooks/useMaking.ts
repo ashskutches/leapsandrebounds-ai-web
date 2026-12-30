@@ -2,7 +2,7 @@
 /** Making the video. The server works on it whether this page is open or not; this asks how far it is while the step is open. */
 import { useEffect } from "react";
 import { api, errorText, post } from "@/app/lib/api";
-import { SOUND_MAX, going, type Answer, type MakingCard, type SoundKind } from "../making";
+import { going, type Answer, type MakingCard } from "../making";
 import { perVideo } from "./perVideo";
 import { LOCAL, activeVideo, readOpen, save, setApproval } from "./useVideoDraft";
 
@@ -35,22 +35,6 @@ export async function startMaking() {
 }
 export const stopMaking = () => { const key = activeVideo(); return ask(key, () => post<MakingCard>(`${at(key)}/stop`, {}), "It could not be stopped. Try again."); };
 export const answerShot = (shot: string, choice: Answer) => { const key = activeVideo(); return ask(key, () => post<MakingCard>(`${at(key)}/shots/${shot}`, { choice }), "Your answer was not taken. Try again."); };
-
-const asText = (f: File) => new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1] ?? ""); r.onerror = () => fail(new Error("This file could not be read.")); r.readAsDataURL(f); });
-/** Then the shots are joined again with it, which is free. */
-async function change(key: string, call: () => Promise<MakingCard>, fallback: string) {
-  await ask(key, call, fallback);
-  const now = work.get(key);
-  if (!now.error && now.card?.make?.status === "done" && now.card.make.current && activeVideo() === key) await startMaking();
-}
-export const addOwnSound = (kind: SoundKind, file: File) => {
-  const key = activeVideo();
-  return change(key, async () => {
-    if (file.size > SOUND_MAX) throw new Error("This file is larger than 6 MB. An MP3 or M4A is much smaller than a WAV.");
-    return post<MakingCard>(`/admin/studio/videos/${key}/sounds`, { kind, name: file.name.slice(0, 120), data: await asText(file) });
-  }, "The file could not be added.");
-};
-export const removeOwnSound = (kind: SoundKind) => { const key = activeVideo(); return change(key, () => api<MakingCard>(`/admin/studio/videos/${key}/sounds/${kind}`, { method: "DELETE" }), "The file could not be removed."); };
 
 /** Reads it when the step opens, and goes on while there is something to see. */
 export function useFollowMaking() {
