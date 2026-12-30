@@ -788,9 +788,9 @@ test("the API really makes the previews, with the first one shown to the rest", 
   await expect(page.locator(".pv-six img[alt]:not([alt=''])")).toHaveCount(5);
   // It was made once more, is still odd, and says so.
   await expect(page.getByRole("listitem", { name: /^Image 4,/ })).toContainText("One foot is off the mat.");
-  // Four whole views, three of them with the first as their scene, and the one that was typed as a close view, cut from the first, twice.
+  // Four whole views: the first with the background that was picked, three with the first as their scene. And the one that was typed as a close view, cut from the first, twice.
   const sent = await (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: "select compiled_prompt like '%SCENE REFERENCE%' scene, compiled_prompt like '%closer view%' closer from generated_assets order by created_at desc limit 6" })).json() as { scene: boolean; closer: boolean }[];
-  expect([sent.filter(x => x.scene).length, sent.filter(x => x.closer).length]).toEqual([3, 2]);
+  expect([sent.filter(x => x.scene).length, sent.filter(x => x.closer).length]).toEqual([4, 2]);
 });
 
 test("a server without prompt writing says so", async ({ page }) => {
@@ -821,6 +821,11 @@ test("the API really writes, updates and checks", async ({ page }) => {
   // The rules in the API find what was typed, whatever the reviewer says.
   await changePart(page, 2, onScreen("Burn 300 calories"));
   await page.getByRole("button", { name: "Check the words" }).click();
+  // And it is put right by itself, with a way back.
+  await expect(box(page)).not.toHaveValue(/Burn 300/, { timeout: 20_000 });
+  await expect(page.locator(".pr-checks")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(box(page)).toHaveValue(/Burn 300/);
   await expect(page.locator(".pr-checks")).toContainText("Middle paragraph 1 makes a claim we cannot support");
 });
 
@@ -875,10 +880,12 @@ test("the API really makes the picture that is asked for", async ({ page }) => {
   await page.goto("/videos");
   await page.getByRole("link", { name: /^A mum takes|^a mum takes/ }).first().click();
   await expect(page.locator(".scn-on").first()).toBeVisible({ timeout: 30_000 });
+  await page.locator("#scn-script").fill(SCRIPT);
   const sql = async (text: string) => (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: text })).json();
-  const [made] = await sql("select compiled_prompt p from generated_assets order by created_at desc limit 1") as { p: string }[];
-  // The product lock was on, with the words that go with the colour.
-  for (const part of ["the GREEN variant", "A mum takes ten minutes for herself while the kids do homework."]) expect(made!.p).toContain(part);
+  const [made] = await sql("select compiled_prompt p from generated_assets where prompt like '%mum takes ten minutes%' order by created_at desc limit 1") as { p: string }[];
+  // Only the place, without the product.
+  for (const part of ["a mum takes ten minutes for herself while the kids do homework.", "nobody is in the picture"]) expect(made!.p).toContain(part);
+  expect(made!.p).not.toContain("GREEN");
   expect(await sql("select kind, status from studio_video_jobs order by created_at desc limit 1")).toEqual([{ kind: "scenario", status: "done" }]);
   await expect(next(page)).toBeEnabled({ timeout: 30_000 });
 });
@@ -902,6 +909,7 @@ test("competitor research gives one idea", async ({ page }) => {
   await expect(report.locator(".rx-changes")).toHaveCount(0);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/scenario-research.png` });
   await report.getByRole("button", { name: "Use this idea" }).click();
+  await page.locator("#scn-script").fill(SCRIPT);
   await expect(report).toHaveCount(0);
   await expect(mine).toContainText("Chosen");
   await expect(next(page)).toBeEnabled();
