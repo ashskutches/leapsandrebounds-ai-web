@@ -17,7 +17,7 @@ export interface Check { id: CheckId; ok: boolean | null; note: string }
 export interface Written { prompt: string; /** Clothes and things that stay the same in every picture. Missing on a script from before it existed. */ look?: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
 
 type Scenario = { kind: "scene"; id: string } | { kind: "own"; text: string; image_url: string | null } | { kind: "research"; text: string; idea: string } | { kind: "picture"; text: string };
-export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color"> & { color: string; who: { kind: string; id?: string; text?: string } } }
+export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color" | "script"> & { color: string; /** Missing on words from before there was one. */ script?: string; who: { kind: string; id?: string; text?: string } } }
 
 export interface Version extends Written {
   /** Its own row on the server. Empty on one saved in this browser before it had any. */ id: string;
@@ -39,17 +39,17 @@ export function promptInput(d: VideoDraft, color: string, people: readonly { id:
     : d.start === "picture" && d.picture ? { kind: "picture", text: d.picture.note.trim() } : null;
   if (!scenario) return null;
   const { who } = d.choices, person = savedPerson(who, people);
-  return { scenario, choices: { ...d.choices, color, who: person ? { kind: "saved", id: person.id } : who.kind === "saved" ? { kind: "anyone" } : who.kind === "animal" ? { kind: "animal", text: who.text.trim() } : { kind: who.kind } } };
+  return { scenario, choices: { ...d.choices, script: d.choices.script?.trim() ?? "", color, who: person ? { kind: "saved", id: person.id } : who.kind === "saved" ? { kind: "anyone" } : who.kind === "animal" ? { kind: "animal", text: who.text.trim() } : { kind: who.kind } } };
 }
 
 const NAMES: Record<keyof PromptInput["choices"], string> = {
   color: "colour", who: "who is in it", length: "length", shape: "where it will run", voice: "voice", size: "rebounder size", action: "what the person does", light: "light", mood: "mood",
-  theme: "colour theme", camera: "camera movement", music: "music", captions: "caption style", goal: "goal", offer: "offer", cta: "call to action",
+  theme: "colour theme", camera: "camera movement", music: "music", captions: "caption style", goal: "goal", offer: "offer", cta: "call to action", script: "script in step 1",
 };
 /** What was changed in steps 1 and 2 since the words were written, by name. */
 export function changedSince(then: PromptInput, now: PromptInput): string[] {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  return [...(same(then.scenario, now.scenario) ? [] : ["scenario"]), ...(Object.keys(NAMES) as (keyof typeof NAMES)[]).filter(k => !same(then.choices[k], now.choices[k])).map(k => NAMES[k])];
+  return [...(same(then.scenario, now.scenario) ? [] : ["scenario"]), ...(Object.keys(NAMES) as (keyof typeof NAMES)[]).filter(k => !same(then.choices[k] ?? (k === "script" ? "" : undefined), now.choices[k])).map(k => NAMES[k])];
 }
 
 // ── Versions ─────────────────────────────────────────────────────────────────
@@ -103,6 +103,8 @@ export const needsWriting = (d: VideoDraft, now: PromptInput | null): boolean =>
 export const spokenMax = (seconds: number) => Math.max(2, Math.floor(seconds * 2.5));
 export const captionMax = (seconds: number) => Math.min(8, Math.floor(seconds * 3) + 1);
 export const countWords = (s: string) => s.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+/** How long words take to say, at the same unhurried pace. */
+export const speakingSeconds = (s: string) => Math.ceil(countWords(s) / 2.5);
 /** When each part starts and ends. */
 export function times(beats: readonly Beat[]): { from: number; to: number }[] {
   let at = 0;

@@ -25,12 +25,12 @@ const shot = (url: string, idea: string): OwnPicture => ({ url, idea, color: "gr
 test("the person's own words need their picture, and a new one when the words change", () => {
   let d = typeOwn(EMPTY, "a mum rests ");
   assert.equal(reach(d, 8), 0);
-  assert.equal(scenarioMissing(d), "Create the picture to continue");
+  assert.equal(scenarioMissing(d), "Choose a scenario to continue");
   d = addOwnPicture(d, shot("/1", "a mum rests"));
   assert.equal(scenarioName(d), "Your own idea");
   assert.equal(scenarioMissing(d), null);
   d = typeOwn(d, "a dad rests");
-  assert.equal(scenarioMissing(d), "Make the new picture to continue");
+  assert.equal(scenarioMissing(d), "Choose a scenario to continue");
   assert.equal(reach(d, 8), 0);
   // The new one is used, and the first can be had back with its words.
   d = addOwnPicture(d, shot("/2", "a dad rests"));
@@ -45,6 +45,7 @@ test("a picture made in the background arrives with what it was asked for, once"
   const d: VideoDraft = { ...typeOwn(EMPTY, "a mum rests"), ownJob };
   assert.deepEqual(parseDraft(JSON.stringify(d)).ownJob, ownJob);
   const answer = { id: "j", status: "done" as const, shots: [{ url: "/1", score: 61, ok: false, note: "Four legs" }] };
+  assert.equal(scenarioMissing(d), "Your picture is being made");
   const now = takeOwnJob(d, answer);
   assert.deepEqual(now.ownPictures, [{ url: "/1", idea: "a mum rests", color: "blue", who: "dog", whoName: "A dog", score: 61, passed: false, issue: "Four legs" }]);
   assert.deepEqual([now.ownJob, scenarioMissing(now)], [null, null]);
@@ -56,6 +57,13 @@ test("a picture made in the background arrives with what it was asked for, once"
 test("a picture that arrives after another scenario was chosen does not take over", () => {
   const d = addOwnPicture({ ...typeOwn(EMPTY, "a mum rests"), start: "scene", scene: "deck" }, shot("/1", "a mum rests"));
   assert.equal(scenarioName(d), "Outdoors");
+});
+
+test("one of their own that was chosen meanwhile stays chosen, and is never the one let go", () => {
+  let d = addOwnPicture(typeOwn(EMPTY, "first"), shot("/first", "first"));
+  for (let i = 1; i <= 8; i++) d = takeOwnJob({ ...d, ownJob: { id: "j", idea: `idea ${i}`, color: "blue", who: "dog", whoName: "A dog" } }, { id: "j", status: "done", shots: [{ url: `/${i}`, score: 90, ok: true, note: "" }] });
+  assert.equal(scenarioName(d), "Your own idea");
+  assert.deepEqual(d.ownPictures.map(p => p.url), ["/8", "/7", "/6", "/5", "/4", "/first"]);
 });
 
 test("a saved draft comes back, and a damaged one opens empty", () => {

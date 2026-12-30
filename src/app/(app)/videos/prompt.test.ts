@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULTS, type Choices } from "./choices.ts";
+import { DEFAULTS, typeScript, type Choices } from "./choices.ts";
 import { EMPTY, colorOf, parseDraft, reach, type VideoDraft } from "./draft.ts";
-import { addVersion, changedSince, editBeat, editPrompt, keepScript, needsWriting, promptInput, promptMissing, times, undoVersion, versionOf, type Beat, type Version } from "./prompt.ts";
+import { speakingSeconds, addVersion, changedSince, editBeat, editPrompt, keepScript, needsWriting, promptInput, promptMissing, times, undoVersion, versionOf, type Beat, type Version } from "./prompt.ts";
 
 const people = [{ id: "2" }, { id: "1" }];
 const beat = (seconds: number): Beat => ({ name: "Hook", shows: "A room.", caption: "Hi", says: "", camera: "still", seconds });
@@ -61,4 +61,18 @@ test("versions survive a refresh, and damaged ones are dropped", () => {
   const bad = parseDraft(JSON.stringify({ ...d, versions: [{ prompt: "x" }, null, d.versions[0]], versionAt: 9 }));
   assert.deepEqual([bad.versions.length, bad.versionAt], [1, 0]);
   assert.deepEqual(times(d.versions[0]!.beats).at(-1), { from: 13, to: 15 });
+});
+
+test("the person's own script goes along with any scenario, and changing it asks for new words", () => {
+  const plain = start(), mine: VideoDraft = { ...plain, choices: { ...plain.choices, script: " Kettle's on. " } };
+  assert.equal(input(mine).choices.script, "Kettle's on.");
+  assert.deepEqual(changedSince(input(plain), input(mine)), ["script in step 1"]);
+  // Words from before there was a script are not out of date.
+  const before = JSON.parse(JSON.stringify(input(plain), (k, v) => (k === "script" ? undefined : v)));
+  assert.deepEqual(changedSince(before, input(plain)), []);
+  // An approval compares the saved choices, so an empty box leaves no trace in them.
+  assert.deepEqual(typeScript(typeScript(plain.choices, "Hello"), " "), plain.choices);
+  assert.equal(parseDraft(JSON.stringify(mine)).choices.script, " Kettle's on. ");
+  assert.ok(!("script" in parseDraft(JSON.stringify({ ...plain, choices: { ...plain.choices, script: "" } })).choices));
+  assert.equal(speakingSeconds("one two three four five six"), 3);
 });

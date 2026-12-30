@@ -20,7 +20,7 @@ export const VOICE_LIST = "/admin/studio/videos/voices";
 export const MUSIC: readonly Item[] = [{ id: "soft", label: "Soft and light" }, { id: "calm", label: "Calm" }, { id: "upbeat", label: "Upbeat" }, { id: "none", label: "No music" }];
 export const CAPTIONS: readonly Item[] = [{ id: "clean", label: "Clean" }, { id: "bold", label: "Bold" }, { id: "word", label: "Word by word" }];
 
-export const ANIMAL_MAX = 80, OFFER_MAX = 80, CTA_MAX = 30;
+export const ANIMAL_MAX = 80, OFFER_MAX = 80, CTA_MAX = 30, SCRIPT_MAX = 1500;
 
 /** Who is in the video. `saved` with no id is the team's first saved person, or anyone while there is none. */
 export type Who = { kind: "saved"; id: string; name: string } | { kind: "anyone" | "dog" | "cat" | "none" } | { kind: "animal"; text: string };
@@ -32,6 +32,7 @@ export interface Choices {
   // More options. An empty light, mood or theme is the scenario's own.
   size: string; action: string; light: string; mood: string; theme: string; camera: string; music: string; captions: string;
   goal: string; offer: string; cta: string;
+  /** The person's own script from step 1. Left out while there is none: an approval holds only for exactly the choices it was given for, and older videos have no such field. */ script?: string;
 }
 export const DEFAULTS: Choices = {
   color: null, who: { kind: "saved", id: "", name: "" }, length: 15, shape: "9:16", voice: "warm_female",
@@ -63,6 +64,10 @@ export function whoName(who: Who, people: readonly { id: string; name: string }[
   }
 }
 
+/** The script as the choices keep it. */
+const scriptOf = (s: string): Pick<Choices, "script"> => (s.trim() ? { script: s.slice(0, SCRIPT_MAX) } : {});
+export function typeScript(c: Choices, s: string): Choices { const next = { ...c, ...scriptOf(s) }; if (!s.trim()) delete next.script; return next; }
+
 /** Saved choices, opened. Anything missing or no longer offered goes back to its default. */
 export function parseChoices(raw: unknown): Choices {
   if (!raw || typeof raw !== "object") return DEFAULTS;
@@ -72,7 +77,7 @@ export function parseChoices(raw: unknown): Choices {
   return {
     color: COLORS.has(c.color as string) ? c.color as string : null, who: parseWho(c.who), length: LENGTHS.includes(c.length as 6) ? c.length as number : DEFAULTS.length,
     shape: from(SHAPES, "shape"), voice: from(VOICES, "voice"), size: from(SIZES, "size"), action: from(ACTIONS, "action"), camera: from(CAMERAS, "camera"), music: from(MUSIC, "music"), captions: from(CAPTIONS, "captions"),
-    light: text("light"), mood: text("mood"), theme: text("theme"), goal: text("goal"), offer: text("offer", OFFER_MAX), cta: text("cta", CTA_MAX),
+    light: text("light"), mood: text("mood"), theme: text("theme"), goal: text("goal"), offer: text("offer", OFFER_MAX), cta: text("cta", CTA_MAX), ...(typeof c.script === "string" ? scriptOf(c.script) : {}),
   };
 }
 /** The seven colours the rebounder is sold in. Their shades are Image Studio's (FRAME_COLORS). */

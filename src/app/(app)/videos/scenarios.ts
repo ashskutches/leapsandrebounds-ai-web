@@ -12,10 +12,12 @@ export interface ScenarioTile { id: string; title: string; hint: string; picture
 /** Favourites first, and otherwise in the order they had. */
 export const favoritesFirst = <T extends { favorite?: boolean }>(list: readonly T[]): T[] => [...list.filter(x => x.favorite), ...list.filter(x => !x.favorite)];
 
-export function scenarioTiles(team: readonly TeamScenario[]): { shown: ScenarioTile[]; removed: ScenarioTile[] } {
+/** `made` are the pictures of this video. One the team's list does not have yet is shown from here, under its address, so nothing paid for is out of sight. */
+export function scenarioTiles(team: readonly TeamScenario[], made: readonly OwnPicture[] = []): { shown: ScenarioTile[]; removed: ScenarioTile[] } {
   const ready = SCENES.map(s => ({ id: s.id, title: s.title, hint: s.hint, picture: scenePicture(s.id) }));
   const saved = team.filter(t => t.own).map(t => ({ id: t.id, title: t.title ?? "Saved scenario", hint: t.own!.idea, picture: t.own!.url, own: t.own! }));
-  const all = [...saved, ...ready].map(x => { const t = team.find(y => y.id === x.id); return { ...x, title: t?.title || x.title, favorite: !!t?.favorite, hidden: !!t?.hidden }; });
+  const fresh = made.filter(p => !saved.some(t => t.own.url === p.url)).map(p => ({ id: p.url, title: shortName(p.idea), hint: p.idea, picture: p.url, own: p }));
+  const all = [...fresh, ...saved, ...ready].map(x => { const t = team.find(y => y.id === x.id); return { ...x, title: t?.title || x.title, favorite: !!t?.favorite, hidden: !!t?.hidden }; });
   return { shown: favoritesFirst(all.filter(x => !x.hidden)), removed: all.filter(x => x.hidden) };
 }
 export const isChosen = (d: VideoDraft, t: ScenarioTile) => (t.own ? d.start === "own" && d.ownUrl === t.own.url && d.own.trim() === t.own.idea : d.start === "scene" && d.scene === t.id);

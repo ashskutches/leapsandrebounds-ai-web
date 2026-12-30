@@ -21,7 +21,7 @@ export default function PromptStep({ draft, people }: { draft: VideoDraft; peopl
   const changed = v && now ? changedSince(v.input, now) : [];
   const behind = !!v && scriptBehind(v), writing = busy === "write" || busy === "script";
   const add = (what: string) => changeDraft(d => editPrompt(d, `${versionOf(d)?.prompt.trimEnd() ?? ""}\n\nAlso: ${what}.`));
-  const chips = [scenarioName(draft), `${color} bungees`, whoName(c.who, people ?? []), `${c.length} seconds`, SHAPES.find(x => x.id === c.shape)?.label, VOICES.find(x => x.id === c.voice)?.label];
+  const chips = [scenarioName(draft), c.script?.trim() && "Your own script", `${color} bungees`, whoName(c.who, people ?? []), `${c.length} seconds`, SHAPES.find(x => x.id === c.shape)?.label, VOICES.find(x => x.id === c.voice)?.label];
 
   return (
     <div className="pr">

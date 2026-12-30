@@ -37,4 +37,4 @@ export function openDraft(raw: unknown): VideoDraft {
 }
 /** The same video under a new id. Its versions get ids of their own, and work going on for the first one stays with that one. */
 export const copyDraft = (d: VideoDraft): VideoDraft => ({ ...d, versions: d.versions.map(v => ({ ...v, id: newId() })), previews: { ...d.previews, job: null }, ownJob: null });
-export const isEmpty = (d: VideoDraft) => !d.start && !d.own && !d.versions.length && !d.research && !d.picture && d.previews.shots.every(s => !s) && (Object.keys(EMPTY.choices) as (keyof VideoDraft["choices"])[]).every(k => JSON.stringify(d.choices[k]) === JSON.stringify(EMPTY.choices[k]));
+export const isEmpty = (d: VideoDraft) => !d.start && !d.own && !d.choices.script && !d.versions.length && !d.research && !d.picture && d.previews.shots.every(s => !s) && (Object.keys(EMPTY.choices) as (keyof VideoDraft["choices"])[]).every(k => JSON.stringify(d.choices[k]) === JSON.stringify(EMPTY.choices[k]));

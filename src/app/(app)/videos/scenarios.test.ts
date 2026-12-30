@@ -14,6 +14,12 @@ test("the team's names, favourites and removals are laid over the ready-made sce
   assert.ok(isChosen(d, tile));
   assert.ok(!isChosen({ ...d, own: "Something else" }, tile));
 });
+test("this video's pictures are in the list at once, and once", () => {
+  const team = { id: "n", title: "Dog", favorite: false, hidden: false, own }, next = { ...own, url: "https://x/2.png", idea: "A cat" };
+  assert.deepEqual(scenarioTiles([team], [next, own]).shown.slice(0, 3).map(t => [t.id, t.title]), [[next.url, "A cat"], ["n", "Dog"], ["living", "Living room"]]);
+  // One that was deleted does not come back from the video.
+  assert.equal(scenarioTiles([{ ...team, hidden: true }], [own]).shown[0]!.id, "living");
+});
 test("a first name is short and ends at a word", () => {
   assert.equal(shortName("Create a scenario where, in the background, we have mountains"), "Create a scenario where, in the");
   assert.ok(shortName("x".repeat(90)).length <= 32);

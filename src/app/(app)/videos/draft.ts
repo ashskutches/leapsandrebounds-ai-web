@@ -56,13 +56,18 @@ export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPicture
 export const ownPicture = (d: VideoDraft): OwnPicture | undefined => d.ownPictures.find(p => p.url === d.ownUrl);
 /** Whether the picture in use was made from the words as they stand now. */
 export const ownMatches = (d: VideoDraft): boolean => !!d.own.trim() && ownPicture(d)?.idea === d.own.trim();
-/** A new picture arrives. It is used at once, unless the person has moved on to another way of starting. */
-export const addOwnPicture = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, ownPictures: [p, ...d.ownPictures.filter(x => x.url !== p.url)].slice(0, OWN_KEPT), ownUrl: p.url });
-/** The work is over: its picture, if there is one, is used like any other new one. */
+/** A new picture arrives. It is used at once, unless the person has moved on to another way of starting. `use` false only keeps it. */
+export function addOwnPicture(d: VideoDraft, p: OwnPicture, use = true): VideoDraft {
+  const ownUrl = use ? p.url : d.ownUrl, all = [p, ...d.ownPictures.filter(x => x.url !== p.url)];
+  // The one in use is never the one that is let go.
+  const used = all.slice(OWN_KEPT).find(x => x.url === ownUrl);
+  return { ...d, ownPictures: used ? [...all.slice(0, OWN_KEPT - 1), used] : all.slice(0, OWN_KEPT), ownUrl };
+}
+/** The work is over: its picture, if there is one, is used, unless another of their own was chosen in the meantime. */
 export function takeOwnJob(d: VideoDraft, job: OwnJobAnswer): VideoDraft {
   if (d.ownJob?.id !== job.id) return d;
   const { idea, color, who, whoName } = d.ownJob, shot = job.shots[0], over = { ...d, ownJob: null };
-  return shot?.url ? addOwnPicture(over, { url: shot.url, idea, color, who, whoName, score: shot.score, passed: shot.ok, issue: shot.note || null }) : over;
+  return shot?.url ? addOwnPicture(over, { url: shot.url, idea, color, who, whoName, score: shot.score, passed: shot.ok, issue: shot.note || null }, d.own.trim() === idea) : over;
 }
 /** Back to an earlier picture, together with the words it was made from. */
 export const backToOwn = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, start: "own", own: p.idea, ownUrl: p.url });
@@ -70,8 +75,7 @@ export const backToOwn = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, 
 /** What step 1 still needs, in a sentence, or null when a scenario is ready. */
 export function scenarioMissing(d: VideoDraft): string | null {
   if (scenarioName(d)) return null;
-  if (d.start !== "own" || !d.own.trim()) return "Choose a scenario to continue";
-  return ownPicture(d) ? "Make the new picture to continue" : "Create the picture to continue";
+  return d.start === "own" && d.ownJob ? "Your picture is being made" : "Choose a scenario to continue";
 }
 
 /** What the chosen scenario is called, or null while nothing usable is chosen. */

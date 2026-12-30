@@ -75,7 +75,7 @@ export default function VideoStudio({ titled = false }: { /** The name of the pa
     const now = to ? (await patch<{ avatar: Avatar }>(`/admin/studio/avatars/${id}`, to)).avatar : (await del(`/admin/studio/avatars/${id}`), null);
     invalidate("/admin/studio/avatars"); setChanged(x => ({ ...x, [id]: now }));
   };
-  const scenarios = useScenarios();
+  const scenarios = useScenarios(draft.ownPictures);
   const addPerson = (a: Avatar) => { invalidate("/admin/studio/avatars"); setAdded(x => [a, ...x]); };
 
   const { busy } = usePromptWork(), making = useMakingWork();

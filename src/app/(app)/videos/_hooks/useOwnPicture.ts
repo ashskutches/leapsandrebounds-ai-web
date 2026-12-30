@@ -11,7 +11,9 @@ import type { Avatar } from "../../studio/lib";
 import { savedPerson, whoKey, whoName, type Who } from "../choices";
 import { colorOf, takeOwnJob, type OwnJobAnswer } from "../draft";
 import { followJob, noAnswer } from "./followJob";
+import { SCENARIOS } from "../scenarios";
 import { perVideo } from "./perVideo";
+import { saveScenario } from "./useScenarios";
 import { LOCAL, activeVideo, changeDraft, readDraft } from "./useVideoDraft";
 
 interface Work { busy: boolean; error: string | null }
@@ -32,6 +34,8 @@ const follow = (key: string, id: string, first?: OwnJobAnswer) => {
       changeDraft(d => takeOwnJob(d, job), key);
       work.set(key, { busy: false, error: shot?.url ? null : shot?.note || "The picture could not be made." });
       invalidate("/admin/studio/summary"); invalidate("/admin/studio/earlier-images");
+      const made = readDraft(key).ownPictures.find(p => p.url === shot?.url);
+      if (made) void saveScenario(made).then(() => invalidate(SCENARIOS), err => { if (!work.get(key).busy) work.set(key, { busy: false, error: `The picture is ready for this video, but it is not in the team's scenarios. ${errorText(err, "It could not be saved.")}` }); });
       return false;
     },
     lost: () => { forget(key); work.set(key, { busy: false, error: "The server restarted while the picture was being made, or never got the request. If it was finished, it is under \"Start from a picture\"." }); },

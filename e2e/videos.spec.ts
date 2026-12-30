@@ -56,6 +56,15 @@ const fakeQuote = (page: Page) => page.route("**/api/bot/admin/studio/videos/quo
   { model: "kling-4.5", label: "Best quality", hint: "Each shot is made as a cheap draft first.", length: 15, shots: 4, seconds: 13, stills: 0, lines: [line("Drafts to check first", 0.64), line("4 moving shots, 13 seconds", 2.56), line("Checks against the real product", 0.6), line("Voice", 0.02), line("Music", 0.04)], estimate_usd: 3.86, max_usd: 4.5, refused: null },
   { model: "kling-3.0-pro", label: "Lower cost", hint: "Straight to the final shot.", length: 15, shots: 4, seconds: 13, stills: 0, lines: [line("4 moving shots, 13 seconds", 1.25), line("Voice", 0.02)], estimate_usd: 1.71, max_usd: 2.1, refused: null },
 ] } }));
+const plus = (page: Page) => page.getByRole("button", { name: /^(Create your own|Making your picture)/ });
+/** The plus, the words, and Generate. */
+async function describeOwn(page: Page, text: string) {
+  await plus(page).click();
+  const dialog = page.getByRole("dialog", { name: "Create your own scenario" });
+  await dialog.getByLabel("Describe your scenario").fill(text);
+  await dialog.getByRole("button", { name: "Generate" }).click();
+  await expect(dialog).toHaveCount(0);
+}
 /** The server making the picture of a person's own scenario. Returns what was asked for. */
 async function fakePictures(page: Page) {
   const asked: { id: string; idea: string; color: string; who: object }[] = [];
@@ -133,7 +142,8 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   });
   await page.route("**/api/bot/admin/studio/videos/scenarios", r => {
     if (r.request().method() === "GET") return r.fulfill({ json: { scenarios: [...team.values()] } });
-    const b = r.request().postDataJSON(), scenario = { favorite: false, hidden: false, ...b }; team.set(b.id, scenario);
+    // Like the real one: the same picture twice is still one.
+    const b = r.request().postDataJSON(), had = [...team.values()].find(t => (t.own as { url: string } | undefined)?.url === b.own.url), scenario = had ?? { favorite: false, hidden: false, ...b }; team.set(scenario.id as string, scenario);
     return r.fulfill({ status: 201, json: { scenario } });
   });
   await page.route("**/api/bot/admin/studio/videos/scenarios/*", r => {
@@ -141,7 +151,7 @@ test("scenarios and people can be named, favourited and removed, and it is saved
     const id = r.request().url().split("/").at(-1)!, scenario = { id, title: null, favorite: false, hidden: false, ...team.get(id), ...r.request().postDataJSON() }; team.set(id, scenario);
     return r.fulfill({ json: { scenario } });
   });
-  const tiles = page.locator(".scn-scene strong"), dialog = page.getByRole("dialog");
+  const tiles = page.locator(".vs-tile > .scn-scene strong"), dialog = page.getByRole("dialog");
   await page.goto("/videos");
 
   // Not saved is said, and nothing looks changed.
@@ -174,10 +184,14 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   await expect(tiles).toHaveCount(6);
 
   // The person's own scenario becomes one of the list, and can be picked again.
-  await page.getByLabel("Describe your own scenario").fill("Mountains, clouds and a dog on the grass");
-  await page.getByRole("button", { name: "Create picture" }).click();
-  await page.getByRole("button", { name: "Save to scenarios" }).click({ timeout: 20_000 });
-  await expect(page.getByText("In your scenarios")).toBeVisible();
+  await describeOwn(page, "Mountains, clouds and a dog on the grass");
+  await expect(tiles).toHaveCount(7, { timeout: 20_000 });
+  await expect.poll(() => [...team.values()].filter(t => t.own).length).toBe(1);
+  // Before the page has the new list: its star goes to the one the server saved.
+  await page.getByRole("button", { name: /^Favourite: Mountains/ }).click();
+  await expect(page.getByRole("button", { name: /^Favourite: Mountains/ })).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(tiles).toHaveCount(7);
   await page.getByRole("button", { name: /^Garden/ }).click();
   await page.getByRole("button", { name: /^Mountains, clouds/ }).click();
   await expect(page.locator(".vs-note")).toHaveText("Chosen: Mountains, clouds and a dog on");
@@ -220,42 +234,77 @@ test("the API really keeps a scenario's star and name, and a person's", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("your own words choose themselves, and changing your mind loses nothing", async ({ page }) => {
+test("the plus makes a scenario from your own words, and then waits for the next one", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
   const asked = await fakePictures(page);
+  const saved: Record<string, unknown>[] = [];
+  await page.route("**/api/bot/admin/studio/videos/scenarios", r => {
+    if (r.request().method() === "GET") return r.fulfill({ json: { scenarios: saved } });
+    const scenario = { favorite: false, hidden: false, ...r.request().postDataJSON() }; saved.unshift(scenario);
+    return r.fulfill({ status: 201, json: { scenario } });
+  });
   await page.goto("/videos");
+  const note = page.locator(".vs-note"), dialog = page.getByRole("dialog", { name: "Create your own scenario" }), box = dialog.getByLabel("Describe your scenario");
+  await expect(way(page, "Describe your own")).toHaveCount(0);
+  await expect(way(page, "Competitor analysis")).toContainText("Not turned on for this server yet.");
   await page.getByRole("button", { name: /^Living room/ }).click();
-  const box = page.getByLabel("Describe your own scenario", { exact: true });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-plus.png` });
+
+  // Closing without Generate changes nothing and pays for nothing.
+  await plus(page).click();
+  await expect(box).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Generate" })).toBeDisabled();
   await box.fill("a mum takes ten minutes for herself");
-  await expect(way(page, "Describe your own")).toContainText("Chosen");
-  await expect(page.getByRole("button", { name: /^Living room/ })).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: /^Work break/ }).click();
-  await expect(box).toHaveValue("a mum takes ten minutes for herself");
-  const mine = way(page, "Describe your own"), note = page.locator(".vs-note");
-  await mine.getByRole("button", { name: "Use this instead" }).click();
-  // The words alone are not enough: they become a picture first, and only when asked.
-  await expect(note).toHaveText("Create the picture to continue");
-  await expect(next(page)).toBeDisabled();
-  await expect(mine).toContainText("green bungees and Maya");
+  expect(await accessibilityProblems(page, ".modal-box")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-dialog.png` });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Discard changes" }).click();
+  await expect(note).toHaveText("Chosen: Living room");
   expect(asked).toHaveLength(0);
-  await mine.getByRole("button", { name: "Create picture" }).click();
-  await expect(mine.getByRole("button", { name: "Making the picture" })).toBeDisabled();
-  await expect(note).toHaveText("Chosen: Your own idea");
-  await expect(mine).toContainText("Product check 86");
-  expect(asked[0]).toMatchObject({ idea: "a mum takes ten minutes for herself", color: "green", who: { kind: "saved", id: "1" } });
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own.png` });
-  await page.reload();
-  await expect(note).toHaveText("Chosen: Your own idea");
-  // Different words need a new picture. The first one can be had back.
-  await box.fill("a dad takes ten minutes for himself");
-  await expect(note).toHaveText("Make the new picture to continue");
+
+  await describeOwn(page, "a mum takes ten minutes for herself");
+  await expect(plus(page)).toContainText("Making your picture");
+  await expect(plus(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(plus(page)).toBeFocused();
+  await expect(note).toHaveText("Your picture is being made");
   await expect(next(page)).toBeDisabled();
-  await mine.getByRole("button", { name: "Make the new picture" }).click();
-  await expect(next(page)).toBeEnabled();
-  await mine.getByRole("button", { name: /^Picture 1:/ }).click();
-  await expect(box).toHaveValue("a mum takes ten minutes for herself");
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-making.png` });
+  const mum = page.getByRole("button", { name: /^a mum takes ten/ }), dad = page.getByRole("button", { name: /^a dad takes ten/ });
+  await expect(mum).toHaveAttribute("aria-pressed", "true");
+  await expect(plus(page)).toContainText("Create your own");
+  await expect(note).toHaveText("Chosen: a mum takes ten minutes for");
+  const tile = page.locator(".vs-tile", { has: mum });
+  await expect(tile).toContainText("Product check 86");
+  await tile.getByRole("button", { name: /full size$/ }).click();
+  await expect(page.locator(".lightbox img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lightbox")).toHaveCount(0);
+  for (const width of [390, 1290, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [badge, zoom] = await Promise.all([tile.locator(".scn-on .badge").boundingBox(), tile.getByRole("button", { name: /full size$/ }).boundingBox()]);
+    expect(badge!.x + badge!.width, `${width}`).toBeLessThanOrEqual(zoom!.x);
+    if (process.env.SHOTS) await tile.screenshot({ path: `${process.env.SHOTS}/tile-${width}.png` });
+  }
+  expect(asked[0]).toMatchObject({ idea: "a mum takes ten minutes for herself", color: "green", who: { kind: "saved", id: "1" } });
+  await expect.poll(() => saved.length).toBe(1);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-made.png` });
+  await page.reload();
+  await expect(mum).toHaveCount(1);
+  await expect(mum).toHaveAttribute("aria-pressed", "true");
+
+  // The next one starts empty. What is chosen while it is made stays chosen.
+  await plus(page).click();
+  await expect(box).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await describeOwn(page, "a dad takes ten minutes for himself");
+  await mum.click();
+  await expect(dad).toBeVisible();
+  await expect(mum).toHaveAttribute("aria-pressed", "true");
+  await expect(next(page)).toBeEnabled();
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+
   // Another colour in step 2 asks, and does not make one by itself.
   await next(page).click();
   const own = page.locator(".chs-own");
@@ -267,10 +316,38 @@ test("your own words choose themselves, and changing your mind loses nothing", a
   await own.getByRole("button", { name: /Update it/ }).click();
   await expect(own.getByRole("button")).toHaveCount(0);
   expect(asked[2]).toMatchObject({ color: "blue" });
-  await page.getByRole("button", { name: "Back" }).click();
-  await box.fill("");
+});
+
+test("a script of their own goes with the scenario into the prompt, and is not needed", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  const asked = await fakeWriter(page);
+  await page.goto("/videos");
+  const box = page.getByRole("textbox", { name: "Your script" }), section = way(page, "Your script");
+  // A script alone is not a scenario, and a scenario needs no script.
+  await box.fill("Kettle's on. You have two minutes. Bounce them.");
+  await expect(section).toContainText("8 words, about 4 seconds when spoken.");
   await expect(next(page)).toBeDisabled();
-  await expect(way(page, "Competitor analysis")).toContainText("Not turned on for this server yet.");
+  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await expect(next(page)).toBeEnabled();
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/script.png`, fullPage: true });
+  await page.reload();
+  await expect(box).toHaveValue("Kettle's on. You have two minutes. Bounce them.");
+  await writePrompt(page);
+  expect(asked[0]).toMatchObject({ mode: "write", scenario: { kind: "scene", id: "deck" }, choices: { script: "Kettle's on. You have two minutes. Bounce them." } });
+  await expect(page.getByRole("list", { name: "Written from" })).toContainText("Your own script");
+  // A change asks for new words. The scenario can change under the same script.
+  await page.goto("/videos?step=scenario");
+  await box.fill(`${"word ".repeat(60)}`);
+  await expect(section).toContainText("60 words, about 24 seconds when spoken. Your video is 15 seconds, so it will be shortened.");
+  await page.getByRole("button", { name: /^Living room/ }).click();
+  await page.goto("/videos?step=prompt");
+  await expect(page.locator(".pr .notice-brand")).toContainText("You changed the scenario, colour and script in step 1 after this was written.");
+  await page.goto("/videos?step=scenario");
+  await box.fill("");
+  await expect(section).toContainText("your prompt is written from it");
+  await expect(next(page)).toBeEnabled();
 });
 
 test("a picture is read into words that can be changed", async ({ page }) => {
@@ -674,10 +751,12 @@ test("a picture that fails says so, and nothing is lost", async ({ page }) => {
   await fakePictures(page);
   await page.route("**/api/bot/admin/studio/videos/scenario", r => r.fulfill({ status: 500, json: { error: "The image service is busy." } }));
   await page.goto("/videos");
-  await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum rests");
-  await page.getByRole("button", { name: "Create picture" }).click();
-  await expect(way(page, "Describe your own").getByRole("alert")).toContainText("The image service is busy.");
-  await expect(page.getByRole("button", { name: "Create picture" })).toBeEnabled();
+  await describeOwn(page, "a mum rests");
+  await expect(page.locator(".scn").getByRole("alert")).toContainText("The image service is busy.");
+  await expect(plus(page)).toContainText("Create your own");
+  await plus(page).click();
+  await expect(page.getByLabel("Describe your scenario")).toHaveValue("a mum rests");
+  await page.keyboard.press("Escape");
   await expect(next(page)).toBeDisabled();
 });
 
@@ -685,13 +764,12 @@ test("the API really makes the picture that is asked for", async ({ page }) => {
   test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
   await signIn(page);
   await page.goto("/videos/new");
-  await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum takes ten minutes for herself while the kids do homework");
-  await page.getByRole("button", { name: "Create picture" }).click();
+  await describeOwn(page, "a mum takes ten minutes for herself while the kids do homework");
   await expect(page.locator(".vs-bar [role=status]")).toContainText("Saved", { timeout: 15_000 });
   // Closing the page while it is made loses nothing, and pays for nothing twice.
   await page.goto("/videos");
   await page.getByRole("link", { name: /^A mum takes|^a mum takes/ }).first().click();
-  await expect(page.locator(".scn-own-shot img")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".scn-on").first()).toBeVisible({ timeout: 30_000 });
   const sql = async (text: string) => (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: text })).json();
   const [made] = await sql("select compiled_prompt p from generated_assets order by created_at desc limit 1") as { p: string }[];
   // The product lock was on, with the words that go with the colour.
@@ -1121,14 +1199,14 @@ test.describe("saved videos", () => {
     await other.goto(page.url());
     await other.getByRole("button", { name: /^Work break/ }).click();
     await saved(other);
-    await page.getByLabel("Describe your own scenario", { exact: true }).fill("a mum rests");
+    await page.getByRole("button", { name: /^Living room/ }).click();
     const notice = page.locator(".vs-saved > .notice-bad");
     await expect(notice).toContainText("Somebody else changed this video.");
     expect(await accessibilityProblems(page, ".vs-saved")).toEqual([]);
     await notice.getByRole("button", { name: "Keep mine as a copy" }).click();
     await saved(page);
-    await expect(page.getByLabel("Describe your own scenario", { exact: true })).toHaveValue("a mum rests");
-    expect(await sql(page, "select title from studio_videos order by title")).toEqual([{ title: "Work break" }, { title: "a mum rests" }]);
+    await expect(page.getByRole("button", { name: /^Living room/ })).toHaveAttribute("aria-pressed", "true");
+    expect(await sql(page, "select title from studio_videos order by title")).toEqual([{ title: "Living room" }, { title: "Work break" }]);
     // The other way: take theirs.
     const mine = page.url();
     await other.goto(mine);
