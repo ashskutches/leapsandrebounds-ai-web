@@ -664,6 +664,32 @@ test("six previews are made once, one can be marked and made again, and the rest
   expect(asked[2]!.beats[1]!.shows).toBe("Another moment by the window.");
 });
 
+test("previews and backgrounds are not given up while their request is still on its way", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await fakeQuote(page); await fakeWriter(page);
+  // A slow line: the server hears of the work four seconds after the press, and until then knows nothing about it.
+  const known = new Set<string>(); let early = 0;
+  for (const [what, shots] of [["previews", [1, 2, 3, 4, 5]], ["scenario", [1]]] as const) {
+    const answer = (id: string) => ({ id, status: "running", together: { ok: null, note: "" }, shots: shots.map(n => ({ n, state: "making", url: null, score: null, ok: null, note: "" })) });
+    await page.route(`**/api/bot/admin/studio/videos/${what}`, async r => { const { id } = r.request().postDataJSON(); await new Promise(f => setTimeout(f, 4000)); known.add(id); await r.fulfill({ status: 202, json: answer(id) }); });
+    await page.route(`**/api/bot/admin/studio/videos/${what}/*`, r => { const id = r.request().url().split("/").at(-1)!; if (known.has(id)) return r.fulfill({ json: answer(id) }); early++; return r.fulfill({ status: 404, json: { error: "x", code: "job_not_found" } }); });
+  }
+  await page.goto("/videos");
+  await describeOwn(page, "a quiet library");
+  await expect.poll(() => known.size, { timeout: 10_000 }).toBe(1);
+  await expect(page.locator(".scn-new.is-making")).toHaveCount(1);
+  await page.reload(); await pick(page, "Outdoors");
+  await writePrompt(page);
+  await page.getByRole("button", { name: "Show me 6 previews" }).click();
+  await expect.poll(() => known.size, { timeout: 10_000 }).toBe(2);
+  await page.waitForTimeout(1000);
+  await expect(page.locator(".vs-note")).toHaveText("Making your previews");
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(page.locator(".pv").getByRole("alert")).toHaveCount(0);
+  expect(early).toBe(0);
+});
+
 test("a no asks three questions, a second one gets three other ways, and only what was marked is made again", async ({ page }) => {
   test.setTimeout(150_000);
   await signIn(page);

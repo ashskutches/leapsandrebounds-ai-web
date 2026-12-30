@@ -6,6 +6,13 @@ const POLL_MS = 3_000, HIDDEN_MS = 15_000;
 export const noAnswer = (err: unknown) => err instanceof ApiError && err.code === "offline";
 
 const following = new Set<string>();
+/**
+ * Work whose request is still on its way. The server does not know it yet, so asking about it would look as if it
+ * was lost. The press that sends the request follows it as soon as it is answered.
+ */
+const asking = new Set<string>();
+export const isAsking = (id: string) => asking.has(id);
+export async function whileAsking<T>(id: string, send: () => Promise<T>): Promise<T> { asking.add(id); try { return await send(); } finally { asking.delete(id); } }
 
 /**
  * Asks the server how far some work is until it is over. `take` puts an answer where

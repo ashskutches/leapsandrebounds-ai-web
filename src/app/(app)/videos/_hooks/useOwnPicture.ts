@@ -10,7 +10,7 @@ import { newId } from "@/app/lib/new-id";
 import type { Avatar } from "../../studio/lib";
 import { savedPerson, whoKey, whoName, type Who } from "../choices";
 import { OWN_AT_ONCE, OWN_MAX, colorOf, takeOwnJob, typeOwn, type OwnJobAnswer, type Replaced } from "../draft";
-import { followJob, noAnswer } from "./followJob";
+import { followJob, isAsking, noAnswer, whileAsking } from "./followJob";
 import { perVideo } from "./perVideo";
 import { replaceScenario, saveScenario, tellScenario } from "./useScenarios";
 import { LOCAL, activeVideo, changeDraft, readDraft } from "./useVideoDraft";
@@ -55,7 +55,7 @@ export async function makeOwnPicture(words: string, /** The saved scenario it ch
     const { avatars } = await cached<{ avatars: Avatar[] }>("/admin/studio/avatars", TTL.list), d = readDraft(key), { who, goal } = d.choices, color = colorOf(d);
     // Kept before it is asked for, so a page closed in between still finds it.
     changeDraft(now => ({ ...now, ownJob: [...now.ownJob, { id, idea, color, who: whoKey(who, avatars), whoName: whoName(who, avatars), ...(replaces ? { replaces } : {}) }] }), key);
-    const job = await post<OwnJobAnswer>(path, { id, idea, color, who: send(who, savedPerson(who, avatars)), goal, ...(key === LOCAL ? {} : { video_id: key }) });
+    const job = await whileAsking(id, () => post<OwnJobAnswer>(path, { id, idea, color, who: send(who, savedPerson(who, avatars)), goal, ...(key === LOCAL ? {} : { video_id: key }) }));
     void follow(key, id, job);
   } catch (err) {
     if (noAnswer(err) && readDraft(key).ownJob.some(j => j.id === id)) { void follow(key, id); return; }
@@ -84,7 +84,7 @@ export function useFollowOwnPictures(ids: string) {
   useEffect(() => {
     if (!ids) return;
     // After the press that started them, which follows them itself. One that is followed already is not followed twice.
-    const key = activeVideo(), t = setTimeout(() => ids.split(" ").forEach(id => void follow(key, id)), 1500);
+    const key = activeVideo(), t = setTimeout(() => ids.split(" ").forEach(id => { if (!isAsking(id)) void follow(key, id); }), 1500);
     return () => clearTimeout(t);
   }, [ids]);
 }

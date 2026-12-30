@@ -8,7 +8,7 @@ import { newId } from "@/app/lib/new-id";
 import { colorOf } from "../draft";
 import { adoptJob, startJob, takeJob, type Job } from "../previews";
 import { promptInput, versionOf } from "../prompt";
-import { followJob, noAnswer } from "./followJob";
+import { followJob, isAsking, noAnswer, whileAsking } from "./followJob";
 import { perVideo } from "./perVideo";
 import { activeVideo, changeDraft, readDraft, videoIdOf } from "./useVideoDraft";
 
@@ -42,10 +42,12 @@ export async function makePreviews(only: readonly number[], people: readonly { i
   changeDraft(now => startJob(now, id, input, only), key);
   work.set(key, IDLE);
   try {
-    const { color, size, view = FRONT } = input.choices, angle = await anglePicture({ color, size: size === "48" ? "48" : "40", view });
-    const job = await post<Job>(path, {
-      id, ...input, ...(angle ? { rebounder_view_url: angle } : {}), only, ...videoIdOf(key), ...(fix ? { fix } : {}), look: v.look ?? "", beats: v.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })),
-      keep: d.previews.shots.flatMap((s, i) => (s && !only.includes(i + 1) ? [{ n: i + 1, url: s.url }] : [])),
+    const job = await whileAsking(id, async () => {
+      const { color, size, view = FRONT } = input.choices, angle = await anglePicture({ color, size: size === "48" ? "48" : "40", view });
+      return post<Job>(path, {
+        id, ...input, ...(angle ? { rebounder_view_url: angle } : {}), only, ...videoIdOf(key), ...(fix ? { fix } : {}), look: v.look ?? "", beats: v.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })),
+        keep: d.previews.shots.flatMap((s, i) => (s && !only.includes(i + 1) ? [{ n: i + 1, url: s.url }] : [])),
+      });
     });
     changeDraft(now => adoptJob(now, id, job.id), key);
     void follow(key, job.id, job);
@@ -68,7 +70,7 @@ export function useFollowPreviews(id: string | undefined) {
   useEffect(() => {
     if (!id) return;
     // After the press that started it, which follows it itself.
-    const key = activeVideo(), t = setTimeout(() => void follow(key, id), 1500);
+    const key = activeVideo(), t = setTimeout(() => { if (!isAsking(id)) void follow(key, id); }, 1500);
     return () => clearTimeout(t);
   }, [id]);
 }
