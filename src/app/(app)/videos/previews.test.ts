@@ -26,9 +26,13 @@ test("the decision opens once all five are there and nothing is being made", () 
 });
 
 const say = (from: string, to: string) => typeDetail(made, textNow(made).replace(from, to));
-test("only a change that can be seen makes a picture out of date", () => {
-  assert.deepEqual(outOfDate(say("Shows 2", "Something else"), input(made)), [2]);
-  assert.deepEqual(outOfDate(say("Shows 2\nOn screen: Hi", "Shows 2\nOn screen: New words\nSpoken: New"), input(made)), []);
+test("a new script makes every picture new, and what only sounds or stands on it does not", () => {
+  assert.deepEqual(outOfDate(say("Shows 2", "Something else"), input(made)), [1, 2, 3, 4, 5]);
+  assert.deepEqual(outOfDate(say("Shows 2\nOn screen: Hi", "Shows 2\nOn screen: New words"), input(made)), []);
+  assert.equal(outOfDate(say("Shows 2\nOn screen: Hi", "Shows 2\nOn screen: Hi\nSpoken: New"), input(made)).length, 5);
+  // They leave the screen when the new ones are asked for.
+  const next = say("Shows 2", "Something else"); assert.deepEqual(startJob(toggleMark(next, 3), "z", input(next), [1, 2, 3, 4, 5]).previews.shots, [null, null, null, null, null]);
+  assert.equal(startJob(made, "z", input(made), [2]).previews.shots.filter(Boolean).length, 5);
   assert.equal(outOfDate(say("Shows 1\n", "Shows 1\nSame throughout: A blue tee.\n"), input(made)).length, 5);
   const quiet = { ...made, choices: { ...made.choices, voice: "none", music: "calm", captions: "bold" } };
   assert.deepEqual(outOfDate(quiet, input(quiet)), []);

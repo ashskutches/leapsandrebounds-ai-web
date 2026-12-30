@@ -4,7 +4,7 @@
  * has this form is put back into them as it is typed, word for word. Anything else needs
  * Claude to work it in. No network and no React.
  */
-import { LOOK_MAX, captionMax, countWords, edit, spokenMax, times, versionOf, type Beat, type Version } from "./prompt.ts";
+import { LOOK_MAX, captionMax, countWords, edit, spokenFits, spokenOnly, times, versionOf, type Beat, type Version } from "./prompt.ts";
 import type { VideoDraft } from "./draft.ts";
 
 export const DETAIL_MAX = 6000;
@@ -135,8 +135,8 @@ export const placeName = (n: number): string => (n === 1 ? "The hook" : n === 6 
 export const inPlaces = (note: string): string => note.replace(/\b(p)art ([1-6])\b/gi, (_, p: string, n: string) => (p === "P" ? placeName(+n) : placeName(+n).toLowerCase()));
 /** Where there are more words than there is time for. */
 export const tooLong = (v: Version): string[] => v.beats.flatMap((b, i) => {
-  const says = countWords(b.says), shown = countWords(b.caption), at = placeName(i + 1), out: string[] = [];
-  if (spoken(v) && says > spokenMax(b.seconds)) out.push(`${at}: ${says} spoken words, and ${spokenMax(b.seconds)} fit.`);
+  const says = countWords(spokenOnly(v.input.choices, b.says)), shown = countWords(b.caption), at = placeName(i + 1), out: string[] = [];
+  if (spoken(v) && says > spokenFits(b.seconds)) out.push(`${at}: ${says} spoken words, and ${spokenFits(b.seconds)} fit.`);
   if (i < v.beats.length - 1 && shown > captionMax(b.seconds)) out.push(`${at}: ${shown} words on screen, and ${captionMax(b.seconds)} can be read.`);
   return out;
 });

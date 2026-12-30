@@ -47,7 +47,7 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
       {!running && shown && (none.length > 0 || old.length > 0) && (
         <div className="notice notice-brand">
           <AlertCircle size={16} />
-          <span>{old.length > 0 && `You changed the script or your choices, so ${old.length === 1 ? `image ${old[0]} no longer matches` : `images ${list(old)} no longer match`}. `}{none.length > 0 && `${none.length === 1 ? `Image ${none[0]} is` : `Images ${list(none)} are`} missing. `}The others stay as they are.</span>
+          <span>{old.length === MADE ? "The script or your choices changed, so all the images have to be made new. " : old.length > 0 && `You changed the script or your choices, so ${old.length === 1 ? `image ${old[0]} no longer matches` : `images ${list(old)} no longer match`}. `}{none.length > 0 && `${none.length === 1 ? `Image ${none[0]} is` : `Images ${list(none)} are`} missing. `}{old.length + none.length < MADE && "The others stay as they are."}</span>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => make([...none, ...old].sort((a, b) => a - b))} disabled={!people}><RefreshCw size={15} /> Make {none.length + old.length === 1 ? "it" : "them"} {none.length && !old.length ? "now" : "again"}</button>
         </div>
       )}

@@ -371,3 +371,17 @@
 @media (max-width: 520px) { .vs-bar .input { flex: 1 0 100%; order: 3; } }
 
 .mk-parts > summary { width: fit-content; margin-bottom: var(--s-3); color: var(--ink-2); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+
+/* ── kind, script and background in step 1 ─────────────────────────────── */
+.scn-kind > h3, .scn-head > h3 { margin: 0; font-size: var(--text-md, 1rem); }
+.scn-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s-2); margin: var(--s-2) 0 var(--s-3); }
+.scn-kinds > .tile { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-3); text-align: left; }
+.scn-kinds > .tile > svg { flex: none; margin-top: 1px; }
+.scn-kinds strong, .scn-kinds small { display: block; }
+.scn-kinds small { color: var(--ink-2); font-weight: 400; }
+.scn-script-row, .scn-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.scn-script-row { margin-top: var(--s-2); }
+.scn-script-row > p { flex: 1 1 260px; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.scn-head { margin: var(--s-4) 0 var(--s-2); }
+.scn-head > small { color: var(--ink-2); }
+.scn-head > .btn { margin-left: auto; }

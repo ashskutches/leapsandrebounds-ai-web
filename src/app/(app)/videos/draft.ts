@@ -5,7 +5,7 @@
 import type { AppliedResearch } from "../studio/batches";
 import { NO_PREVIEWS, allMade, parsePreviews, type Previews } from "./previews.ts";
 import { parseVersions, promptMissing, type Version } from "./prompt.ts";
-import { DEFAULTS, SHAPES, VOICES, missing, parseChoices, whoName, type Choices, type Item } from "./choices.ts";
+import { DEFAULTS, SHAPES, VOICES, missing, parseChoices, whoName, type Choices, type Item, movesAround } from "./choices.ts";
 
 /** A ready-made scenario. `place` is what the prompt will say, and `color` the rebounder step 2 starts with. */
 export interface Scene { id: string; title: string; hint: string; place: string; color: string }
@@ -44,7 +44,7 @@ export interface VideoDraft {
   scene: string | null;
   own: string;
   /** Newest first. `ownUrl` is the one in use. */
-  ownPictures: OwnPicture[]; ownUrl: string | null; ownJob: OwnJob | null;
+  ownPictures: OwnPicture[]; ownUrl: string | null; /** Side by side, a few at a time. */ ownJob: OwnJob[];
   research: AppliedResearch | null;
   picture: StartPicture | null;
   choices: Choices;
@@ -53,7 +53,7 @@ export interface VideoDraft {
   /** Step 3's text while it is being changed, or while a change in it still has to be worked in (detail.ts). Null when the parts say it all. */ typed: string | null;
   /** Step 4. */ previews: Previews;
 }
-export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, ownJob: null, research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1, typed: null, previews: NO_PREVIEWS };
+export const EMPTY: VideoDraft = { start: null, scene: null, own: "", ownPictures: [], ownUrl: null, ownJob: [], research: null, picture: null, choices: DEFAULTS, versions: [], versionAt: -1, typed: null, previews: NO_PREVIEWS };
 
 export const ownPicture = (d: VideoDraft): OwnPicture | undefined => d.ownPictures.find(p => p.url === d.ownUrl);
 /** Whether the picture in use was made from the words as they stand now. */
@@ -65,12 +65,15 @@ export function addOwnPicture(d: VideoDraft, p: OwnPicture, use = true): VideoDr
   const used = all.slice(OWN_KEPT).find(x => x.url === ownUrl);
   return { ...d, ownPictures: used ? [...all.slice(0, OWN_KEPT - 1), used] : all.slice(0, OWN_KEPT), ownUrl };
 }
+/** As many as the server makes at once for one person. */
+export const OWN_AT_ONCE = 4;
 /** The work is over: its picture, if there is one, is used, unless another of their own was chosen in the meantime. */
 export function takeOwnJob(d: VideoDraft, job: OwnJobAnswer): VideoDraft {
-  if (d.ownJob?.id !== job.id) return d;
-  const { idea, color, who, whoName, replaces } = d.ownJob, shot = job.shots[0];
+  const mine = d.ownJob.find(j => j.id === job.id);
+  if (!mine) return d;
+  const { idea, color, who, whoName, replaces } = mine, shot = job.shots[0];
   // What a changed scenario looked like before is not offered again beside it.
-  const over = { ...d, ownJob: null, ...(shot?.url && replaces ? { ownPictures: d.ownPictures.filter(p => p.url !== replaces.url) } : {}) };
+  const over = { ...d, ownJob: d.ownJob.filter(j => j !== mine), ...(shot?.url && replaces ? { ownPictures: d.ownPictures.filter(p => p.url !== replaces.url) } : {}) };
   return shot?.url ? addOwnPicture(over, { url: shot.url, idea, color, who, whoName, score: shot.score, passed: shot.ok, issue: shot.note || null }, d.own.trim() === idea) : over;
 }
 /** Back to an earlier picture, together with the words it was made from. */
@@ -78,23 +81,32 @@ export const backToOwn = (d: VideoDraft, p: OwnPicture): VideoDraft => ({ ...d, 
 
 /** What step 1 still needs, in a sentence, or null when a scenario is ready. */
 export function scenarioMissing(d: VideoDraft): string | null {
+  if (needsScript(d) && !d.choices.script?.trim()) return "Add your script to continue";
   if (scenarioName(d)) return null;
-  return d.start === "own" && d.ownJob ? "Your picture is being made" : "Choose a scenario to continue";
+  return d.start === "own" && d.ownJob.length ? "Your background is being made" : "Choose a background to continue";
+}
+/** Every video is made from a script. A logo has none, and a video from before this rule keeps the words it has. */
+export const needsScript = (d: VideoDraft): boolean => d.choices.kind !== "logo" && !d.versions.length;
+/** The background in use is still on its way. */
+export function backgroundComing(d: VideoDraft): boolean {
+  const { places } = d.choices, wanted = movesAround(d.choices) && places?.includes(d.own.trim()) ? places : [d.own.trim()];
+  return d.start === "own" && d.ownJob.some(j => wanted.includes(j.idea));
 }
 
 /** What the chosen scenario is called, or null while nothing usable is chosen. */
 export function scenarioName(d: VideoDraft): string | null {
+  const fromScript = d.choices.script?.trim() ? "The place in your script" : null;
   switch (d.start) {
     case "scene": return SCENES.find(s => s.id === d.scene)?.title ?? null;
-    case "own": return ownMatches(d) ? "Your own idea" : null;
+    case "own": return backgroundComing(d) ? null : ownMatches(d) ? "Your own background" : fromScript;
     case "research": return d.research?.text.trim() ? "An idea from competitor analysis" : null;
     case "picture": return d.picture?.note.trim() ? "Your picture" : null;
-    default: return null;
+    default: return fromScript;
   }
 }
 
 /** The furthest step that can be opened. Each step needs the one before it: a scenario, finished choices, then a prompt with its script, then all its pictures. */
-export const reach = (d: VideoDraft, steps: number) => (!scenarioName(d) ? 0 : missing(d.choices) ? 1 : promptMissing(d) ? 2 : !allMade(d) ? 3 : steps - 1);
+export const reach = (d: VideoDraft, steps: number) => (scenarioMissing(d) ? 0 : missing(d.choices) ? 1 : promptMissing(d) ? 2 : !allMade(d) ? 3 : steps - 1);
 
 /** The bungee colour: the one pressed, or the scenario's own. */
 export const colorOf = (d: VideoDraft): string => d.choices.color ?? (d.start === "scene" ? SCENES.find(s => s.id === d.scene)?.color : undefined) ?? "green";
@@ -120,13 +132,16 @@ export function parseDraft(raw: string | null): VideoDraft {
     const text = (v: unknown): v is string => typeof v === "string";
     const pictures = (Array.isArray(d.ownPictures) ? d.ownPictures : []).filter(p => p && [p.url, p.idea, p.color, p.who, p.whoName].every(text)).slice(0, OWN_KEPT)
       .map(p => ({ url: p.url, idea: p.idea, color: p.color, who: p.who, whoName: p.whoName, score: typeof p.score === "number" ? p.score : null, passed: typeof p.passed === "boolean" ? p.passed : null, issue: text(p.issue) ? p.issue : null }));
+    // One at a time was kept as one, and not as a list.
+    const jobs = (Array.isArray(d.ownJob) ? d.ownJob : d.ownJob ? [d.ownJob as OwnJob] : []).filter(j => j && [j.id, j.idea, j.color, j.who, j.whoName].every(text)).slice(0, OWN_AT_ONCE)
+      .map((j: OwnJob): OwnJob => ({ id: j.id, idea: j.idea, color: j.color, who: j.who, whoName: j.whoName, ...(text(j.replaces?.id) && text(j.replaces?.url) ? { replaces: { id: j.replaces.id, url: j.replaces.url, named: !!j.replaces.named } } : {}) }));
     const { versions, versionAt } = parseVersions(d.versions, d.versionAt), v = versions[versionAt];
     return {
       start: ["scene", "own", "research", "picture"].includes(d.start as string) ? d.start! : null,
       scene: SCENES.some(s => s.id === d.scene) ? d.scene! : null,
       own: text(d.own) ? d.own.slice(0, OWN_MAX) : "",
       ownPictures: pictures, ownUrl: pictures.some(p => p.url === d.ownUrl) ? d.ownUrl! : null,
-      ownJob: d.ownJob && [d.ownJob.id, d.ownJob.idea, d.ownJob.color, d.ownJob.who, d.ownJob.whoName].every(text) ? { id: d.ownJob.id, idea: d.ownJob.idea, color: d.ownJob.color, who: d.ownJob.who, whoName: d.ownJob.whoName, ...(text(d.ownJob.replaces?.id) && text(d.ownJob.replaces?.url) ? { replaces: { id: d.ownJob.replaces.id, url: d.ownJob.replaces.url, named: !!d.ownJob.replaces.named } } : {}) } : null,
+      ownJob: jobs,
       research: d.research && text(d.research.text) && text(d.research.run_id) && Array.isArray(d.research.parts) && Array.isArray(d.research.picked) ? d.research : null,
       picture: d.picture && text(d.picture.thumb) && text(d.picture.note) ? { thumb: d.picture.thumb, note: d.picture.note } : null,
       choices: parseChoices(d.choices), versions, versionAt,

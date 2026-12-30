@@ -10,7 +10,7 @@ const deck: VideoDraft = { ...EMPTY, start: "scene", scene: "deck" };
 test("the list says what a video is about and where to carry on", () => {
   assert.deepEqual(describe(EMPTY), { title: "", step: 1, cover_url: null });
   // The choices all have defaults, so the prompt is the next thing to do.
-  assert.deepEqual(describe(deck), { title: "Outdoors", step: 3, cover_url: "/brand/scenarios/deck.webp" });
+  assert.deepEqual(describe({ ...deck, choices: { ...deck.choices, script: "Hi." } }), { title: "Outdoors", step: 3, cover_url: "/brand/scenarios/deck.webp" });
   assert.equal(describe({ ...deck, versions: [version("a")], versionAt: 0 }).step, 4);
   const own = addOwnPicture(typeOwn(EMPTY, "a mum rests"), { url: "/own.png", idea: "a mum rests", color: "green", who: "saved:1", whoName: "Maya", score: 86, passed: true, issue: null });
   assert.deepEqual([describe(own).title, describe(own).cover_url], ["a mum rests", "/own.png"]);

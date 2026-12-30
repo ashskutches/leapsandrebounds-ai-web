@@ -32,20 +32,32 @@ export interface Job {
   shots: { n: number; state: ShotState; url: string | null; score: number | null; ok: boolean | null; note: string }[];
 }
 
-/** Everything a picture shows. The words on screen, the voice and the music can change without a new picture. */
+/**
+ * The script the pictures belong to: what every part shows and says. A new script is a new video, so all of its
+ * pictures are new. After a no to a few pictures only those parts were written again, and the others still fit.
+ */
+function scriptOf(d: VideoDraft): string {
+  let at = d.versionAt;
+  while (at > 0 && d.versions[at]?.answers?.images.length) at--;
+  return JSON.stringify(d.versions[at]?.beats.map(b => [b.shows.trim(), b.says.trim()]) ?? []);
+}
+/** Short, because each picture keeps it. */
+function mark(s: string): string { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`; }
+/** Everything a picture is made from. The words on screen, the voice and the music can change without a new one. */
 export function shotKey(d: VideoDraft, input: PromptInput, n: number): string {
-  const { color, who, shape, size, light, mood, theme, view } = input.choices;
+  const { color, who, shape, size, light, mood, theme, view, kind, season, people } = input.choices;
   // The picture of the person's own scenario is only a guide for the room, so making that one again does not undo these.
-  const scenario = input.scenario.kind === "own" ? { kind: "own", text: input.scenario.text } : input.scenario;
+  const scenario = input.scenario.kind === "own" ? { kind: "own", text: input.scenario.text, ...(input.scenario.more ? { more: input.scenario.more.map(m => m.text) } : {}) } : input.scenario;
   const v = versionOf(d);
-  return JSON.stringify([scenario, color, who, shape, size, light, mood, theme, v?.look?.trim() ?? "", v?.beats[n - 1]?.shows.trim() ?? "", ...(view && !isFront(view) ? [view.turn, view.tilt] : [])]);
+  return JSON.stringify([scenario, color, who, shape, size, light, mood, theme, v?.look?.trim() ?? "", v?.beats[n - 1]?.shows.trim() ?? "", mark(scriptOf(d)), ...(kind ? [kind, season ?? "", people ?? 0] : []), ...(view && !isFront(view) ? [view.turn, view.tilt] : [])]);
 }
 export const outOfDate = (d: VideoDraft, input: PromptInput): number[] => NUMBERS.filter(n => { const s = d.previews.shots[n - 1]; return !!s && s.made !== shotKey(d, input, n); });
 export const notMade = (d: VideoDraft): number[] => NUMBERS.filter(n => !d.previews.shots[n - 1]);
 export const allMade = (d: VideoDraft): boolean => !notMade(d).length && !d.previews.job;
 
+/** Pictures of an older script leave the screen at once: beside the new words they only confuse. One that is made again for the same script stays until the new one comes. */
 export const startJob = (d: VideoDraft, id: string, input: PromptInput, only: readonly number[]): VideoDraft =>
-  ({ ...d, previews: { ...d.previews, fresh: [], job: { id, keys: Object.fromEntries(only.map(n => [n, shotKey(d, input, n)])), over: only.filter(n => d.previews.shots[n - 1]) } } });
+  ({ ...d, previews: { ...d.previews, shots: d.previews.shots.map((s, i) => (s && only.includes(i + 1) && s.made !== shotKey(d, input, i + 1) ? null : s)), marks: d.previews.marks.filter(n => !only.includes(n) && !(n === 6 && only.length === MADE)), fresh: [], job: { id, keys: Object.fromEntries(only.map(n => [n, shotKey(d, input, n)])), over: only.filter(n => d.previews.shots[n - 1]) } } });
 
 /** Take in what the server has so far. A new picture takes the old one's place, and the mark on it goes. */
 export function takeJob(d: VideoDraft, job: Job): VideoDraft {

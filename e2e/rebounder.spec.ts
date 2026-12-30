@@ -16,6 +16,7 @@ test("in Video Studio it turns by hand, follows the colour and size, and is reme
   await page.route("**/api/bot/admin/studio/options", r => r.fulfill({ json: { features: { batches: false, research: false }, layouts: [], questions: [], themes: [], goals: [] } }));
   await page.route("**/api/bot/admin/studio/avatars", r => r.fulfill({ json: { avatars: [], suggestions: [] } }));
   await page.goto("/videos");
+  await page.locator("#scn-script").fill("She steps on and bounces softly.");
   await page.getByRole("button", { name: /^Outdoors/ }).click();
   await page.getByRole("button", { name: "Next: Choices" }).click();
   const box = page.locator(".r3");
@@ -61,13 +62,14 @@ test.describe("with the API", () => {
     const sent: { rebounder_view_url?: string; choices: { view?: object } }[] = [];
     page.on("request", r => { if (r.method() === "POST" && r.url().endsWith("/studio/videos/previews")) sent.push(r.postDataJSON()); });
     await page.goto("/videos/new");
+    await page.locator("#scn-script").fill("She steps on and bounces softly.");
     await page.getByRole("button", { name: /^Outdoors/ }).click();
     await page.getByRole("button", { name: "Next: Choices" }).click();
     await expect(page.locator(".r3-tip")).toHaveText("Drag to turn", { timeout: 20_000 });
     await drag(page, -120, 0);
     await page.getByRole("button", { name: "Write my prompt" }).click();
     await page.getByRole("button", { name: "Show me 6 previews" }).click({ timeout: 30_000 });
-    await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 90_000 });
+    await expect(page.locator(".vs-note")).toHaveText("Approve it to go on", { timeout: 90_000 });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.choices.view).toEqual({ turn: 60, tilt: 28, lock: true });
     const picture = await page.request.get(sent[0]!.rebounder_view_url!), bytes = await picture.body(), m = await (await import("sharp")).default(bytes).metadata();

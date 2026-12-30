@@ -2,14 +2,14 @@
  * Step 3: the prompt and the script, and every version of them. No network and no
  * React. What the API is asked for is built here too, from ids wherever there are ids.
  */
-import { isMadeVoice, isPerson, savedPerson, type Choices, sentView } from "./choices.ts";
+import { hasCast, isMadeVoice, isPerson, movesAround, savedPerson, type Choices, type Kind, sentView } from "./choices.ts";
 import type { View } from "../../../components/rebounder/angle.ts";
 import { parseAnswers, type Answers } from "./decision.ts";
 import type { VideoDraft } from "./draft.ts";
 import { waiting } from "./detail.ts";
 import { newId } from "../../lib/new-id.ts";
 
-export const LOOK_MAX = 240, PARTS = 6;
+export const LOOK_MAX = 400, PARTS = 6;
 const KEPT = 12;
 
 export interface Beat { name: string; shows: string; caption: string; says: string; camera: "still" | "push_in" | "follow"; seconds: number }
@@ -18,8 +18,8 @@ export type CheckId = "length" | "voice" | "claims";
 export interface Check { id: CheckId; ok: boolean | null; note: string }
 export interface Written { /** The video in short. The words themselves are in the parts. */ prompt: string; /** Clothes and things that stay the same in every picture. Missing on a script from before it existed. */ look?: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
 
-type Scenario = { kind: "scene"; id: string } | { kind: "own"; text: string; image_url: string | null } | { kind: "research"; text: string; idea: string } | { kind: "picture"; text: string };
-export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color" | "script" | "view"> & { view?: View; color: string; /** Missing on words from before there was one. */ script?: string; who: { kind: string; id?: string; text?: string } } }
+type Scenario = { kind: "scene"; id: string } | { kind: "own"; text: string; image_url: string | null; more?: { text: string; image_url: string | null }[] } | { kind: "script" } | { kind: "research"; text: string; idea: string } | { kind: "picture"; text: string };
+export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color" | "script" | "view" | "places"> & { view?: View; color: string; /** Missing on words from before there was one. */ script?: string; who: { kind: string; id?: string; text?: string } } }
 
 export interface Version extends Written {
   /** Its own row on the server. Empty on one saved in this browser before it had any. */ id: string;
@@ -35,21 +35,25 @@ export interface Version extends Written {
 /** What the API needs, or null while no scenario is ready. `color` is the one shown, which may be the scenario's own. */
 export function promptInput(d: VideoDraft, color: string, people: readonly { id: string }[]): PromptInput | null {
   const picture = d.ownPictures.find(p => p.url === d.ownUrl);
+  const url = (idea: string) => d.ownPictures.find(p => p.idea === idea)?.url ?? null, { places } = d.choices;
   const scenario: Scenario | null = d.start === "scene" && d.scene ? { kind: "scene", id: d.scene }
-    : d.start === "own" && d.own.trim() ? { kind: "own", text: d.own.trim(), image_url: picture?.url ?? null }
+    : d.start === "own" && movesAround(d.choices) && places && places.length > 1 && places.includes(d.own.trim()) ? { kind: "own", text: places[0]!, image_url: url(places[0]!), more: places.slice(1).map(text => ({ text, image_url: url(text) })) }
+    : d.start === "own" && d.own.trim() && picture?.idea === d.own.trim() ? { kind: "own", text: d.own.trim(), image_url: picture?.url ?? null }
     : d.start === "research" && d.research ? { kind: "research", text: d.research.text.trim(), idea: d.research.idea.slice(0, 300) }
-    : d.start === "picture" && d.picture ? { kind: "picture", text: d.picture.note.trim() } : null;
+    : d.start === "picture" && d.picture ? { kind: "picture", text: d.picture.note.trim() } : d.choices.script?.trim() ? { kind: "script" } : null;
   if (!scenario) return null;
   const { who } = d.choices, person = savedPerson(who, people);
   const { view, speaker, ...choices } = d.choices, turned = sentView(view);
+  // The places are sent with the scenario.
+  delete choices.places;
   // Only somebody who is seen can say it, and only a voice that is made.
-  const says = speaker && isPerson(who) && isMadeVoice(choices.voice);
+  const says = speaker && !hasCast(choices) && isPerson(who) && isMadeVoice(choices.voice);
   return { scenario, choices: { ...choices, ...(turned ? { view: turned } : {}), ...(says ? { speaker } : {}), script: d.choices.script?.trim() ?? "", color, who: person ? { kind: "saved", id: person.id } : who.kind === "saved" ? { kind: "anyone" } : who.kind === "animal" ? { kind: "animal", text: who.text.trim() } : { kind: who.kind } } };
 }
 
 const NAMES: Record<keyof PromptInput["choices"], string> = {
   color: "colour", who: "who is in it", length: "length", shape: "where it will run", voice: "voice", size: "rebounder size", action: "what the person does", light: "light", mood: "mood",
-  theme: "colour theme", camera: "camera movement", music: "music", captions: "caption style", goal: "goal", offer: "offer", cta: "call to action", script: "script in step 1", view: "rebounder angle", speaker: "who says the script",
+  theme: "colour theme", camera: "camera movement", music: "music", captions: "caption style", goal: "goal", offer: "offer", cta: "call to action", script: "script in step 1", view: "rebounder angle", speaker: "who says the script", kind: "kind of video", season: "season", people: "number of people",
 };
 /** What was changed in steps 1 and 2 since the words were written, by name. */
 export function changedSince(then: PromptInput, now: PromptInput): string[] {
@@ -88,6 +92,8 @@ export function promptMissing(d: VideoDraft): string | null {
 /** Whether pressing "Write my prompt" should ask for one: there is none, or Claude's own words are out of date. */
 export const needsWriting = (d: VideoDraft, now: PromptInput | null): boolean => {
   const v = versionOf(d);
+  // A new script is a new video, also when the words before were changed by hand.
+  if (v && now && (now.choices.script ?? "") !== (v.input.choices.script ?? "")) return true;
   return !v || (!!now && v.by === "claude" && !waiting(d) && changedSince(v.input, now).length > 0);
 };
 
@@ -97,6 +103,10 @@ export const needsWriting = (d: VideoDraft, now: PromptInput | null): boolean =>
 export const spokenMax = (seconds: number) => Math.max(2, Math.floor(seconds * 2.5));
 export const captionMax = (seconds: number) => Math.min(8, Math.floor(seconds * 3) + 1);
 export const countWords = (s: string) => s.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+/** A little quicker than unhurried still fits. The same as the API, so a word too many is no mistake. */
+export const spokenFits = (seconds: number) => Math.max(3, Math.floor(seconds * 3));
+/** The words of a line that are heard: in a conversation, not the names. */
+export const spokenOnly = (c: { kind?: Kind }, says: string) => (hasCast(c) ? says.replace(/(^|\s)(?:Dr\.? )?\p{Lu}[\p{L}'\u2019]{0,20}(?: \p{Lu}[\p{L}'\u2019]{0,20})?:\s+/gu, "$1") : says);
 /** How long words take to say, at the same unhurried pace. */
 export const speakingSeconds = (s: string) => Math.ceil(countWords(s) / 2.5);
 /** When each part starts and ends. */

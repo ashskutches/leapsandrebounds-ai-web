@@ -105,7 +105,7 @@ test("a change that waits survives a refresh, and one from before this text is k
 
 test("what is too long, and what the checks found, is named the way the text shows it", () => {
   const d = typeDetail(start(), textNow(start()).replace("Line 1", "one two three four five six seven eight").replace("Caption 5", "a b c d e f g h i"));
-  assert.deepEqual(tooLong(now(d)), ["The hook: 8 spoken words, and 7 fit.", "Middle paragraph 4: 9 words on screen, and 7 can be read."]);
+  assert.deepEqual(tooLong(now(d)), ["Middle paragraph 4: 9 words on screen, and 7 can be read."]);
   assert.equal(inPlaces("Part 2 makes a claim. Cut the line in part 1."), "Middle paragraph 1 makes a claim. Cut the line in the hook.");
 });
 

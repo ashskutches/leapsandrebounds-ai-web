@@ -1,7 +1,7 @@
 "use client";
 import { TTL, useCached } from "@/app/lib/api";
 import type { StudioOptions } from "../../../studio/lib";
-import { ACTIONS, CAMERAS, CAPTIONS, CTA_MAX, DEFAULTS, MUSIC, OFFER_MAX, VOICE_LIST, isPerson, type Choices, type VoiceList } from "../../choices";
+import { ACTIONS, CAMERAS, CAPTIONS, CTA_MAX, DEFAULTS, MUSIC, OFFER_MAX, VOICE_LIST, hasCast, isPerson, type Choices, type VoiceList } from "../../choices";
 import Pick from "./Pick";
 
 const KEYS = ["action", "light", "mood", "theme", "camera", "music", "captions", "goal", "offer", "cta"] as const;
@@ -18,7 +18,7 @@ export default function MoreOptions({ c, set }: { c: Choices; set: (change: Part
     <details className="chs-more">
       <summary><span>More options</span><small>{changed ? `${changed} changed` : "Light, camera, music and offer"}</small></summary>
       <div className="chs-more-body">
-        {isPerson(c.who) && <Pick label="What the person does" value={c.action} items={ACTIONS} onChange={action => set({ action })} />}
+        {isPerson(c.who) && !hasCast(c) && <Pick label="What the person does" value={c.action} items={ACTIONS} onChange={action => set({ action })} />}
         <Pick label="Camera movement" value={c.camera} items={CAMERAS} onChange={camera => set({ camera })} />
         <Pick label="Light" value={c.light} items={question("light")} onChange={light => set({ light })} />
         <Pick label="Mood" value={c.mood} items={question("mood")} onChange={mood => set({ mood })} />

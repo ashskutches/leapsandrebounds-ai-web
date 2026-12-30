@@ -10,8 +10,7 @@ export default function OnPicture({ name, picture }: { name: string; picture: Ow
   const { score, passed, issue } = picture;
   return (
     <div className="scn-on">
-      {score === null ? <span className="badge">Not checked</span>
-        : <span className={`badge ${passed ? "badge-ok" : "badge-warn"}`} tabIndex={0} data-tip={passed ? "The rebounder against its photos, out of 100" : issue ?? "The rebounder may not be exact. Look at it closely."}>Product check {Math.round(score)}</span>}
+      {score !== null && <span className={`badge ${passed ? "badge-ok" : "badge-warn"}`} tabIndex={0} data-tip={passed ? "The rebounder against its photos, out of 100" : issue ?? "The rebounder may not be exact. Look at it closely."}>Product check {Math.round(score)}</span>}
       <button type="button" aria-label={`See ${name} full size`} data-tip="See it full size" onClick={() => setZoom(true)}><Maximize2 size={13} /></button>
       {zoom && <PhotoViewer url={picture.url} alt={picture.idea} onClose={() => setZoom(false)} />}
     </div>

@@ -1,13 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { chooseKind } from "./choices.ts";
 import { EMPTY, OWN_MAX, SCENES, addOwnPicture, backToOwn, takeOwnJob, parseDraft, reach, scenarioMissing, scenePicture, scenarioName, typeOwn, type OwnPicture, type VideoDraft } from "./draft.ts";
+
+/** Every video needs a script. */
+const SCRIPTED = { ...EMPTY.choices, script: "She takes ten minutes." }, READY: VideoDraft = { ...EMPTY, choices: SCRIPTED };
 
 test("the next steps open only once a scenario is chosen", () => {
   assert.equal(reach(EMPTY, 8), 0);
-  assert.equal(reach({ ...EMPTY, start: "scene", scene: "deck" }, 8), 2);
-  assert.equal(reach({ ...EMPTY, start: "own", own: "   " }, 8), 0);
-  assert.equal(reach({ ...EMPTY, start: "picture" }, 8), 0);
+  assert.equal(scenarioMissing({ ...EMPTY, start: "scene", scene: "deck" }), "Add your script to continue");
+  assert.equal(reach({ ...READY, start: "scene", scene: "deck" }, 8), 2);
+  // With a script and no background, the script says where it is. A logo needs neither.
+  assert.deepEqual([reach(READY, 8), scenarioName(READY)], [2, "The place in your script"]);
+  assert.equal(scenarioMissing({ ...EMPTY, start: "scene", scene: "fresh", choices: chooseKind(EMPTY.choices, "logo") }), null);
 });
 
 test("typing an idea chooses it, emptying it lets go, and neither touches another choice", () => {
@@ -23,15 +29,14 @@ test("typing an idea chooses it, emptying it lets go, and neither touches anothe
 const shot = (url: string, idea: string): OwnPicture => ({ url, idea, color: "green", who: "saved:1", whoName: "Maya", score: 86, passed: true, issue: null });
 
 test("the person's own words need their picture, and a new one when the words change", () => {
-  let d = typeOwn(EMPTY, "a mum rests ");
-  assert.equal(reach(d, 8), 0);
-  assert.equal(scenarioMissing(d), "Choose a scenario to continue");
+  let d = typeOwn(READY, "a mum rests ");
+  // Words without a picture are not a background, so the script decides.
+  assert.equal(scenarioName(d), "The place in your script");
   d = addOwnPicture(d, shot("/1", "a mum rests"));
-  assert.equal(scenarioName(d), "Your own idea");
+  assert.equal(scenarioName(d), "Your own background");
   assert.equal(scenarioMissing(d), null);
   d = typeOwn(d, "a dad rests");
-  assert.equal(scenarioMissing(d), "Choose a scenario to continue");
-  assert.equal(reach(d, 8), 0);
+  assert.equal(scenarioName(d), "The place in your script");
   // The new one is used, and the first can be had back with its words.
   d = addOwnPicture(d, shot("/2", "a dad rests"));
   assert.equal(d.ownUrl, "/2");
@@ -41,14 +46,14 @@ test("the person's own words need their picture, and a new one when the words ch
 });
 
 test("a picture made in the background arrives with what it was asked for, once", () => {
-  const ownJob = { id: "j", idea: "a mum rests", color: "blue", who: "dog", whoName: "A dog" };
-  const d: VideoDraft = { ...typeOwn(EMPTY, "a mum rests"), ownJob };
+  const ownJob = [{ id: "j", idea: "a mum rests", color: "blue", who: "dog", whoName: "A dog" }];
+  const d: VideoDraft = { ...typeOwn({ ...EMPTY, choices: SCRIPTED }, "a mum rests"), ownJob };
   assert.deepEqual(parseDraft(JSON.stringify(d)).ownJob, ownJob);
   const answer = { id: "j", status: "done" as const, shots: [{ url: "/1", score: 61, ok: false, note: "Four legs" }] };
-  assert.equal(scenarioMissing(d), "Your picture is being made");
+  assert.equal(scenarioMissing(d), "Your background is being made");
   const now = takeOwnJob(d, answer);
   assert.deepEqual(now.ownPictures, [{ url: "/1", idea: "a mum rests", color: "blue", who: "dog", whoName: "A dog", score: 61, passed: false, issue: "Four legs" }]);
-  assert.deepEqual([now.ownJob, scenarioMissing(now)], [null, null]);
+  assert.deepEqual([now.ownJob, scenarioMissing(now)], [[], null]);
   assert.equal(takeOwnJob(now, answer), now);
   // One that failed leaves the pictures as they were.
   assert.deepEqual(takeOwnJob(d, { ...answer, shots: [{ url: null, score: null, ok: false, note: "Refused." }] }).ownPictures, []);
@@ -61,8 +66,8 @@ test("a picture that arrives after another scenario was chosen does not take ove
 
 test("one of their own that was chosen meanwhile stays chosen, and is never the one let go", () => {
   let d = addOwnPicture(typeOwn(EMPTY, "first"), shot("/first", "first"));
-  for (let i = 1; i <= 8; i++) d = takeOwnJob({ ...d, ownJob: { id: "j", idea: `idea ${i}`, color: "blue", who: "dog", whoName: "A dog" } }, { id: "j", status: "done", shots: [{ url: `/${i}`, score: 90, ok: true, note: "" }] });
-  assert.equal(scenarioName(d), "Your own idea");
+  for (let i = 1; i <= 8; i++) d = takeOwnJob({ ...d, ownJob: [{ id: "j", idea: `idea ${i}`, color: "blue", who: "dog", whoName: "A dog" }] }, { id: "j", status: "done", shots: [{ url: `/${i}`, score: 90, ok: true, note: "" }] });
+  assert.equal(scenarioName(d), "Your own background");
   assert.deepEqual(d.ownPictures.map(p => p.url), ["/8", "/7", "/6", "/5", "/4", "/first"]);
 });
 

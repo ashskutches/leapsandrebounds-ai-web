@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { DEFAULTS, missing, parseChoices, rebounderPicture, savedPerson, whoKey, whoName, type Choices } from "./choices.ts";
+import { DEFAULTS, missing, parseChoices, rebounderPicture, savedPerson, whoKey, whoName, type Choices, chooseKind, spokenWords, typeScript } from "./choices.ts";
 import { EMPTY, SCENES, colorOf, parseDraft, reach, summary, type VideoDraft } from "./draft.ts";
 
 const people = [{ id: "3", name: "Newest" }, { id: "1", name: "Maya" }];
@@ -16,9 +16,9 @@ test("the colour follows the scenario until somebody presses one", () => {
 
 test("everything is chosen already, and only an unnamed animal holds the next step back", () => {
   assert.equal(missing(DEFAULTS), null);
-  assert.equal(reach(draft(), 8), 2);
-  assert.equal(reach(draft({ who: { kind: "animal", text: " " } }), 8), 1);
-  assert.equal(reach(draft({ who: { kind: "animal", text: "a rabbit" } }), 8), 2);
+  assert.equal(reach(draft({ script: "Hi." }), 8), 2);
+  assert.equal(reach(draft({ script: "Hi.", who: { kind: "animal", text: " " } }), 8), 1);
+  assert.equal(reach(draft({ script: "Hi.", who: { kind: "animal", text: "a rabbit" } }), 8), 2);
 });
 
 test("the first saved person is the default, also when the chosen one was deleted", () => {
@@ -49,4 +49,13 @@ test("saved choices come back, and what is no longer offered goes to its default
 
 test("every colour a scenario starts with has its product photo", () => {
   for (const c of [...SCENES.map(s => s.color), "grey"]) assert.ok(existsSync(`public${rebounderPicture(c)}`), c);
+});
+
+test("a script gets the length it needs, and each kind what it needs", () => {
+  const talk = Array.from({ length: 8 }, (_, i) => `${i % 2 ? "Sam" : "Mia"}: one two three four five six`).join("\n");
+  assert.equal(spokenWords(`A kitchen.\n${talk}`), 48);
+  assert.equal(typeScript(DEFAULTS, talk).length, 20); assert.equal(typeScript({ ...DEFAULTS, length: 30 }, "Hi.").length, 30);
+  assert.deepEqual([chooseKind(DEFAULTS, "talk").people, chooseKind({ ...DEFAULTS, length: 6 }, "story").length, chooseKind(DEFAULTS, "seasonal").season], [2, 15, "Christmas"]);
+  const logo = chooseKind(DEFAULTS, "logo"); assert.deepEqual([logo.voice, logo.who.kind, logo.length], ["none", "none", 10]);
+  assert.deepEqual(chooseKind(logo, "product"), DEFAULTS); assert.deepEqual(parseChoices(chooseKind(DEFAULTS, "talk")), chooseKind(DEFAULTS, "talk"));
 });

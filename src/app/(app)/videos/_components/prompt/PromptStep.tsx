@@ -2,12 +2,12 @@
 /** Step 3: the whole prompt as one text in a hook, a middle and an outro, with a short summary beside it. */
 import { AlertCircle, Loader2, PenLine, RefreshCw, Undo2 } from "lucide-react";
 import type { Avatar } from "../../../studio/lib";
-import { SHAPES, VOICES, whoName } from "../../choices";
+import { KINDS, SHAPES, VOICES, whoName } from "../../choices";
 import { DETAIL_MAX, addWish, dropTyped, settle, summaryOld, textNow, tooLong, typeDetail, waiting, wish } from "../../detail";
 import { colorOf, scenarioName, type VideoDraft } from "../../draft";
 import { changedSince, promptInput, undoVersion, versionOf } from "../../prompt";
 import { askForPrompt, usePromptWork } from "../../_hooks/usePromptWork";
-import { changeDraft } from "../../_hooks/useVideoDraft";
+import { changeDraft, readDraft } from "../../_hooks/useVideoDraft";
 import Checks from "./Checks";
 import PromptText from "./PromptText";
 import ScriptText from "./ScriptText";
@@ -21,8 +21,10 @@ export default function PromptStep({ draft, people }: { draft: VideoDraft; peopl
   const ask = (mode: "write" | "script") => { if (people) void askForPrompt(mode, people); };
   const now = people ? promptInput(draft, color, people) : null;
   const changed = v && now ? changedSince(v.input, now) : [];
+  /** What was typed and is too long for its seconds is made shorter by itself, once the box is left. */
+  const fit = () => { const d = readDraft(), x = versionOf(d); if (people && x && !waiting(d) && tooLong(x).length) void askForPrompt("check", people); };
   const text = textNow(draft), behind = waiting(draft), long = v ? tooLong(v) : [];
-  const chips = [scenarioName(draft), c.script?.trim() && "Your own script", `${color} bungees`, whoName(c.who, people ?? []), `${c.length} seconds`, SHAPES.find(x => x.id === c.shape)?.label, VOICES.find(x => x.id === c.voice)?.label];
+  const chips = [scenarioName(draft), KINDS.find(k => k.id === c.kind)?.label, c.script?.trim() && "Your script", `${color} bungees`, whoName(c.who, people ?? []), `${c.length} seconds`, SHAPES.find(x => x.id === c.shape)?.label, VOICES.find(x => x.id === c.voice)?.label];
 
   return (
     <div className="pr">
@@ -54,9 +56,10 @@ export default function PromptStep({ draft, people }: { draft: VideoDraft; peopl
         <div className="pr-top">
           <div className="pr-prompt">
             <h3><label htmlFor="pr-text">Your prompt</label><small>The hook, the middle and the outro. Edit anything.</small></h3>
-            <PromptText id="pr-text" maxLength={DETAIL_MAX} value={text} disabled={busy !== ""} aria-describedby="pr-hint" onChange={e => changeDraft(d => typeDetail(d, e.target.value))} onBlur={() => changeDraft(settle)} />
+            <PromptText id="pr-text" maxLength={DETAIL_MAX} value={text} disabled={busy !== ""} aria-describedby="pr-hint" onChange={e => changeDraft(d => typeDetail(d, e.target.value))} onBlur={() => { changeDraft(settle); fit(); }} />
             <p id="pr-hint" className="pr-hint">Each paragraph becomes one preview image. The end card&apos;s picture and its words on screen are set for you. You can change its words in step 2.</p>
-            {long.length > 0 && <ul className="pr-long" aria-label="Too long">{long.map(x => <li key={x}><AlertCircle size={14} /> {x}</li>)}</ul>}
+            {long.length > 0 && busy === "check" && <p className="pr-hint" role="status">Some lines are longer than their time. They are being shortened for you.</p>}
+            {long.length > 0 && busy !== "check" && <ul className="pr-long" aria-label="Too long">{long.map(x => <li key={x}><AlertCircle size={14} /> {x}</li>)}</ul>}
             {behind && (
               <div className="notice notice-brand">
                 <AlertCircle size={16} />
@@ -80,10 +83,10 @@ export default function PromptStep({ draft, people }: { draft: VideoDraft; peopl
               {v.prompt.split(/\n+/).filter(p => p.trim()).map((p, i) => <p key={i}>{p}</p>)}
               {summaryOld(v) && <small>From before your last changes.</small>}
             </section>
-            <Checks version={v} busy={busy} onCheck={() => { if (people) void askForPrompt("check", people); }} />
+            <Checks version={v} busy={busy} onCheck={() => { if (people) void askForPrompt("check", people); }} onFix={() => { if (people) void askForPrompt("fix", people); }} />
           </aside>
         </div>
-        {c.voice !== "none" && <ScriptText draft={draft} disabled={busy !== "" || behind} />}
+        {c.voice !== "none" && <ScriptText draft={draft} disabled={busy !== "" || behind} onLeave={fit} />}
       </>}
     </div>
   );

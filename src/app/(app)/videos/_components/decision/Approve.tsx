@@ -18,8 +18,8 @@ const MODEL: Record<string, string> = { "kling-4.5": "Kling 4.5", "kling-3.0-pro
 
 export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () => void }) {
   const { busy } = useDecisionWork(), { key, approval } = useOpenVideo();
-  const { length, voice, music } = draft.choices;
-  const quotes = useCached<{ models: Quote[]; default: string }>(quotePath({ length, voice, music }), TTL.options);
+  const { length, voice, music, kind } = draft.choices;
+  const quotes = useCached<{ models: Quote[]; default: string }>(quotePath({ length, voice, music, ...(kind ? { kind } : {}) }), TTL.options);
   const [picked, setPicked] = useState<string | null>(null);
   const models = quotes.data?.models, q = models && (models.find(m => m.model === (picked ?? approval?.model)) ?? firstQuote(models, quotes.data!.default));
   const agreed = !!approval?.holds;

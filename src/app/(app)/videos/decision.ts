@@ -44,7 +44,7 @@ export const inWords = (a: Answers): string => [
 ].filter(Boolean).join(" ").slice(0, 500);
 
 /** The furthest step, where `decision` is the step with the approval: making the video opens with an approval that still holds, and stays open once it was begun. The editor needs the finished video. */
-export const reachDecided = (d: VideoDraft, open: number, decision: number, approval: Approval | null) => (open < decision ? open : !allMade(d) ? decision : approval?.made ? decision + 2 : approval?.holds || approval?.started ? decision + 1 : decision);
+export const reachDecided = (d: VideoDraft, open: number, decision: number, approval: Approval | null) => (open < decision ? open : !allMade(d) ? decision : approval?.made ? decision + 2 : approval?.holds ? decision + 1 : decision);
 
 const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 export function parseAnswers(raw: unknown): Answers | null {

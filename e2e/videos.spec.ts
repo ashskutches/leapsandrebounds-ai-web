@@ -66,23 +66,31 @@ const fakeQuote = (page: Page) => page.route("**/api/bot/admin/studio/videos/quo
   { model: "kling-4.5", label: "Best quality", hint: "Each shot is made as a cheap draft first.", length: 15, shots: 4, seconds: 13, stills: 0, lines: [line("Drafts to check first", 0.64), line("4 moving shots, 13 seconds", 2.56), line("Checks against the real product", 0.6), line("Voice", 0.02), line("Music", 0.04)], estimate_usd: 3.86, max_usd: 4.5, refused: null },
   { model: "kling-3.0-pro", label: "Lower cost", hint: "Straight to the final shot.", length: 15, shots: 4, seconds: 13, stills: 0, lines: [line("4 moving shots, 13 seconds", 1.25), line("Voice", 0.02)], estimate_usd: 1.71, max_usd: 2.1, refused: null },
 ] } }));
-const plus = (page: Page) => page.getByRole("button", { name: /^(Create your own|Making your picture)/ });
+const plus = (page: Page) => page.getByRole("button", { name: /^Create your own/ });
+const SCRIPT = "She steps on, bounces softly for ten minutes, and breathes out.";
+/** A background, with a script first where there is none: every video needs one. */
+async function pick(page: Page, name: string) {
+  const script = page.locator("#scn-script");
+  await expect(script).toBeEnabled();
+  if (!await script.inputValue()) await script.fill(SCRIPT);
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
 /** The plus, the words, and Generate. */
 async function describeOwn(page: Page, text: string) {
   await plus(page).click();
-  const dialog = page.getByRole("dialog", { name: "Create your own scenario" });
-  await dialog.getByLabel("Describe your scenario").fill(text);
+  const dialog = page.getByRole("dialog", { name: "Create your own background" });
+  await dialog.getByLabel("Describe the place").fill(text);
   await dialog.getByRole("button", { name: "Generate" }).click();
   await expect(dialog).toHaveCount(0);
 }
 /** The server making the picture of a person's own scenario. Returns what was asked for. */
 async function fakePictures(page: Page) {
   const asked: { id: string; idea: string; color: string; who: object }[] = [];
-  const pictures = ["living", "office", "cosy"];
-  let looked = 0;
-  const answer = () => ({ id: asked.at(-1)!.id, status: looked ? "done" : "running", shots: [{ n: 1, url: looked ? `/brand/scenarios/${pictures[asked.length - 1]}.webp` : null, score: 86, ok: true, note: "" }] });
-  await page.route("**/api/bot/admin/studio/videos/scenario", r => { asked.push(r.request().postDataJSON()); looked = 0; return r.fulfill({ status: 202, json: answer() }); });
-  await page.route("**/api/bot/admin/studio/videos/scenario/*", r => { looked++; return r.fulfill({ json: answer() }); });
+  const pictures = ["living", "office", "cosy", "deck", "fresh", "bedroom"];
+  // Each is finished at the first look after it was asked for. A background has no product in it to check.
+  const answer = (id: string, done: boolean) => ({ id, status: done ? "done" : "running", shots: [{ n: 1, url: done ? `/brand/scenarios/${pictures[asked.findIndex(a => a.id === id) % 6]}.webp` : null, score: null, ok: null, note: "" }] });
+  await page.route("**/api/bot/admin/studio/videos/scenario", r => { asked.push(r.request().postDataJSON()); return r.fulfill({ status: 202, json: answer(asked.at(-1)!.id, false) }); });
+  await page.route("**/api/bot/admin/studio/videos/scenario/*", r => r.fulfill({ json: answer(r.request().url().split("/").at(-1)!, true) }));
   return asked;
 }
 /** The API's answers, so these tests need no server behind the web app and spend nothing. */
@@ -104,17 +112,17 @@ test("the cards and the panel move together, and the address keeps the place", a
   await page.getByRole("link", { name: "Video Studio" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
   await expect(page.locator(".vs-step")).toHaveCount(6);
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Choose a scenario");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Your script and its scenario");
 
   // Nothing else opens until there is a scenario, not even from a link.
   await expect(next(page)).toBeDisabled();
   await expect(page.locator(".vs-step").nth(3)).toBeDisabled();
   await page.goto("/videos?step=prompt");
   await expect(page).toHaveURL(/step=scenario/);
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await expect(page.getByRole("button", { name: /^Outdoors/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".vs-note")).toHaveText("Chosen: Outdoors");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Choose a scenario");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Your script and its scenario");
 
   await page.getByRole("button", { name: "Next: Choices" }).click();
   await expect(page).toHaveURL(/step=choices/);
@@ -144,7 +152,7 @@ test("the video can speak the script, as a voice-over or by the person in it", a
   const asked: { choices: { speaker?: string } }[] = [];
   await page.route("**/api/bot/admin/studio/videos/prompt", r => { asked.push(r.request().postDataJSON()); return r.fulfill({ status: 500, json: { error: "x" } }); });
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click(); await next(page).click();
+  await pick(page, "Outdoors"); await next(page).click();
   const says = page.getByRole("group", { name: "Who says the script" }), voice = page.getByRole("group", { name: "Voice", exact: true });
   await expect(says.getByRole("button", { name: "Voice-over" })).toHaveAttribute("aria-pressed", "true");
   await says.getByRole("button", { name: "The person in the video" }).click();
@@ -198,7 +206,7 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   await dialog.getByLabel("Name").fill("Garden");
   expect(await accessibilityProblems(page, ".modal")).toEqual([]);
   await dialog.getByRole("button", { name: "Save name" }).click();
-  await page.getByRole("button", { name: /^Garden/ }).click();
+  await pick(page, "Garden");
   await expect(page.locator(".vs-note")).toHaveText("Chosen: Garden");
   await page.getByRole("button", { name: "Delete Work break" }).click();
   await expect(dialog).toHaveAccessibleName("Delete Work break?");
@@ -230,7 +238,7 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tiles-scenario.png`, fullPage: true });
 
   // Changing it: new words and a new picture in its place, also after a reload.
-  const mine = [...team.values()].find(t => t.own)!.id as string, words = dialog.getByLabel("Describe your scenario");
+  const mine = [...team.values()].find(t => t.own)!.id as string, words = dialog.getByLabel("Describe the place");
   await page.getByRole("button", { name: /^Change Mountains/ }).click();
   await expect(words).toHaveValue("Mountains, clouds and a dog on the grass");
   await expect(dialog.getByRole("button", { name: "Make the new picture" })).toBeDisabled();
@@ -244,7 +252,7 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   await expect(tiles).toHaveCount(7);
   // A ready-made one stays as it is, and the change is a new one.
   await page.getByRole("button", { name: "Change Calm morning" }).click();
-  await expect(words).toHaveValue("A few easy minutes in a quiet bedroom corner in pale morning light");
+  await expect(words).toHaveValue("A quiet bedroom corner in pale morning light");
   await words.fill("A bedroom with plants"); await dialog.getByRole("button", { name: "Make the new picture" }).click();
   await expect(tiles).toHaveCount(8, { timeout: 20_000 });
   await expect(page.getByRole("button", { name: /^Calm morning/ })).toBeVisible();
@@ -296,10 +304,10 @@ test("the plus makes a scenario from your own words, and then waits for the next
     return r.fulfill({ status: 201, json: { scenario } });
   });
   await page.goto("/videos");
-  const note = page.locator(".vs-note"), dialog = page.getByRole("dialog", { name: "Create your own scenario" }), box = dialog.getByLabel("Describe your scenario");
+  const note = page.locator(".vs-note"), dialog = page.getByRole("dialog", { name: "Create your own background" }), box = dialog.getByLabel("Describe the place");
   await expect(way(page, "Describe your own")).toHaveCount(0);
   await expect(way(page, "Competitor analysis")).toContainText("Not turned on for this server yet.");
-  await page.getByRole("button", { name: /^Living room/ }).click();
+  await pick(page, "Living room");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-plus.png` });
 
   // Closing without Generate changes nothing and pays for nothing.
@@ -315,29 +323,22 @@ test("the plus makes a scenario from your own words, and then waits for the next
   expect(asked).toHaveLength(0);
 
   await describeOwn(page, "a mum takes ten minutes for herself");
-  await expect(plus(page)).toContainText("Making your picture");
-  await expect(plus(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(plus(page)).toBeFocused();
-  await expect(note).toHaveText("Your picture is being made");
+  const making = page.locator(".scn-new.is-making");
+  await expect(making).toContainText("a mum takes ten minutes for herself");
+  await expect(plus(page)).toBeEnabled();
+  await expect(note).toHaveText("Your background is being made");
   await expect(next(page)).toBeDisabled();
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-making.png` });
   const mum = page.getByRole("button", { name: /^a mum takes ten/ }), dad = page.getByRole("button", { name: /^a dad takes ten/ });
   await expect(mum).toHaveAttribute("aria-pressed", "true");
-  await expect(plus(page)).toContainText("Create your own");
+  await expect(making).toHaveCount(0);
   await expect(note).toHaveText("Chosen: a mum takes ten minutes for");
   const tile = page.locator(".vs-tile", { has: mum });
-  await expect(tile).toContainText("Product check 86");
   await tile.getByRole("button", { name: /full size$/ }).click();
   await expect(page.locator(".lightbox img")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".lightbox")).toHaveCount(0);
-  for (const width of [390, 1290, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    const [badge, zoom] = await Promise.all([tile.locator(".scn-on .badge").boundingBox(), tile.getByRole("button", { name: /full size$/ }).boundingBox()]);
-    expect(badge!.x + badge!.width, `${width}`).toBeLessThanOrEqual(zoom!.x);
-    if (process.env.SHOTS) await tile.screenshot({ path: `${process.env.SHOTS}/tile-${width}.png` });
-  }
   expect(asked[0]).toMatchObject({ idea: "a mum takes ten minutes for herself", color: "green", who: { kind: "saved", id: "1" } });
   await expect.poll(() => saved.length).toBe(1);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-made.png` });
@@ -356,30 +357,72 @@ test("the plus makes a scenario from your own words, and then waits for the next
   await expect(next(page)).toBeEnabled();
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
 
-  // Another colour in step 2 asks, and does not make one by itself.
+  // Two side by side, each with a tile of its own until it is there.
+  await describeOwn(page, "a quiet library"); await describeOwn(page, "a sunny gym");
+  await expect(making).toHaveCount(2);
+  await expect(making).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^a quiet library/ })).toBeVisible(); await expect(page.getByRole("button", { name: /^a sunny gym/ })).toHaveAttribute("aria-pressed", "true");
+
+  // It is only the place, so another colour asks for nothing.
   await next(page).click();
-  const own = page.locator(".chs-own");
-  await expect(own).toContainText("carried forward");
+  await expect(page.locator(".chs-own")).toContainText("carried forward");
   await page.getByRole("group", { name: "Bungee colour" }).getByRole("button", { name: "blue" }).click();
-  await expect(own).toContainText("It shows green and Maya. You have now chosen blue and Maya.");
-  expect(asked).toHaveLength(2);
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-choices.png` });
-  await own.getByRole("button", { name: /Update it/ }).click();
-  await expect(own.getByRole("button")).toHaveCount(0);
-  expect(asked[2]).toMatchObject({ color: "blue" });
+  await expect(page.locator(".chs-own").getByRole("button")).toHaveCount(0);
+  expect(asked).toHaveLength(4);
 });
 
-test("a script of their own goes with the scenario into the prompt, and is not needed", async ({ page }) => {
+test("a conversation, a story and a logo each ask for what they need", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  const pictures = await fakePictures(page), asked: Record<string, unknown>[] = [];
+  await page.route("**/api/bot/admin/studio/videos/scenarios", r => r.fulfill({ status: r.request().method() === "GET" ? 200 : 201, json: r.request().method() === "GET" ? { scenarios: [] } : { scenario: { favorite: false, hidden: false, ...r.request().postDataJSON() } } }));
+  await page.route("**/api/bot/admin/studio/videos/script", r => { asked.push(r.request().postDataJSON()); return r.fulfill({ json: { script: "A doctor's office.\nDoctor: How are the stairs?\nSam: Slow.\nAt home, a month later." } }); });
+  await page.route("**/api/bot/admin/studio/videos/places", r => { asked.push(r.request().postDataJSON()); return r.fulfill({ json: { places: ["A small doctor's office", "A living room in the morning"] } }); });
+  await page.goto("/videos");
+  const kinds = page.getByRole("group", { name: "Kind of video" }), box = page.locator("#scn-script"), note = page.locator(".vs-note");
+  await expect(note).toHaveText("Add your script to continue"); await expect(next(page)).toBeDisabled();
+  await kinds.getByRole("button", { name: /^Conversation/ }).click();
+  await page.getByRole("group", { name: "How many people talk" }).getByRole("button", { name: "Three" }).click();
+  await kinds.getByRole("button", { name: /^Story/ }).click();
+  await box.fill("a man with a stiff knee sees a doctor");
+  await page.getByRole("button", { name: "Write it for me" }).click();
+  await expect(box).toHaveValue(/Doctor: How are the stairs/);
+  expect(asked[0]).toMatchObject({ kind: "story", idea: "a man with a stiff knee sees a doctor", length: 15 });
+  await expect(page.getByText("About 5 spoken words.")).toBeVisible();
+  // The script alone is enough to go on. Its places can be made too, side by side.
+  await expect(note).toHaveText("Chosen: The place in your script"); await expect(next(page)).toBeEnabled();
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/kinds.png`, fullPage: true });
+  await page.getByRole("button", { name: "Make it from my script" }).click();
+  await expect(page.locator(".scn-new.is-making")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^A small doctor/ })).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^A living room in the/ })).toBeVisible();
+  expect(pictures.map(p => p.idea)).toEqual(["A small doctor's office", "A living room in the morning"]);
+  const sent: { scenario: { more?: unknown[] }; choices: Record<string, unknown> }[] = [];
+  await page.route("**/api/bot/admin/studio/videos/prompt", r => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 500, json: { error: "x" } }); });
+  await next(page).click();
+  await expect(page.getByRole("group", { name: "Who says the script" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Write my prompt" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ choices: { kind: "story" }, scenario: { kind: "own", text: "A small doctor's office", more: [{ text: "A living room in the morning" }] } }); expect(sent[0]!.choices).not.toHaveProperty("places");
+  // A logo has no script and nobody in it.
+  await page.goto("/videos?step=scenario");
+  await kinds.getByRole("button", { name: /^Logo animation/ }).click();
+  await expect(box).toHaveCount(0); await expect(next(page)).toBeEnabled();
+  await next(page).click();
+  await expect(page.getByRole("group", { name: "Voice" })).toHaveCount(0); await expect(page.getByRole("group", { name: "Who is in it" })).toHaveCount(0);
+  for (const width of [390, 1440]) { await page.goto("/videos?step=scenario"); await page.setViewportSize({ width, height: 900 }); expect(await sidewaysScroll(page), `${width}`).toEqual([]); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/kinds-${width}.png`, fullPage: true }); }
+});
+
+test("the script is needed, goes into the prompt, and gets the time it takes", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
   const asked = await fakeWriter(page);
   await page.goto("/videos");
-  const box = page.getByRole("textbox", { name: "Your script" }), section = way(page, "Your script");
-  // A script alone is not a scenario, and a scenario needs no script.
+  const box = page.getByRole("textbox", { name: "Your script" }), section = page.locator(".scn-script");
   await box.fill("Kettle's on. You have two minutes. Bounce them.");
-  await expect(section).toContainText("8 words, about 4 seconds when spoken.");
-  await expect(next(page)).toBeDisabled();
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await expect(section).toContainText("About 8 spoken words. The video is 15 seconds.");
+  await pick(page, "Outdoors");
   await expect(next(page)).toBeEnabled();
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/script.png`, fullPage: true });
@@ -387,17 +430,18 @@ test("a script of their own goes with the scenario into the prompt, and is not n
   await expect(box).toHaveValue("Kettle's on. You have two minutes. Bounce them.");
   await writePrompt(page);
   expect(asked[0]).toMatchObject({ mode: "write", scenario: { kind: "scene", id: "deck" }, choices: { script: "Kettle's on. You have two minutes. Bounce them." } });
-  await expect(page.getByRole("list", { name: "Written from" })).toContainText("Your own script");
+  await expect(page.getByRole("list", { name: "Written from" })).toContainText("Your script");
   // A change asks for new words. The scenario can change under the same script.
   await page.goto("/videos?step=scenario");
   await box.fill(`${"word ".repeat(60)}`);
-  await expect(section).toContainText("60 words, about 24 seconds when spoken. Your video is 15 seconds, so it will be shortened.");
-  await page.getByRole("button", { name: /^Living room/ }).click();
+  await expect(section).toContainText("About 60 spoken words. The video is 30 seconds.");
+  await pick(page, "Living room");
   await page.goto("/videos?step=prompt");
-  await expect(page.locator(".pr .notice-brand")).toContainText("You changed the scenario, colour and script in step 1 after this was written.");
+  await expect(page.locator(".pr .notice-brand")).toContainText("You changed the scenario, colour, length and script in step 1 after this was written.");
   await page.goto("/videos?step=scenario");
   await box.fill("");
-  await expect(section).toContainText("your prompt is written from it");
+  await expect(section).toContainText("Type a few words about your idea");
+  // The words that were written stay usable.
   await expect(next(page)).toBeEnabled();
 });
 
@@ -414,6 +458,7 @@ test("a picture is read into words that can be changed", async ({ page }) => {
   await dialog.locator("input[type=file]").setInputFiles(PICTURE);
   await expect(dialog).toHaveCount(0);
   await expect(mine.getByRole("textbox")).toHaveValue(NOTE);
+  await page.locator("#scn-script").fill(SCRIPT);
   await expect(page.locator(".vs-note")).toHaveText("Chosen: Your picture");
   await mine.getByRole("button", { name: "Change picture" }).click();
   await dialog.getByRole("button", { name: "Use picture 1" }).click();
@@ -425,7 +470,7 @@ test("the choices are made already, follow the scenario, and are remembered", as
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await next(page).click();
   const group = (name: string) => page.getByRole("group", { name, exact: true }), note = page.locator(".vs-note"), go = page.getByRole("button", { name: "Write my prompt" });
   await expect(note).toHaveText("Outdoors. Red, Maya, 15 seconds, Reels and TikTok, warm female");
@@ -448,7 +493,7 @@ test("the choices are made already, follow the scenario, and are remembered", as
   await expect(note).toHaveText("Outdoors. Blue, a white rabbit, 30 seconds, Reels and TikTok, warm female");
   // A colour that was pressed stays when the scenario changes.
   await page.getByRole("button", { name: "Back" }).click();
-  await page.getByRole("button", { name: /^Living room/ }).click();
+  await pick(page, "Living room");
   await next(page).click();
   await expect(note).toContainText("Living room. Blue");
   const asked = await fakeWriter(page);
@@ -466,7 +511,7 @@ test("the prompt and script can be edited, added to, undone and written again", 
   await fakeApi(page, { batches: false, research: false });
   const asked = await fakeWriter(page);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   // Opening the step from a link writes nothing by itself.
   await page.goto("/videos?step=prompt");
   await expect(page.getByRole("button", { name: "Write my prompt" })).toBeVisible();
@@ -517,7 +562,8 @@ test("the prompt and script can be edited, added to, undone and written again", 
 
   // A line that is changed goes straight into its part: counted at once, and no longer shown as checked.
   await changePart(page, 2, p => p.replace("Start small", "one two three four five six seven eight nine"));
-  await expect(page.getByRole("list", { name: "Too long" })).toContainText("Middle paragraph 1: 9 spoken words, and 7 fit.");
+  // Nine words in three seconds are quick, and still fine.
+  await expect(page.getByRole("list", { name: "Too long" })).toHaveCount(0);
   await expect(checks).toContainText("Not checked since the last change.");
   await expect(summary(page)).toContainText("From before your last changes.");
   await expect(go).toBeEnabled();
@@ -553,7 +599,7 @@ test("a choice changed later keeps the person's words and says what no longer ma
   await fakeApi(page, { batches: false, research: false });
   const asked = await fakeWriter(page, [{ id: "length", ok: true, note: "" }, { id: "voice", ok: false, note: "Part 2 is pushy." }, { id: "claims", ok: null, note: "Not reviewed." }]);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await writePrompt(page);
   await expect(page.locator(".vs-note")).toHaveText("Ready, but one check needs a look");
   await expect(page.locator(".pr-checks")).toContainText("Middle paragraph 1 is pushy.");
@@ -578,7 +624,7 @@ test("six previews are made once, one can be marked and made again, and the rest
   await fakeWriter(page);
   const asked = await fakePreviews(page, [4]);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   const note = page.locator(".vs-note"), yes = page.getByRole("button", { name: /^Yes, approve/ }), image = (n: number) => page.getByRole("listitem", { name: new RegExp(`^Image ${n},`) });
@@ -588,7 +634,7 @@ test("six previews are made once, one can be marked and made again, and the rest
   // Refreshing the page finds the work again and starts nothing new.
   await page.reload();
   await expect(image(5).locator("img")).toBeVisible({ timeout: 40_000 });
-  await expect(note).toHaveText("Ready for your decision", { timeout: 10_000 });
+  await expect(note).toHaveText("Approve it to go on", { timeout: 10_000 });
   await expect(yes).toBeVisible();
   expect(asked).toHaveLength(1);
   expect(asked[0]).toMatchObject({ only: [1, 2, 3, 4, 5], keep: [], choices: { color: "red" }, scenario: { kind: "scene", id: "deck" } });
@@ -600,22 +646,21 @@ test("six previews are made once, one can be marked and made again, and the rest
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/previews-marked.png`, fullPage: true });
   await image(4).getByRole("button", { name: "Make it again" }).click();
-  await expect(note).toHaveText("Ready for your decision", { timeout: 20_000 });
+  await expect(note).toHaveText("Approve it to go on", { timeout: 20_000 });
   expect(asked[1]!.only).toEqual([4]);
   expect(asked[1]!.keep.map(k => k.n)).toEqual([1, 2, 3, 5]);
   await expect(image(4)).not.toContainText("One foot");
 
-  // A new picture is needed only for what can be seen.
+  // Another script makes all of them new, by itself on the way there, and the old ones leave the screen at once.
   await page.getByRole("button", { name: "Back" }).click();
   await changePart(page, 2, p => weSee("Another moment by the window.")(onScreen("New words")(p)));
-  await page.getByRole("button", { name: "Next: Previews" }).click();
-  await expect(page.locator(".pv .notice")).toContainText("image 2 no longer matches");
+  await page.getByRole("button", { name: "Show me 6 previews" }).click();
+  await expect(note).toHaveText("Making your previews");
+  await expect(image(5).locator("img")).toHaveCount(0);
   await expect(yes).toHaveCount(0);
   await expect(image(2)).toContainText("New words");
-  expect(asked).toHaveLength(2);
-  await page.getByRole("button", { name: "Make it again" }).click();
-  await expect(yes).toBeVisible({ timeout: 20_000 });
-  expect(asked[2]).toMatchObject({ only: [2], look: "A plain gray tee." });
+  await expect(yes).toBeVisible({ timeout: 40_000 });
+  expect(asked[2]).toMatchObject({ only: [1, 2, 3, 4, 5], keep: [], look: "A plain gray tee." });
   expect(asked[2]!.beats[1]!.shows).toBe("Another moment by the window.");
 });
 
@@ -633,7 +678,7 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   });
   await page.route("**/api/bot/admin/studio/videos/directions", r => { said.push(r.request().postDataJSON()); return r.fulfill({ json: { directions: [1, 2, 3].map(n => ({ title: `Way ${n}`, what: `We see something else first, number ${n}. Then it goes on another way.` })) } }); });
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   const note = page.locator(".vs-note"), yes = page.getByRole("button", { name: /^Yes, approve/ });
@@ -668,7 +713,7 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-no.png`, fullPage: true });
   await page.getByRole("button", { name: "Make 1 new preview" }).click();
   await expect(page.getByRole("heading", { level: 2 })).toBeFocused();
-  await expect(note).toHaveText("Ready for your decision", { timeout: 20_000 });
+  await expect(note).toHaveText("Approve it to go on", { timeout: 20_000 });
   expect(said[0]!.answers).toEqual({ wrong: ["light"], instead: ["warmer"], note: "like early evening", images: [2] });
   expect(asked[1]).toMatchObject({ only: [2], fix: "Not right: the light or mood. Wanted instead: warmer. like early evening" });
   expect(asked[1]!.keep.map(k => k.n)).toEqual([1, 3, 4, 5]);
@@ -689,7 +734,7 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-ways.png`, fullPage: true });
   await page.getByRole("button", { name: /^Way 2/ }).click();
-  await expect(note).toHaveText("Ready for your decision", { timeout: 40_000 });
+  await expect(note).toHaveText("Approve it to go on", { timeout: 40_000 });
   expect(wrote.at(-1)).toMatchObject({ mode: "write", direction: "Way 2. We see something else first, number 2. Then it goes on another way." });
   expect(asked[2]!.only).toEqual([1, 2, 3, 4, 5]);
   // A new way of telling it starts the count again.
@@ -706,7 +751,7 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-person.png`, fullPage: true });
   await go.click();
-  await expect(note).toHaveText("Ready for your decision", { timeout: 40_000 });
+  await expect(note).toHaveText("Approve it to go on", { timeout: 40_000 });
   expect(said[2]).toMatchObject({ choices: { who: { kind: "saved", id: "2" } }, answers: { instead: ["other"], images: [] } });
   expect(asked[3]).toMatchObject({ only: [1, 2, 3, 4, 5], keep: [], choices: { who: { kind: "saved", id: "2" } } });
   expect(asked[3]).not.toHaveProperty("fix");
@@ -720,7 +765,7 @@ test("a restarted server is explained, and what was finished stays", async ({ pa
   await fakeWriter(page);
   await fakePreviews(page);
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await writePrompt(page);
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
   await expect(page.getByRole("listitem", { name: /^Image 1,/ }).locator("img")).toBeVisible({ timeout: 15_000 });
@@ -735,11 +780,11 @@ test("the API really makes the previews, with the first one shown to the rest", 
   test.setTimeout(150_000);
   await signIn(page, "previewer");
   await page.goto("/videos/new");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await writePrompt(page);
   await changePart(page, 4, weSee("Waist down: an odd bounce."));
   await page.getByRole("button", { name: "Show me 6 previews" }).click();
-  await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 120_000 });
+  await expect(page.locator(".vs-note")).toHaveText("Approve it to go on", { timeout: 120_000 });
   await expect(page.locator(".pv-six img[alt]:not([alt=''])")).toHaveCount(5);
   // It was made once more, is still odd, and says so.
   await expect(page.getByRole("listitem", { name: /^Image 4,/ })).toContainText("One foot is off the mat.");
@@ -753,7 +798,7 @@ test("a server without prompt writing says so", async ({ page }) => {
   await fakeApi(page, { batches: false, research: false });
   await page.route("**/api/bot/admin/studio/videos/prompt", r => r.fulfill({ status: 404, json: { error: "Not found" } }));
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await page.goto("/videos?step=prompt");
   await page.getByRole("button", { name: "Write my prompt" }).click();
   await expect(page.locator(".pr").getByRole("alert")).toContainText("Writing prompts is not turned on for this server yet.");
@@ -764,7 +809,7 @@ test("the API really writes, updates and checks", async ({ page }) => {
   test.skip(!process.env.E2E_SANDBOX, "Only when E2E_SANDBOX names the API sandbox");
   await signIn(page);
   await page.goto("/videos/new");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await writePrompt(page);
   await expect(summary(page)).toContainText("a backyard deck in golden evening light");
   await expect(box(page)).toHaveValue(/^HOOK[^]*\nMIDDLE[^]*\nOUTRO[^]*On screen: Find your bounce/);
@@ -788,7 +833,7 @@ test("a new person is added to the list and chosen", async ({ page }) => {
     await r.fulfill({ status: 201, json: { avatar: { id: "9", name: "Nora", description: "x", image_url: "/brand/scenarios/cosy.webp" } } });
   });
   await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
+  await pick(page, "Outdoors");
   await next(page).click();
   await page.getByRole("button", { name: "New person" }).click();
   const dialog = page.getByRole("dialog", { name: "New person" }), create = dialog.getByRole("button", { name: "Create person" });
@@ -815,7 +860,7 @@ test("a picture that fails says so, and nothing is lost", async ({ page }) => {
   await expect(page.locator(".scn").getByRole("alert")).toContainText("The image service is busy.");
   await expect(plus(page)).toContainText("Create your own");
   await plus(page).click();
-  await expect(page.getByLabel("Describe your scenario")).toHaveValue("a mum rests");
+  await expect(page.getByLabel("Describe the place")).toHaveValue("a mum rests");
   await page.keyboard.press("Escape");
   await expect(next(page)).toBeDisabled();
 });
@@ -871,7 +916,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
     await fakeApi(page, { batches: false, research: true });
     await page.route("**/api/bot/admin/studio/research/latest", r => r.fulfill({ json: { active: null, run: null, failed: null, usual: { seconds: 300 }, ready: true, missing: [], brands: [] } }));
     await page.goto("/videos");
-    await page.getByRole("button", { name: /^Living room/ }).click();
+    await pick(page, "Living room");
     const sizes: number[] = [];
     await fakeQuote(page);
     for (const step of ["scenario", "choices", "prompt", "previews"]) {
@@ -880,7 +925,7 @@ for (const [width, height] of [[1440, 900], [1200, 800], [768, 1024], [390, 844]
         await fakePreviews(page, [2]);
         await page.goto("/videos?step=previews");
         await page.getByRole("button", { name: "Make my previews" }).click();
-        await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 40_000 });
+        await expect(page.locator(".vs-note")).toHaveText("Approve it to go on", { timeout: 40_000 });
       }
       await page.goto(`/videos?step=${step}`);
       if (step === "choices") { await page.getByText("More options").click(); await page.evaluate(() => window.scrollTo(0, 0)); }
@@ -929,7 +974,7 @@ test.describe("saved videos", () => {
     // Looking is not making: nothing reaches the list until something is chosen.
     await expect(page.locator(".vs-bar")).toContainText("Not saved yet");
     expect(await sql(page, "select id from studio_videos")).toHaveLength(0);
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
     await page.getByLabel("Video name").fill("Evening on the deck");
@@ -963,7 +1008,7 @@ test.describe("saved videos", () => {
     test.setTimeout(150_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
@@ -1001,7 +1046,7 @@ test.describe("saved videos", () => {
     test.setTimeout(240_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await writePrompt(page);
     // The sandbox's reviewer fails a video with this word in it, every time.
@@ -1087,7 +1132,7 @@ test.describe("saved videos", () => {
     test.setTimeout(240_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
@@ -1134,7 +1179,7 @@ test.describe("saved videos", () => {
     test.setTimeout(300_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
@@ -1255,14 +1300,14 @@ test.describe("saved videos", () => {
   test("two people on one video are asked, and neither loses their work", async ({ page, browser }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     const other = await (await browser.newContext()).newPage();
     await signIn(other, "colleague");
     await other.goto(page.url());
-    await other.getByRole("button", { name: /^Work break/ }).click();
+    await pick(other, "Work break");
     await saved(other);
-    await page.getByRole("button", { name: /^Living room/ }).click();
+    await pick(page, "Living room");
     const notice = page.locator(".vs-saved > .notice-bad");
     await expect(notice).toContainText("Somebody else changed this video.");
     expect(await accessibilityProblems(page, ".vs-saved")).toEqual([]);
@@ -1273,9 +1318,9 @@ test.describe("saved videos", () => {
     // The other way: take theirs.
     const mine = page.url();
     await other.goto(mine);
-    await other.getByRole("button", { name: /^Calm morning/ }).click();
+    await pick(other, "Calm morning");
     await saved(other);
-    await page.getByRole("button", { name: /^Cosy evening/ }).click();
+    await pick(page, "Cosy evening");
     await notice.getByRole("button", { name: "Load theirs" }).click();
     await expect(page.getByRole("button", { name: /^Calm morning/ })).toHaveAttribute("aria-pressed", "true");
     await saved(page);
@@ -1285,10 +1330,10 @@ test.describe("saved videos", () => {
   test("a change made while the server is away is kept, and sent when it is back", async ({ page }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await page.route("**/api/bot/admin/studio/videos/*", r => (r.request().method() === "PATCH" ? r.fulfill({ status: 500, json: { error: "Something went wrong." } }) : r.fallback()));
-    await page.getByRole("button", { name: /^Living room/ }).click();
+    await pick(page, "Living room");
     await expect(page.locator(".vs-bar [role=status]")).toContainText("Not saved");
     // Closing the page now loses nothing.
     await page.reload();
@@ -1302,21 +1347,21 @@ test.describe("saved videos", () => {
     test.setTimeout(150_000);
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Making your previews");
     await page.getByRole("link", { name: "All videos" }).click();
     await page.getByRole("link", { name: "New video" }).first().click();
-    await page.getByRole("button", { name: /^Living room/ }).click();
+    await pick(page, "Living room");
     await saved(page);
     await expect(page.locator(".vs-note")).toHaveText("Chosen: Living room");
     await page.getByRole("link", { name: "All videos" }).click();
     await page.getByRole("link", { name: "Outdoors" }).click();
     await expect(page.locator(".vs-bar")).toBeVisible();
     await page.goto(`${new URL(page.url()).pathname}?step=previews`);
-    await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 90_000 });
+    await expect(page.locator(".vs-note")).toHaveText("Approve it to go on", { timeout: 90_000 });
     await saved(page);
     expect(await sql(page, "select v.title, count(*)::int n from studio_video_previews p join studio_videos v on v.id = p.video_id where on_show group by 1")).toEqual([{ title: "Outdoors", n: 5 }]);
     expect(await sql(page, "select kind, sum(units)::int n from studio_video_spend group by 1 order by 1")).toEqual([{ kind: "pictures", n: 5 }, { kind: "words", n: 1 }]);
@@ -1325,7 +1370,7 @@ test.describe("saved videos", () => {
   test("the list renames, duplicates, archives, finds and deletes", async ({ page }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     await page.getByRole("link", { name: "All videos" }).click();
     const menu = async (name: string, item: string) => { await page.getByRole("button", { name: `More for ${name}` }).click(); await page.getByRole("menuitem", { name: item }).click(); };
@@ -1353,7 +1398,7 @@ test.describe("saved videos", () => {
     await fresh(page);
     await page.route("**/api/bot/admin/studio/options", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, features: { ...json.features, video_saving: false } } }); });
     await page.goto("/videos");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Making your previews");
@@ -1363,7 +1408,7 @@ test.describe("saved videos", () => {
     await page.getByRole("button", { name: "Save it" }).click();
     await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
     await page.goto(`${new URL(page.url()).pathname}?step=previews`);
-    await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 60_000 });
+    await expect(page.locator(".vs-note")).toHaveText("Approve it to go on", { timeout: 60_000 });
     await saved(page);
     // Exactly what the server finished, and paid for once.
     const [job] = await sql(page, "select result from studio_video_jobs") as { result: { shots: { url: string }[] } }[];
@@ -1376,7 +1421,7 @@ test.describe("saved videos", () => {
     // Made while saving was off, in this browser.
     await page.route("**/api/bot/admin/studio/options", async r => { const res = await r.fetch(), json = await res.json(); await r.fulfill({ response: res, json: { ...json, features: { ...json.features, video_saving: false } } }); });
     await page.goto("/videos");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await writePrompt(page);
     await page.unroute("**/api/bot/admin/studio/options");
     await page.evaluate(() => sessionStorage.clear());
@@ -1410,7 +1455,7 @@ test.describe("saved videos", () => {
   test("the whole card opens the video, and its menu does not", async ({ page }) => {
     await fresh(page);
     await page.goto("/videos/new");
-    await page.getByRole("button", { name: /^Outdoors/ }).click();
+    await pick(page, "Outdoors");
     await saved(page);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
@@ -1437,7 +1482,7 @@ test.describe("saved videos", () => {
       await page.goto(at);
       await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
       if (at === "/videos") await expect(page.getByLabel("Show", { exact: true })).toBeVisible();
-      if (at === "/videos/new") { await page.getByRole("button", { name: /^Outdoors/ }).click(); await saved(page); await page.evaluate(() => scrollTo(0, 0)); }
+      if (at === "/videos/new") { await pick(page, "Outdoors"); await saved(page); await page.evaluate(() => scrollTo(0, 0)); }
       await page.waitForTimeout(500);
       expect(await sidewaysScroll(page)).toEqual([]);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/saved-${at.length}-${width}.png` });

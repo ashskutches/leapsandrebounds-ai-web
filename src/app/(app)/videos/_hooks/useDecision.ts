@@ -96,4 +96,4 @@ export async function takeBack() {
   try { await del(`${path}/${key}/approval`); setApproval(key, null); work.set(key, { ...work.get(key), busy: "" }); }
   catch (err) { work.set(key, { ...work.get(key), busy: "", error: errorText(err, "The approval could not be taken back.") }); }
 }
-export const quotePath = (c: { length: number; voice: string; music: string }) => `${path}/quote?${new URLSearchParams({ length: String(c.length), voice: c.voice, music: c.music })}`;
+export const quotePath = (c: { length: number; voice: string; music: string; kind?: string }) => `${path}/quote?${new URLSearchParams({ length: String(c.length), voice: c.voice, music: c.music, ...(c.kind ? { kind: c.kind } : {}) })}`;

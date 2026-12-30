@@ -12,12 +12,12 @@ import { missing } from "../choices";
 import { colorOf, reach, scenarioMissing, scenarioName, summary } from "../draft";
 import { reachDecided } from "../decision";
 import { makingNote } from "../making";
-import { MADE, NUMBERS, notMade, previewsMissing } from "../previews";
+import { MADE, NUMBERS, notMade, outOfDate, previewsMissing } from "../previews";
 import { needsWriting, promptInput, promptMissing, versionOf } from "../prompt";
 import { STEPS, stepIndex } from "../steps";
 import { isChosen } from "../scenarios";
 import { useScenarios } from "../_hooks/useScenarios";
-import { useFollowOwnPicture } from "../_hooks/useOwnPicture";
+import { useFollowOwnPictures } from "../_hooks/useOwnPicture";
 import { startMaking, useMakingWork } from "../_hooks/useMaking";
 import { makePreviews, useFollowPreviews } from "../_hooks/usePreviewWork";
 import { askForPrompt, usePromptWork } from "../_hooks/usePromptWork";
@@ -80,9 +80,9 @@ export default function VideoStudio({ titled = false }: { /** The name of the pa
 
   const { busy } = usePromptWork(), making = useMakingWork();
   const input = people ? promptInput(draft, colorOf(draft), people) : null;
-  const toWrite = needsWriting(draft, input), toMake = notMade(draft).length === MADE && !draft.previews.job;
+  const toWrite = needsWriting(draft, input), /** None yet, or all of them are of an older script. */ toMake = !draft.previews.job && (notMade(draft).length === MADE || (!!input && outOfDate(draft, input).length === MADE));
   useFollowPreviews(draft.previews.job?.id);
-  useFollowOwnPicture(draft.ownJob?.id);
+  useFollowOwnPictures(draft.ownJob.map(j => j.id).join(" "));
   // Back and Next change what is under the button, so focus goes to the new step's heading.
   const walk = (index: number) => {
     moveFocus.current = true; open(index);
@@ -95,9 +95,9 @@ export default function VideoStudio({ titled = false }: { /** The name of the pa
   const look = versionOf(draft)?.checks.filter(c => c.ok === false).length ?? 0;
   const promptNote = busy ? "Working on the words" : promptMissing(draft) ?? (look ? `Ready, but ${look === 1 ? "one check needs" : `${look} checks need`} a look` : "Ready for the previews");
   const note = current === 0 ? scenarioMissing(draft) ?? `Chosen: ${chosen}` : current === 1 ? missing(draft.choices) ?? `${chosen}. ${summary(draft, people ?? [])}` : current === 2 ? promptNote
-    : current === PREVIEWS ? (busy ? "Working on the words" : null) ?? previewsMissing(draft, input) ?? (approval?.holds ? "Approved" : draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Ready for your decision") : current === VIDEO ? makingNote(making.card?.make) : current === EDIT ? "Every change is saved by itself" : "";
+    : current === PREVIEWS ? (busy ? "Working on the words" : null) ?? previewsMissing(draft, input) ?? (approval?.holds ? "Approved" : draft.previews.marks.length ? `${draft.previews.marks.length} marked` : "Approve it to go on") : current === VIDEO ? makingNote(making.card?.make) : current === EDIT ? "Every change is saved by itself" : "";
   // What is open here may still be held back by something on this step: words being written, or pictures that no longer match.
-  const held = (current === 2 && !!busy) || (current === PREVIEWS && (!!busy || !!previewsMissing(draft, input)));
+  const held = (current === 2 && !!busy) || (current === PREVIEWS && (!!busy || !!previewsMissing(draft, input) || !approval?.holds));
   const go = current === 1 && !toWrite ? "Next: Prompt" : current === 2 && !toMake ? "Next: Previews" : current === PREVIEWS && approval?.holds && !approval.started ? "Make my video" : undefined;
   return (
     <div className="vs">

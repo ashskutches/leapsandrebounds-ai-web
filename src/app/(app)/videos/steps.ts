@@ -19,7 +19,7 @@ export interface Step {
 }
 
 export const STEPS: readonly Step[] = [
-  { id: "scenario", label: "Scenario", blurb: "Pick a picture of what the video should show, or describe your own.", title: "Choose a scenario", intro: "You start with pictures, not a form. Pick one and carry on." },
+  { id: "scenario", label: "Scenario", blurb: "Choose the kind of video, write the script and pick a background.", title: "Your script and its scenario", intro: "The whole video is made from your script." },
   { id: "choices", label: "Choices", blurb: "Pick the rebounder, the colour, the person and the length.", title: "Pick the rebounder, colour and person", intro: "Everything is already chosen for you. Change only what you want.", go: "Write my prompt" },
   { id: "prompt", label: "Prompt", blurb: "Read the hook, the middle and the outro. Change anything you like.", title: "Review the prompt", intro: "The studio turns your choices into one prompt with a hook, a middle and an outro. You can change it, add to it, or ask for a new one.", go: "Show me 6 previews" },
   { id: "previews", label: "Previews", blurb: "See six images in the order of the video, then approve them or say what to change.", title: "See your previews and approve", intro: "Press an image if something is wrong with it." },
