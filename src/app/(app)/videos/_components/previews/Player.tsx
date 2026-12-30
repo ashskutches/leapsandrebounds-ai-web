@@ -1,7 +1,7 @@
 "use client";
 /**
- * The whole video in order, with the words on screen and the timing. In step 4 every part is its preview
- * with a slow move. In step 6 the finished clips take their places. No sound yet, and nothing is paid for.
+ * The whole video in order, with the words on screen and the timing. Step 5 shows it with the finished clips
+ * until there is one file. A part without a clip is its preview with a slow move. There is no sound.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
@@ -20,8 +20,8 @@ function move(camera: Beat["camera"], p: number): string {
 /** A finished clip, and the parts of the script it plays under. */
 export interface PlayerClip { covers: number[]; url: string }
 
-export default function Player({ beats, shots, color, shape, captions, clips = [], title = "Play the free preview", children }: {
-  beats: Beat[]; shots: (PreviewShot | null)[]; color: string; shape: string; captions: string; clips?: PlayerClip[]; title?: string; /** What it is, and what can be done with it. */ children?: ReactNode;
+export default function Player({ beats, shots, color, shape, captions, clips = [], title, children }: {
+  beats: Beat[]; shots: (PreviewShot | null)[]; color: string; shape: string; captions: string; clips?: PlayerClip[]; title: string; /** What it is, and what can be done with it. */ children: ReactNode;
 }) {
   const at = times(beats), total = at.at(-1)!.to;
   const [now, setNow] = useState(0);
@@ -72,7 +72,7 @@ export default function Player({ beats, shots, color, shape, captions, clips = [
       </div>
       <div className="pv-side">
         <h3>{title}</h3>
-        {children ?? <p>The six images play in order with the captions and timing. You can judge the story and the pace before any video is made. There is no sound yet.</p>}
+        {children}
         <div className="pv-controls">
           <button type="button" className="btn btn-primary" onClick={press}>{going ? <><Pause size={16} /> Pause</> : ended ? <><RotateCcw size={16} /> Play again</> : <><Play size={16} /> Play preview</>}</button>
           <span>{now.toFixed(1)} of {total} s</span>

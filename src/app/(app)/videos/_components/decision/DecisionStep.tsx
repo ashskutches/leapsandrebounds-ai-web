@@ -1,5 +1,5 @@
 "use client";
-/** Under the previews: yes at a price, or no and what to change. */
+/** Under the previews: yes with a model, or no and what to change. */
 import { useState } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import type { Avatar } from "../../../studio/lib";

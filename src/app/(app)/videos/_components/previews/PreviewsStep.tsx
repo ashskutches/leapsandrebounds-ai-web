@@ -7,11 +7,10 @@ import { Photo } from "../../../studio/_components/workspace/bits";
 import { PhotoViewer } from "../../../studio/_components/workspace/stage";
 import { colorOf, type VideoDraft } from "../../draft";
 import { MADE, NUMBERS, notMade, outOfDate, toggleMark, type ShotState } from "../../previews";
-import { promptInput, times, versionOf } from "../../prompt";
+import { promptInput, versionOf } from "../../prompt";
 import { makePreviews, stopPreviews, usePreviewWork } from "../../_hooks/usePreviewWork";
 import { changeDraft } from "../../_hooks/useVideoDraft";
 import EndCard from "./EndCard";
-import Player from "./Player";
 
 const DOING: Partial<Record<ShotState, string>> = { waiting: "Waiting", making: "Being made", checking: "Being checked", again: "Making it once more" };
 const list = (ns: number[]) => (ns.length < 2 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}`);
@@ -25,7 +24,7 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
   const running = !!p.job, none = notMade(draft), old = input && !running ? outOfDate(draft, input) : [];
   const doing = (n: number) => (running ? job?.shots.find(s => s.n === n && s.state !== "ready") ?? (p.job!.keys[n] && !job ? { state: "waiting" as const, note: "" } : undefined) : job?.shots.find(s => s.n === n && s.state === "failed"));
   const make = (only: readonly number[]) => { if (people) void makePreviews(only, people); };
-  const at = times(v.beats), color = colorOf(draft), { shape } = draft.choices, asked = Object.keys(p.job?.keys ?? {}).length;
+  const color = colorOf(draft), { shape } = draft.choices, asked = Object.keys(p.job?.keys ?? {}).length;
   const finished = running && job ? job.shots.filter(s => p.job!.keys[s.n] && (s.state === "ready" || s.state === "failed" || s.state === "checking")).length : 0;
   const shown = none.length < MADE || running;
 
@@ -34,14 +33,14 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
       {error && <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
       {!shown && (
         <div className="empty pr-none">
-          <p>Five images are made from your script, with the same person and room in each. The sixth is your end card.</p>
+          <p>See your video as six images before it is made.</p>
           <button type="button" className="btn btn-primary" onClick={() => make(NUMBERS)} disabled={!people}><ImagePlus size={16} /> Make my previews</button>
         </div>
       )}
       {running && (
         <div className="notice notice-brand" role="status">
           <Loader2 size={16} className="spin" />
-          <span>{job?.status === "stopped" ? "Stopping. A picture that was already ordered is still finished." : `Making your previews: ${finished} of ${asked} made. The first one sets the person and the room, so it comes alone. This takes a few minutes, and you can close the page.`}</span>
+          <span>{job?.status === "stopped" ? "Stopping. A picture that was already ordered is still finished." : `Making your previews: ${finished} of ${asked} made. This takes a few minutes, and you can close the page.`}</span>
           {job?.status !== "stopped" && <button type="button" className="btn btn-sm" onClick={() => void stopPreviews()}>Stop</button>}
         </div>
       )}
@@ -53,10 +52,6 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
         </div>
       )}
       {shown && <>
-        <div className="pv-head">
-          <h3>Is this the right direction?</h3>
-          <p>The video starts from image 1, and the others show where the story goes. Press an image to mark it if something is wrong with it.</p>
-        </div>
         <ol className="pv-six" data-tall={shape === "9:16" || undefined} style={{ "--shape": shape.replace(":", " / ") } as CSSProperties}>
           {v.beats.map((b, i) => {
             const n = i + 1, end = n > MADE, shot = p.shots[i], busy = end ? undefined : doing(n), marked = p.marks.includes(n), has = end || !!shot;
@@ -74,7 +69,6 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
                 </div>
                 <strong>{n}. {b.name}</strong>
                 <span>{b.caption || "No words on screen"}</span>
-                <small>{at[i]!.from} to {at[i]!.to} s</small>
                 {!end && shot && !busy && (shot.ok === false ? <p className="pv-note"><AlertCircle size={13} /> {shot.note || "Look at this one closely."}</p> : shot.ok === null ? <p className="pv-note is-open">Not reviewed. Look at it closely.</p> : null)}
                 {busy?.state === "failed" && <p className="pv-note"><AlertCircle size={13} /> {busy.note || "This picture could not be made."}</p>}
                 {!end && !running && shot?.ok === false && !old.includes(n) && <button type="button" className="link" onClick={() => make([n])} disabled={!people}><RefreshCw size={13} /> Make it again</button>}
@@ -83,10 +77,7 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
           })}
         </ol>
         {!running && p.together.ok === false && <div className="notice"><AlertCircle size={16} /><span><strong>All together:</strong> {p.together.note}</span></div>}
-        <div className="pv-below">
-          {!running && !none.length && !old.length && children}
-          {none.length < MADE && <Player beats={v.beats} shots={p.shots} color={color} shape={shape} captions={draft.choices.captions} />}
-        </div>
+        {!running && !none.length && !old.length && <div className="pv-below">{children}</div>}
       </>}
       {zoom && <PhotoViewer url={zoom} alt="Preview" onClose={() => setZoom(null)} />}
     </div>

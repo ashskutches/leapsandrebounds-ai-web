@@ -195,7 +195,7 @@
 .pr { display: grid; gap: var(--s-4); }
 .pr h3 { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; font-size: var(--text-md); font-weight: 700; }
 .pr h3 small { color: var(--ink-3); font-size: var(--text-xs); font-weight: 500; }
-.pr-from, .pr-checks ul { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.pr-from { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
 .pr-from .badge::first-letter { text-transform: uppercase; }
 .pr-from .badge { display: inline-block; }
 .pr .notice { flex-wrap: wrap; align-items: center; }
@@ -225,7 +225,8 @@
 .pr-sum p { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; }
 .pr-sum small { color: var(--ink-3); font-size: var(--text-xs); }
 .pr-checks { display: grid; gap: var(--s-2); }
-.pr-checks p { color: var(--ink-2); font-size: var(--text-sm); }
+.pr-checks p, .pr-checks small { color: var(--ink-2); font-size: var(--text-sm); }
+.pr-checks p svg { vertical-align: -2px; color: var(--warn); }
 
 /* ── step 4: the previews ───────────────────────────────────────────────── */
 .pv { display: grid; gap: var(--s-4); }
@@ -234,19 +235,14 @@
 .pv .notice > .btn { background: var(--surface); }
 .pv .notice > .btn-primary { background: var(--ink); color: var(--on-ink); }
 .pv h3 { font-size: var(--text-md); font-weight: 700; }
-.pv-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); margin-bottom: calc(-1 * var(--s-1)); }
-.pv-head p, .pv-side > p { color: var(--ink-2); font-size: var(--text-sm); }
+.pv-side > p { color: var(--ink-2); font-size: var(--text-sm); }
 .pv-six { display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
 .pv-six[data-tall] { grid-template-columns: repeat(6, minmax(0, 148px)); justify-content: space-between; gap: var(--s-3); }
 /* The yes or no, with the free preview next to it. */
 .pv-below { display: grid; gap: var(--s-6); align-items: start; padding-top: var(--s-4); border-top: 1px solid var(--line); }
-.pv-below:has(> .dc):has(> .pv-play) { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-.pv-below > .pv-play { padding-top: 0; border-top: 0; }
-.pv-below:has(> .dc) > .pv-play { padding-left: var(--s-6); border-left: 1px solid var(--line); }
 .pv-six > li { display: grid; gap: 2px; align-content: start; min-width: 0; font-size: var(--text-xs); }
 .pv-six > li > strong { margin-top: var(--s-2); font-size: var(--text-sm); }
 .pv-six > li > span { color: var(--ink-2); }
-.pv-six > li > small { color: var(--ink-3); font-size: inherit; }
 .pv-six > li > .link { justify-self: start; font-size: var(--text-xs); }
 .pv-pic { position: relative; }
 .pv-pic > .skeleton, .pv-none, .pv-img { display: block; width: 100%; aspect-ratio: var(--shape); border-radius: var(--r-lg); overflow: hidden; }
@@ -260,7 +256,7 @@
 .pv-mark:focus-visible { box-shadow: var(--focus); }
 .pv-flag, .pv-doing { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font-size: 0.6875rem; font-weight: 700; pointer-events: none; }
 .pv-flag { bottom: auto; top: 8px; background: var(--bad); color: var(--on-ink); }
-.pv-flag.is-new { background: var(--ok); }
+.pv-flag.is-new { background: var(--ink); }
 .pv-zoom { position: absolute; right: 6px; bottom: 6px; width: 32px; height: 32px; background: var(--surface); box-shadow: var(--shadow-1); }
 .pv-note { margin-top: 4px; color: var(--warn); line-height: 1.45; }
 .pv-note svg { vertical-align: -2px; }
@@ -299,14 +295,7 @@
 .dc-models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
 .dc-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
 .dc-ways .tile span { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; }
-.dc-price { display: grid; gap: 4px; margin: 0; padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-lg); font-size: var(--text-sm); }
-.dc-price.skeleton { height: 180px; }
-.dc-price > div { display: flex; justify-content: space-between; gap: var(--s-4); }
-.dc-price dt { color: var(--ink-2); }
-.dc-price dd { margin: 0; font-variant-numeric: tabular-nums; }
-.dc-price .is-sum { font-weight: 700; }
-.dc-price .is-sum dt { color: var(--ink); }
-.dc-price div:not(.is-sum) + .is-sum { padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.dc-wait-models { height: 74px; }
 .dc-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
 .dc-wait { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--ink-2); font-size: var(--text-sm); }
 
@@ -360,8 +349,6 @@
 @container vs (max-width: 799px) {
   .vs-steps > li:not(.is-current) strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .scn-ways { grid-template-columns: minmax(0, 1fr); }
-  .pv-below:has(> .dc):has(> .pv-play) { grid-template-columns: minmax(0, 1fr); }
-  .pv-below:has(> .dc) > .pv-play { padding: var(--s-4) 0 0; border-left: 0; border-top: 1px solid var(--line); }
   .pv-six[data-tall] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pv-play { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .pr-top, .dc-ways { grid-template-columns: minmax(0, 1fr); }

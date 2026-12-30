@@ -432,9 +432,10 @@ test("the prompt and script can be edited, added to, undone and written again", 
   expect(asked).toHaveLength(0);
   await writePrompt(page);
   const text = box(page), note = page.locator(".vs-note"), go = page.getByRole("button", { name: "Show me 6 previews" });
-  const checks = page.getByRole("list", { name: "Quick checks" }), first = await text.inputValue();
+  const checks = page.getByRole("region", { name: "Quick checks" }), first = await text.inputValue();
   await expect(note).toHaveText("Ready for the previews");
-  await expect(checks).not.toContainText("not checked");
+  // Checks that passed say nothing.
+  await expect(checks).toHaveCount(0);
   // One text in three parts, and a short summary beside it.
   expect(first.match(/^(HOOK|MIDDLE|OUTRO), .*$/gm)).toEqual(["HOOK, 0 to 3 seconds", "MIDDLE, 3 to 13 seconds", "OUTRO, 13 to 15 seconds"]);
   for (let n = 1; n <= 5; n++) expect(first).toContain(`Picture ${n} of answer 1.`);
@@ -476,11 +477,11 @@ test("the prompt and script can be edited, added to, undone and written again", 
   // A line that is changed goes straight into its part: counted at once, and no longer shown as checked.
   await changePart(page, 2, p => p.replace("Start small", "one two three four five six seven eight nine"));
   await expect(page.getByRole("list", { name: "Too long" })).toContainText("Middle paragraph 1: 9 spoken words, and 7 fit.");
-  await expect(checks).toContainText("Fits the seconds: not checked");
+  await expect(checks).toContainText("Not checked since the last change.");
   await expect(summary(page)).toContainText("From before your last changes.");
   await expect(go).toBeEnabled();
   await page.getByRole("button", { name: "Check the words" }).click();
-  await expect(checks).not.toContainText("not checked");
+  await expect(checks).toHaveCount(0);
   expect((asked[2] as { beats: { says: string }[] }).beats.map(b => b.says)).toEqual(["Start small", "one two three four five six seven eight nine", "Start small", "Start small", "Start small", "Start small"]);
   await expect(summary(page)).toContainText("Summary number 3");
   await expect(summary(page)).not.toContainText("From before");
@@ -515,7 +516,7 @@ test("a choice changed later keeps the person's words and says what no longer ma
   await writePrompt(page);
   await expect(page.locator(".vs-note")).toHaveText("Ready, but one check needs a look");
   await expect(page.locator(".pr-checks")).toContainText("Middle paragraph 1 is pushy.");
-  await expect(page.locator(".pr-checks")).toContainText("No unsupported claims: not checked");
+  await expect(page.locator(".pr-checks")).toContainText("Not checked since the last change.");
 
   await changePart(page, 2, weSee("My own words."));
   await page.getByRole("button", { name: "Back" }).click();
@@ -597,9 +598,14 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   const note = page.locator(".vs-note"), yes = page.getByRole("button", { name: /^Yes, approve/ });
   await expect(yes).toBeVisible({ timeout: 40_000 });
   await page.getByRole("button", { name: "Something is wrong with image 2" }).click();
-  await expect(page.locator(".dc-price")).toContainText("Never more than$4.50");
+  // A label and the model, and no price, no player and no green anywhere.
+  await expect(page.getByRole("group", { name: "How it is made" }).getByRole("button")).toHaveText(["Best qualityKling 4.5", "Lower costKling 3.0 Pro"]);
   await page.getByRole("button", { name: /^Lower cost/ }).click();
-  await expect(page.locator(".dc-price")).toContainText("Never more than$2.10");
+  await expect(page.getByRole("button", { name: /^Lower cost/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".vs")).not.toContainText("$");
+  await expect(page.locator(".pv-play, .vs .badge-ok, .vs .notice-ok")).toHaveCount(0);
+  const card = (await page.locator(".pv-six .pv-end").boundingBox())!, photo = (await page.locator(".pv-six .pv-end-photo").boundingBox())!;
+  expect(photo.width).toBeGreaterThan(card.width * 0.7);
   // Without saving there is nowhere to keep an approval, and the video step stays shut.
   await expect(yes).toBeDisabled();
   await expect(page.getByRole("button", { name: "Next: Video" })).toBeDisabled();
@@ -664,37 +670,6 @@ test("a no asks three questions, a second one gets three other ways, and only wh
   expect(asked[3]).toMatchObject({ only: [1, 2, 3, 4, 5], keep: [], choices: { who: { kind: "saved", id: "2" } } });
   expect(asked[3]).not.toHaveProperty("fix");
   await expect(page.locator(".pv-flag.is-new")).toHaveCount(5);
-});
-
-test("the free preview plays through and can be moved by hand", async ({ page }) => {
-  test.setTimeout(120_000);
-  await signIn(page);
-  await fakeApi(page, { batches: false, research: false });
-  await fakeWriter(page);
-  await fakePreviews(page);
-  await page.goto("/videos");
-  await page.getByRole("button", { name: /^Outdoors/ }).click();
-  await writePrompt(page);
-  await page.getByRole("button", { name: "Show me 6 previews" }).click();
-  await expect(page.locator(".vs-note")).toHaveText("Ready for your decision", { timeout: 40_000 });
-  const bar = page.getByRole("slider", { name: "Move through the preview" }), side = page.locator(".pv-side");
-  // Tall like the video, and large enough to judge; the end card fills its picture.
-  const screen = (await page.locator(".pv-screen").boundingBox())!;
-  expect(screen.height).toBeGreaterThan(400);
-  expect(screen.width / screen.height).toBeCloseTo(9 / 16, 1);
-  const card = (await page.locator(".pv-six .pv-end").boundingBox())!, photo = (await page.locator(".pv-six .pv-end-photo").boundingBox())!;
-  expect(photo.width).toBeGreaterThan(card.width * 0.7);
-  await page.getByRole("button", { name: "Play preview" }).click();
-  await expect(side).toContainText("Part 2", { timeout: 6_000 });
-  await page.getByRole("button", { name: "Pause" }).click();
-  const at = await bar.inputValue();
-  await page.waitForTimeout(400);
-  expect(await bar.inputValue()).toBe(at);
-  await bar.fill("14");
-  await expect(side).toContainText("Part 6");
-  await expect(page.locator(".pv-screen .pv-layer[data-on] .pv-end")).toBeVisible();
-  await page.getByRole("button", { name: "Play preview" }).click();
-  await expect(page.getByRole("button", { name: "Play again" })).toBeVisible({ timeout: 5_000 });
 });
 
 test("a restarted server is explained, and what was finished stays", async ({ page }) => {
@@ -951,11 +926,10 @@ test.describe("saved videos", () => {
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
-    const yes = page.getByRole("button", { name: /^Yes, approve up to \$/ }), closed = page.getByRole("button", { name: "Next: Video" }), video = page.getByRole("button", { name: "Make my video" });
+    await expect(page.getByRole("button", { name: "Yes, approve" })).toBeEnabled({ timeout: 90_000 });
+    const yes = page.getByRole("button", { name: "Yes, approve" }), closed = page.getByRole("button", { name: "Next: Video" }), video = page.getByRole("button", { name: "Make my video" });
     await expect(closed).toBeDisabled();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/decision-price.png`, fullPage: true });
-    await expect(page.locator(".dc-ask")).toContainText(/This video has used about \$0\.\d\d so far/);
     await yes.click();
     await expect(page.locator(".dc-ask")).toContainText("Approved by saver");
     await expect(video).toBeEnabled();
@@ -992,9 +966,9 @@ test.describe("saved videos", () => {
     // The sandbox's reviewer fails a video with this word in it, every time.
     await changePart(page, 5, weSee("Chest up: a wobbly smile."));
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
-    await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
-    await expect(page.locator(".dc-ask")).toContainText("Nothing is made or paid for until you press Make my video.");
+    await expect(page.getByRole("button", { name: "Yes, approve" })).toBeEnabled({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Yes, approve" }).click();
+    await expect(page.locator(".dc-ask")).toContainText("Approved by");
     expect(await sql(page, "select id from studio_video_makes")).toEqual([]);
     await page.getByRole("button", { name: "Make my video" }).click();
     await expect(page).toHaveURL(/step=video/);
@@ -1082,8 +1056,8 @@ test.describe("saved videos", () => {
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
-    await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
+    await expect(page.getByRole("button", { name: "Yes, approve" })).toBeEnabled({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Yes, approve" }).click();
     await page.getByRole("button", { name: "Make my video" }).click();
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Stopped", { timeout: 40_000 });
@@ -1115,7 +1089,7 @@ test.describe("saved videos", () => {
     await page.goto(page.url().replace("step=prompt", "step=video"));
     await expect(page.locator(".mk")).toContainText("Something was changed after this video was approved");
     await page.getByRole("button", { name: "Open Previews" }).click();
-    await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
+    await page.getByRole("button", { name: "Yes, approve" }).click();
     await page.getByRole("button", { name: "Make my video" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 30_000 });
     expect(await asked()).toBe(total);
@@ -1129,8 +1103,8 @@ test.describe("saved videos", () => {
     await saved(page);
     await writePrompt(page);
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
-    await expect(page.getByRole("button", { name: /^Yes, approve up to/ })).toBeEnabled({ timeout: 90_000 });
-    await page.getByRole("button", { name: /^Yes, approve up to/ }).click();
+    await expect(page.getByRole("button", { name: "Yes, approve" })).toBeEnabled({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Yes, approve" }).click();
     await page.getByRole("button", { name: "Make my video" }).click();
     const on = page.getByRole("button", { name: "Next: Edit" });
     await expect(on).toBeDisabled();
