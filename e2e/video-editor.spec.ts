@@ -143,3 +143,46 @@ test("the page is told what to save and export, and a save that fails can be tri
   await press(page, "Export");
   await expect.poll(async () => (await heard()).at(-1)).toBe("try-export");
 });
+
+test("the video is cropped freely from any side, after a shape is chosen on the left", async ({ page }) => {
+  await open(page);
+  const frame = page.locator(".ve-frame"), ratio = async (l = frame) => { const b = (await l.boundingBox())!; return b.width / b.height; };
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Settings" }).getByRole("button")).toHaveCount(0); // no shape on the right
+  await page.getByRole("tab", { name: "Crop" }).click();
+  const shapes = page.getByRole("group", { name: "Shape" }), box = page.locator(".ve-crop");
+  await expect(shapes.getByRole("button")).toHaveCount(9);
+  for (const f of await shapes.getByRole("button").allTextContents()) { await shapes.getByRole("button", { name: f, exact: true }).click(); const [a, b] = f.split(":").map(Number); expect(Math.abs(await ratio() / (a! / b!) - 1)).toBeLessThan(0.02); }
+  await shapes.getByRole("button", { name: "4:5", exact: true }).click();
+
+  // Each side on its own, a corner, and the box itself.
+  const whole = (await frame.boundingBox())!, pull = async (name: string, dx: number, dy: number) => { const h = (await page.getByRole("button", { name, exact: true }).boundingBox())!; await drag(page, { x: h.x + h.width / 2, y: h.y + h.height / 2 }, dx, dy); };
+  const is = async (x: number, y: number, w: number, h: number) => { const b = (await box.boundingBox())!; [b.x - whole.x - x, b.y - whole.y - y, b.width - w, b.height - h].forEach(n => expect(Math.abs(n)).toBeLessThan(2)); };
+  await pull("Right side", -60, 30); await is(0, 0, whole.width - 60, whole.height);
+  await pull("Top side", 30, 40); await is(0, 40, whole.width - 60, whole.height - 40);
+  await pull("Bottom left corner", 20, -50); await is(20, 40, whole.width - 80, whole.height - 90);
+  await pull("Move the crop", 500, 10); await is(80, 50, whole.width - 80, whole.height - 90);
+  await expect(page.getByText("Custom, from 4:5")).toBeVisible();
+  await shot(page, "crop");
+  expect(await accessibilityProblems(page, ".ve")).toEqual([]);
+  await press(page, "Undo"); await is(20, 40, whole.width - 80, whole.height - 90);
+  await page.getByRole("button", { name: "Left side" }).press("ArrowRight"); await is(20 + whole.width / 100, 40, whole.width - 80 - whole.width / 100, whole.height - 90);
+
+  // Done shows only what is kept, and the words are placed in it.
+  const kept = await ratio(box);
+  await press(page, "Done");
+  await expect(box).toHaveCount(0);
+  expect(Math.abs(await ratio() / kept - 1)).toBeLessThan(0.02);
+  await page.getByRole("tab", { name: "Text" }).click();
+  await page.getByRole("button", { name: "Title" }).click();
+  const f = (await frame.boundingBox())!, t = (await page.locator(".ve-words").boundingBox())!;
+  expect(Math.abs((t.y + t.height / 2 - f.y) / f.height - 0.3)).toBeLessThan(0.02);
+  await shot(page, "cropped");
+
+  await page.getByRole("tab", { name: "Crop" }).click();
+  await press(page, "Reset");
+  await expect(shapes.getByRole("button", { name: "4:5", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await sidewaysScroll(page)).toEqual([]);
+  await shot(page, "crop-phone");
+});

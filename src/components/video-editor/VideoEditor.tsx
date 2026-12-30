@@ -35,7 +35,7 @@ const words = (e: unknown, other: string) => (e instanceof Error && e.message ? 
 
 export default function VideoEditor({ media = NONE, project: first, onSave, onUpload, onExport, exportName = "Export" }: VideoEditorProps) {
   const { project, change, undo, redo, canUndo, canRedo } = useProject(() => first ?? newProject());
-  const [clock] = useState(() => new Clock()), [chosen, choose] = useState<string | null>(null), [zoom, setZoom] = useState(0), [guide, setGuide] = useState(false);
+  const [clock] = useState(() => new Clock()), [chosen, choose] = useState<string | null>(null), [zoom, setZoom] = useState(0), [guide, setGuide] = useState(false), [cropping, setCropping] = useState(false);
   const [added, setAdded] = useState<Media[]>(NONE), [read, setRead] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(0), [exporting, setExporting] = useState(false), [error, setError] = useState("");
   const saving = useSaving(project, onSave), total = totalOf(project);
@@ -45,7 +45,7 @@ export default function VideoEditor({ media = NONE, project: first, onSave, onUp
   const root = useRef<HTMLDivElement>(null), touched = canUndo || canRedo;
   useEffect(() => { const el = document.activeElement; if (touched && (!el || el === document.body || (el as HTMLButtonElement).disabled)) root.current?.focus({ preventScroll: true }); }, [project, touched]);
   const item = find(project, chosen)?.item ?? null;
-  const editor = useMemo<Editor>(() => ({ project, total, clock, media: files, chosen: item?.id ?? null, choose, change, guide, setGuide }), [project, total, clock, files, item?.id, change, guide]);
+  const editor = useMemo<Editor>(() => ({ project, total, clock, media: files, chosen: item?.id ?? null, choose, change, cropping, setCropping, guide, setGuide }), [project, total, clock, files, item?.id, change, cropping, guide]);
 
   const add = async (m: Media, as: "voice" | "music" = "music") => {
     setError("");
@@ -84,7 +84,7 @@ export default function VideoEditor({ media = NONE, project: first, onSave, onUp
     if (el.closest("textarea, select, input")) return;
     if (k === " " && el.closest("button:not(.ve-item, .ve-words), [role=tab]")) return;
     const run = mod ? (k === "z" ? (e.shiftKey ? redo : undo) : k === "y" ? redo : k === "d" ? copy : null)
-      : e.altKey ? null : k === " " ? () => clock.toggle() : k === "s" ? cut : k === "delete" || k === "backspace" ? drop : k === "escape" ? () => choose(null)
+      : e.altKey ? null : k === " " ? () => clock.toggle() : k === "s" ? cut : k === "delete" || k === "backspace" ? drop : k === "escape" ? () => (cropping ? setCropping(false) : choose(null))
       : k === "arrowleft" || k === "arrowright" ? () => { clock.pause(); clock.seek(clock.get().time + (k === "arrowleft" ? -1 : 1) * (e.shiftKey ? 1 : 1 / FPS)); } : k === "home" ? () => clock.seek(0) : k === "end" ? () => clock.seek(total) : null;
     if (run) { e.preventDefault(); run(); }
   };

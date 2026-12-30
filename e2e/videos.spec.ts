@@ -1119,6 +1119,12 @@ test.describe("saved videos", () => {
     await page.getByLabel("Length").fill("12"); await page.keyboard.press("Enter");
     await expect(time).toContainText("/ 0:14.0");
     await page.getByLabel(/^Nearer/).fill("1.5");
+    // Cropped from two sides, to a shape of its own. The file is compared with it below.
+    await page.getByRole("tab", { name: "Crop" }).click();
+    await page.getByRole("button", { name: "Right side" }).focus(); for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowLeft");
+    await page.getByRole("button", { name: "Top side" }).focus(); for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowDown");
+    await expect(page.getByText("Custom, from 9:16")).toBeVisible();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page.locator(".ve-saved")).toHaveText("Saved", { timeout: 10_000 });
     expect((await sql(page, "select version > 0 ok, updated_by from studio_video_edits"))[0]).toEqual({ ok: true, updated_by: "saver" });
     await page.waitForTimeout(500);

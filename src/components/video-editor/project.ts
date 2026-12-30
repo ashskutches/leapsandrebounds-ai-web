@@ -9,7 +9,10 @@
  * at its own time, and two things on one track never overlap.
  */
 
-export type Format = "9:16" | "1:1" | "16:9";
+export const FORMATS = ["9:16", "2:3", "3:4", "4:5", "1:1", "4:3", "3:2", "16:9", "21:9"] as const;
+export type Format = (typeof FORMATS)[number];
+/** The part of the whole frame that is kept, of any shape: its left top corner and its size, as parts of the frame. */
+export interface Crop { x: number; y: number; w: number; h: number }
 export type MediaKind = "video" | "image" | "audio";
 /** A file the project can use. The project keeps only its id, so an address that expires can be replaced. */
 export interface Media { id: string; kind: MediaKind; name: string; url: string; /** Not needed for an image. Read from the file when it is missing. */ seconds?: number }
@@ -19,7 +22,7 @@ export interface Clip { id: string; source: string; start: number; in: number; o
   /** Which part of the picture is shown, and how near. The middle, as it is, when left out. */ zoom?: number; x?: number; y?: number; /** A slow move over an image, as a camera would make it. */ move?: Motion }
 export type Motion = "still" | "push_in" | "follow";
 export interface Sound { id: string; source: string; start: number; in: number; out: number; volume: number; fadeIn: number; fadeOut: number; /** Quieter while a voice speaks. */ duck: boolean }
-/** `x` and `y` are the middle of the words, and `size` the letter height, as parts of the frame (its shorter side for `size`). */
+/** `x` and `y` are the middle of the words, and `size` the letter height, as parts of the frame that is seen, after the crop (its shorter side for `size`). */
 export interface Words { id: string; start: number; end: number; text: string; look: Look; x: number; y: number; size: number; color: string;
   /** With `word`: when each word lights up, in seconds after `start`, so it follows the voice. Spread evenly when left out. */ times?: number[] }
 /** With `word` each word lights up when its turn comes. */
@@ -30,7 +33,7 @@ export type Track =
   | { id: string; kind: "video"; items: Clip[] }
   | { id: string; kind: "text"; items: Words[] }
   | { id: string; kind: "voice" | "music"; items: Sound[] };
-export interface Project { version: 2; format: Format; fps: 30; tracks: Track[] }
+export interface Project { version: 2; format: Format; /** All of the frame when left out. */ crop?: Crop; fps: 30; tracks: Track[] }
 
 export const FPS = 30;
 /** The shortest a thing can be, so it can still be seen and picked up. */
@@ -204,6 +207,33 @@ export function duplicate(p: Project, id: string, copyId = newId()): Project {
   if (at.track.kind === "video") return swap(p, id, x => [x, { ...x, id: copyId }]);
   const length = lengthOf(at.item), start = place(at.track.items, endOf(at.item), length);
   return withItems(p, at.track.id, [...at.track.items, (isWords(at.item) ? { ...at.item, id: copyId, start, end: start + length } : { ...at.item, id: copyId, start })]);
+}
+
+// ── The shape of the video ───────────────────────────────────────────────────
+
+/** A side of the crop is never less than this part of the frame, so it can still be picked up. */
+export const LEAST_CROP = 0.2;
+export const WHOLE: Crop = { x: 0, y: 0, w: 1, h: 1 };
+/** Another shape is the whole of its frame again. */
+export const setFormat = (p: Project, format: Format): Project => (p.format === format && !p.crop ? p : { ...p, format, crop: undefined });
+/** All of the frame is no crop. */
+export function setCrop(p: Project, c: Crop): Project {
+  const all = c.w > 0.999 && c.h > 0.999;
+  return all && !p.crop ? p : { ...p, crop: all ? undefined : c };
+}
+/** Which sides are pulled: "n", "se" and so on. Without any, the whole box is moved. */
+export type Side = "" | "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
+/** The crop after a pull, each side on its own and none past the frame. */
+export function pullCrop(c: Crop, side: Side, dx: number, dy: number): Crop {
+  if (!side) return { ...c, x: clamp(c.x + dx, 0, 1 - c.w), y: clamp(c.y + dy, 0, 1 - c.h) };
+  const right = c.x + c.w, bottom = c.y + c.h;
+  const x = side.includes("w") ? clamp(c.x + dx, 0, right - LEAST_CROP) : c.x, y = side.includes("n") ? clamp(c.y + dy, 0, bottom - LEAST_CROP) : c.y;
+  return { x, y, w: (side.includes("e") ? clamp(right + dx, c.x + LEAST_CROP, 1) : right) - x, h: (side.includes("s") ? clamp(bottom + dy, c.y + LEAST_CROP, 1) : bottom) - y };
+}
+/** The sides of the frame against each other, of the whole or of what is kept. */
+export function frameOf(p: Pick<Project, "format" | "crop">, whole = false): { w: number; h: number } {
+  const [w, h] = p.format.split(":").map(Number) as [number, number], c = (!whole && p.crop) || WHOLE;
+  return { w: w * c.w, h: h * c.h };
 }
 
 // ── What is seen and heard at a time ─────────────────────────────────────────

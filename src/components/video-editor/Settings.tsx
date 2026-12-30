@@ -1,10 +1,9 @@
 "use client";
 /** The settings of the item being worked on, or of the whole video when there is none. */
 import { useId, type ReactNode } from "react";
-import { SHORTEST, SPEEDS, TEXT_COLORS, clock as said, find, isClip, isWords, lengthOf, move, replace, trim, update, type Format, type Look, type Motion } from "./project";
+import { SHORTEST, SPEEDS, TEXT_COLORS, clock as said, find, isClip, isWords, lengthOf, move, replace, trim, update, type Look, type Motion } from "./project";
 import { useEditor } from "./state";
 
-const FORMATS: { value: Format; name: string }[] = [{ value: "9:16", name: "Tall" }, { value: "1:1", name: "Square" }, { value: "16:9", name: "Wide" }];
 const LOOKS: { value: Look; name: string }[] = [{ value: "plain", name: "Plain" }, { value: "bold", name: "Bold" }, { value: "box", name: "Box" }, { value: "word", name: "By word" }];
 const MOTIONS: { value: Motion; name: string }[] = [{ value: "still", name: "Barely" }, { value: "push_in", name: "Closer" }, { value: "follow", name: "Aside" }];
 const percent = (n: number) => `${Math.round(n * 100)}%`, secs = (n: number) => `${n.toFixed(1)} s`;
@@ -13,7 +12,6 @@ export default function Settings() {
   const { project, media, total, chosen, change, guide, setGuide } = useEditor(), at = find(project, chosen);
   if (!at) return (
     <section className="ve-set" aria-label="Settings"><h3>Video</h3>
-      <Pick label="Shape" value={project.format} options={FORMATS} onPick={format => change(p => ({ ...p, format }))} />
       <label className="ve-check"><input type="checkbox" checked={guide} onChange={e => setGuide(e.target.checked)} /> Show where apps cover the video</label>
       <p className="ve-hint">{total ? `${said(total)} long. ` : ""}Choose something on the timeline to change it.</p>
       <dl className="ve-keys"><dt>Space</dt><dd>Play or pause</dd><dt>S</dt><dd>Split</dd><dt>Delete</dt><dd>Remove</dd><dt>Left, Right</dt><dd>Move the chosen item, or one frame</dd></dl>

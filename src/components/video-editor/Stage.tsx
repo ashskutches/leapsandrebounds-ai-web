@@ -3,22 +3,25 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { AlertCircle, Clapperboard } from "lucide-react";
 import { useClock } from "./clock";
+import CropBox from "./CropBox";
 import { measureWords } from "./files";
-import { FPS, clipsOf, endOf, fadeAt, inFile, isOn, linesOf, pictureStyle, soundsOf, update, volumeAt, wordsOf, wordsSaid, type Format, type Words } from "./project";
+import { FPS, WHOLE, clipsOf, endOf, fadeAt, frameOf, inFile, isOn, linesOf, pictureStyle, soundsOf, update, volumeAt, wordsOf, wordsSaid, type Words } from "./project";
 import { useEditor } from "./state";
 
 /** Clips this near are opened before they are needed, so a cut does not wait. */
 const AHEAD = 4, BEHIND = 0.5;
 
 export default function Stage() {
-  const { project, media, total, clock, choose, guide } = useEditor(), { time, playing } = useClock(clock);
+  const { project, media, total, clock, choose, guide, cropping } = useEditor(), { time, playing } = useClock(clock);
   const els = useRef(new Map<string, HTMLMediaElement>()), onScreen = useRef<HTMLMediaElement | null>(null);
   // A file that opens, or reaches a moment, after the time stopped changing still has to be put where the time is.
   const [, follow] = useReducer((n: number) => n + 1, 0);
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   const at = Math.max(0, Math.min(time, total - 1 / FPS)), clips = clipsOf(project), sounds = soundsOf(project);
   const near = clips.filter(c => c.start < at + AHEAD && endOf(c) > at - BEHIND), now = clips.find(c => isOn(c, at));
-  const [w, h] = project.format.split(":").map(Number);
+  // While it is cropped the whole frame is shown, and otherwise only what is kept.
+  const { w, h } = frameOf(project, cropping), kept = frameOf(project), c = (!cropping && project.crop) || WHOLE;
+  const picture: CSSProperties = { left: `${-c.x / c.w * 100}%`, top: `${-c.y / c.h * 100}%`, width: `${100 / c.w}%`, height: `${100 / c.h}%` };
   const hold = (id: string) => (el: HTMLMediaElement | null) => { if (el) els.current.set(id, el); else els.current.delete(id); };
   const url = (source: string) => media.get(source)?.url;
   const failed = now && (broken.has(now.source) || !media.has(now.source));
@@ -54,19 +57,22 @@ export default function Stage() {
     return () => { cancelAnimationFrame(id); document.removeEventListener("visibilitychange", hidden); };
   }, [playing, clock]);
 
+  const over = <>
+    {wordsOf(project).filter(x => isOn(x, at)).map(x => <OnScreen key={x.id} words={x} said={x.look === "word" ? wordsSaid(x, at) : null} />)}
+    {guide && <Guide tall={kept.w / kept.h < 0.6} />}
+  </>;
   return (
     <div className="ve-stage" onPointerDown={e => { if (e.target === e.currentTarget) choose(null); }}>
-      <div className="ve-frame" style={{ "--shape": `${w} / ${h}`, "--ratio": w! / h! } as CSSProperties}>
-        {near.map(c => {
+      <div className="ve-frame" style={{ "--shape": `${w} / ${h}`, "--ratio": w / h } as CSSProperties} data-cropping={cropping || undefined}>
+        <div className="ve-picture" style={picture}>{near.map(c => {
           const src = url(c.source), style: CSSProperties = { objectFit: c.fit, opacity: c === now ? fadeAt(c, at) : 0, ...pictureStyle(c, at) };
           if (!src) return null;
           // eslint-disable-next-line @next/next/no-img-element -- the file as it is, from any address
           return media.get(c.source)!.kind === "image" ? <img key={c.id} src={src} alt="" style={style} draggable={false} />
             : <video key={c.id} ref={hold(c.id)} src={src} style={style} playsInline preload="auto" tabIndex={-1} aria-hidden="true" onLoadedMetadata={follow} onSeeked={follow} onError={() => setBroken(b => new Set(b).add(c.source))} />;
-        })}
+        })}</div>
         {sounds.map(s => url(s.source) && <audio key={s.id} ref={hold(s.id)} src={url(s.source)} preload="auto" />)}
-        {wordsOf(project).filter(x => isOn(x, at)).map(x => <OnScreen key={x.id} words={x} said={x.look === "word" ? wordsSaid(x, at) : null} />)}
-        {guide && <Guide format={project.format} />}
+        {cropping ? <CropBox>{over}</CropBox> : over}
         {failed && <p className="ve-stage-note"><AlertCircle size={18} /> This clip could not be opened.</p>}
         {!total && <p className="ve-stage-note"><Clapperboard size={22} /> Add a video or an image to begin.</p>}
       </div>
@@ -75,17 +81,17 @@ export default function Stage() {
 }
 
 /** Roughly where the apps lay their own buttons and texts over a video. Nothing important should be there. */
-function Guide({ format }: { format: Format }) {
-  return <div className="ve-guide" data-format={format} aria-hidden="true"><i /><i /><i /></div>;
+function Guide({ tall }: { tall: boolean }) {
+  return <div className="ve-guide" data-tall={tall} aria-hidden="true"><i /><i /><i /></div>;
 }
 function OnScreen({ words, said }: { words: Words; /** How many words are lit, when they light up one by one. */ said: number | null }) {
   const { project, chosen, choose, change, clock } = useEditor(), on = chosen === words.id;
   // Measured again once the font is there: before that, another one would be measured.
   const [ready, setReady] = useState(() => typeof document !== "undefined" && document.fonts.check("700 16px Montserrat"));
   useEffect(() => { let gone = false; void Promise.all([document.fonts.load("700 16px Montserrat"), document.fonts.load("800 16px Montserrat")]).then(() => { if (!gone) setReady(true); }, () => undefined); return () => { gone = true; }; }, []);
-  const { text, look, size } = words, { format } = project;
+  const { text, look, size } = words, { w, h } = frameOf(project);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `ready` stands for the font
-  const lines = useMemo(() => { const [w, h] = format.split(":").map(Number); return linesOf({ text, look, size }, { w: w!, h: h! }, measureWords(look === "bold")); }, [text, look, size, format, ready]);
+  const lines = useMemo(() => linesOf({ text, look, size }, { w, h }, measureWords(look === "bold")), [text, look, size, w, h, ready]);
   const drag = useRef<{ from: Words; step: string; x: number; y: number; resize: boolean; box: DOMRect } | null>(null);
   const down = (e: PointerEvent<HTMLElement>) => {
     if (e.button) return;

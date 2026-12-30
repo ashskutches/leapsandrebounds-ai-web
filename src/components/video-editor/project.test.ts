@@ -110,6 +110,23 @@ test("another file takes a clip's place and its time, and no more than it has", 
   assert.equal(P.replace(p, id, film("z", 0.1)).tracks[0]!.items[1], p.tracks[0]!.items[1]);
 });
 
+test("the crop is pulled from any side, stays in the frame, and is gone with another shape", () => {
+  const near4 = (c: P.Crop, want: number[]) => [c.x, c.y, c.w, c.h].forEach((n, i) => near(n, want[i]!));
+  near4(P.pullCrop(P.WHOLE, "e", -0.3, 0.5), [0, 0, 0.7, 1]);
+  near4(P.pullCrop(P.WHOLE, "w", 0.3, 0.5), [0.3, 0, 0.7, 1]);
+  near4(P.pullCrop(P.WHOLE, "nw", 0.1, 0.2), [0.1, 0.2, 0.9, 0.8]);
+  near4(P.pullCrop({ x: 0.2, y: 0.2, w: 0.5, h: 0.5 }, "se", 9, 9), [0.2, 0.2, 0.8, 0.8]);
+  near4(P.pullCrop({ x: 0.2, y: 0.2, w: 0.5, h: 0.5 }, "n", 0, 9), [0.2, 0.5, 0.5, P.LEAST_CROP]);
+  near4(P.pullCrop({ x: 0.2, y: 0.2, w: 0.5, h: 0.5 }, "", 9, -9), [0.5, 0, 0.5, 0.5]);
+  const p = three(), cut = P.setCrop(p, { x: 0, y: 0, w: 1, h: 0.5 });
+  assert.equal(P.setCrop(p, P.WHOLE), p);
+  assert.equal(P.setFormat(p, "9:16"), p);
+  assert.deepEqual(P.frameOf(cut), { w: 9, h: 8 });
+  assert.deepEqual(P.frameOf(cut, true), { w: 9, h: 16 });
+  assert.equal(P.setFormat(cut, "9:16").crop, undefined);
+  assert.equal(P.setCrop(cut, P.WHOLE).crop, undefined);
+});
+
 test("a crop and a slow move are nothing until they are asked for, and end where they should", () => {
   const c = P.clipsOf(three())[0]!;
   assert.equal(P.pictureStyle(c, 1), null);

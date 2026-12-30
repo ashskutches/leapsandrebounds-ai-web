@@ -8,7 +8,7 @@
 /* ── what can be added ──────────────────────────────────────────────────── */
 .ve-lib { grid-area: lib; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
 .ve-tabs { flex: none; display: flex; border-bottom: 1px solid var(--line); }
-.ve-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control); padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
+.ve-tabs button { flex: 1; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
 .ve-tabs button[aria-selected="true"] { border-color: var(--brand); color: var(--ink); }
 .ve-tabs button:focus-visible { outline: none; box-shadow: inset var(--focus); }
 .ve-lib-in { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); overflow-y: auto; }
@@ -33,15 +33,16 @@
 .ve-stage { grid-area: stage; container: stage / size; display: grid; place-items: center; min-width: 0; margin: var(--s-4); }
 .ve-frame { container: frame / size; position: relative; width: round(down, min(100cqw, calc(100cqh * var(--ratio))), 2px); aspect-ratio: var(--shape); background: #000; overflow: hidden; }
 /* One pixel over each edge: a browser rounds a video differently from its box, and black would show. */
-.ve-frame > img, .ve-frame > video { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); pointer-events: none; }
+.ve-picture { position: absolute; overflow: hidden; }
+.ve-picture > img, .ve-picture > video { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); pointer-events: none; }
 /* Roughly where Instagram, TikTok and YouTube lay their own buttons and texts. */
 .ve-guide { position: absolute; inset: 0; pointer-events: none; }
 .ve-guide i { position: absolute; background: rgba(232, 141, 31, 0.32); }
 .ve-guide i:nth-child(1) { inset: 0 0 auto; height: 12%; }
 .ve-guide i:nth-child(2) { inset: auto 0 0; height: 20%; }
 .ve-guide i:nth-child(3) { inset: 45% 0 20% auto; width: 14%; }
-.ve-guide:not([data-format="9:16"]) i { height: 8%; }
-.ve-guide:not([data-format="9:16"]) i:nth-child(3) { display: none; }
+.ve-guide:not([data-tall="true"]) i { height: 8%; }
+.ve-guide:not([data-tall="true"]) i:nth-child(3) { display: none; }
 .ve-stage-note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-4); color: var(--on-ink); font-size: var(--text-sm); text-align: center; pointer-events: none; }
 .ve-words { position: absolute; width: max-content; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); font-family: inherit; font-weight: 700; line-height: 1.25; text-align: center; white-space: pre; cursor: move; touch-action: none; user-select: none; }
 .ve-line { display: block; }
@@ -51,6 +52,36 @@
 .ve-words[aria-pressed="true"] { outline: 2px solid var(--brand); outline-offset: 4px; }
 .ve-words:focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; }
 .ve-grip { position: absolute; right: -13px; bottom: -13px; width: 18px; height: 18px; border: 2px solid var(--brand); border-radius: 50%; background: var(--surface); cursor: nwse-resize; }
+
+/* ── the crop ───────────────────────────────────────────────────────────── */
+.ve-shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.ve-shapes button { display: grid; justify-items: center; gap: 6px; padding: var(--s-2) 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
+.ve-shapes button:hover { border-color: var(--ink-3); }
+.ve-shapes button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+.ve-shapes button:focus-visible { outline: none; box-shadow: var(--focus); }
+.ve-shapes span { display: grid; place-items: center; width: 26px; height: 26px; }
+.ve-shapes i { display: block; border: 2px solid currentColor; border-radius: 3px; }
+/* The handles reach a little over the picture. */
+.ve-frame[data-cropping] { overflow: visible; }
+.ve-shade { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ve-shade > div { position: absolute; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6); }
+.ve-crop { position: absolute; }
+.ve-crop::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--brand); pointer-events: none; }
+.ve-crop-in { container: crop / size; position: absolute; inset: 0; overflow: hidden; }
+.ve-crop > button { position: absolute; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); touch-action: none; }
+.ve-crop > button[data-side=""] { inset: 0; z-index: 0; width: 100%; height: 100%; transform: none; cursor: move; }
+.ve-crop > button:not([data-side=""])::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--brand); border-radius: 50%; background: var(--surface); }
+.ve-crop > button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.ve-crop > button[data-side="n"], .ve-crop > button[data-side="s"] { left: 50%; width: calc(100% - 24px); cursor: ns-resize; }
+.ve-crop > button[data-side="e"], .ve-crop > button[data-side="w"] { top: 50%; height: calc(100% - 24px); cursor: ew-resize; }
+.ve-crop > button[data-side="n"]::before, .ve-crop > button[data-side="s"]::before { width: 28px; height: 8px; border-radius: 4px; }
+.ve-crop > button[data-side="e"]::before, .ve-crop > button[data-side="w"]::before { width: 8px; height: 28px; border-radius: 4px; }
+.ve-crop > button[data-side^="n"] { top: 0; }
+.ve-crop > button[data-side^="s"] { top: 100%; }
+.ve-crop > button[data-side$="w"] { left: 0; }
+.ve-crop > button[data-side$="e"] { left: 100%; }
+.ve-crop > button[data-side="nw"], .ve-crop > button[data-side="se"] { cursor: nwse-resize; }
+.ve-crop > button[data-side="ne"], .ve-crop > button[data-side="sw"] { cursor: nesw-resize; }
 
 /* ── settings ───────────────────────────────────────────────────────────── */
 .ve-set { grid-area: set; display: flex; flex-direction: column; gap: var(--s-4); min-height: 0; padding: var(--s-4); border-left: 1px solid var(--line); overflow-y: auto; }

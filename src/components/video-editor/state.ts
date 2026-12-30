@@ -11,6 +11,7 @@ export interface Editor {
   /** The item being worked on. */
   chosen: string | null; choose: (id: string | null) => void;
   change: Change;
+  /** The whole frame is shown, with the crop on it. */ cropping: boolean; setCropping: (on: boolean) => void;
   /** Shows where the apps cover the video. Only here, never in the file. */ guide: boolean; setGuide: (on: boolean) => void;
 }
 export const EditorContext = createContext<Editor | null>(null);
