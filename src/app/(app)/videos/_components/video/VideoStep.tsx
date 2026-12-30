@@ -3,7 +3,8 @@
 import { AlertCircle, Check, Clapperboard, Loader2, Play } from "lucide-react";
 import { money } from "../../decision";
 import { colorOf, type VideoDraft } from "../../draft";
-import { allReady, going, isWhole } from "../../making";
+import { allReady, going, inTakes, isWhole } from "../../making";
+import LastLook from "./LastLook";
 import { versionOf } from "../../prompt";
 import { takeBack } from "../../_hooks/useDecision";
 import { startMaking, stopMaking, useFollowMaking, useMakingWork } from "../../_hooks/useMaking";
@@ -38,7 +39,7 @@ export default function VideoStep({ draft, onDecision }: { draft: VideoDraft; on
       {!card && !error && <div className="skeleton" style={{ height: 260 }} aria-busy="true" />}
       {card && !make && (
         <div className="empty pr-none"><Clapperboard size={26} />
-          <p>{busy ? "Starting your video." : `Your full video is made in one go. A small draft comes first and is checked, so a problem shows early. It never costs more than ${approval ? money(approval.max_usd) : "the price you approved"}.`}</p>
+          <p>{busy ? "Starting your video." : `Your full video is made in one go, or in two or three takes when it is longer than 15 seconds. A small draft comes first and is checked, so a problem shows early. It never costs more than ${approval ? money(approval.max_usd) : "the price you approved"}.`}</p>
           {start("Make my video")}
         </div>
       )}
@@ -60,6 +61,7 @@ export default function VideoStep({ draft, onDecision }: { draft: VideoDraft; on
                 <div className="pv-side"><h3>Your complete video</h3>
                   <p>{make.cut.seconds} seconds, with your captions, the end card{make.sound?.voice.state === "ready" ? ", the voice" : ""}{make.sound?.music.state === "ready" ? ", the music" : ""}.</p>
                   {make.note && <p>{make.note}</p>}
+                  {make.review !== undefined && <LastLook review={make.review} />}
                   {make.cut.download && <p><DownloadButton url={make.cut.download} /></p>}
                 </div>
               </div>
@@ -75,9 +77,9 @@ export default function VideoStep({ draft, onDecision }: { draft: VideoDraft; on
         {/* Once it can be watched whole, that is all there is to see. */}
         {isWhole(make) ? !whole && <ol className="mk-list" aria-label="Your video"><Shot shot={make.shots[0]!} make={make} name="Your full video" busy={busy} /></ol>
           : whole ? <details className="mk-parts"><summary>The separate shots</summary>{shots}</details> : shots}
-        {card?.one_take && !isWhole(make) && !on && !changed && (
-          <div className="notice"><AlertCircle size={16} /><span>This video was made from separate shots. New ones are made in one go. To make this one again as one full video, take the approval back and approve the new price. Download this version first if you want to keep it.</span>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void takeBack().then(onDecision)}>Make it as one video</button></div>
+        {card?.one_take && !inTakes(make) && !on && !changed && (
+          <div className="notice"><AlertCircle size={16} /><span>This video was made from separate shots. New ones are made in one go, or in a few longer takes. To make this one again that way, take the approval back and approve the new price. Download this version first if you want to keep it.</span>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void takeBack().then(onDecision)}>Make it the new way</button></div>
         )}
       </>}
     </div>

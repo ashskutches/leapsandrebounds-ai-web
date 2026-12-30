@@ -20,7 +20,8 @@ export interface Clip { id: string; source: string; start: number; in: number; o
 export type Motion = "still" | "push_in" | "follow";
 export interface Sound { id: string; source: string; start: number; in: number; out: number; volume: number; fadeIn: number; fadeOut: number; /** Quieter while a voice speaks. */ duck: boolean }
 /** `x` and `y` are the middle of the words, and `size` the letter height, as parts of the frame (its shorter side for `size`). */
-export interface Words { id: string; start: number; end: number; text: string; look: Look; x: number; y: number; size: number; color: string }
+export interface Words { id: string; start: number; end: number; text: string; look: Look; x: number; y: number; size: number; color: string;
+  /** With `word`: when each word lights up, in seconds after `start`, so it follows the voice. Spread evenly when left out. */ times?: number[] }
 /** With `word` each word lights up when its turn comes. */
 export type Look = "plain" | "bold" | "box" | "word";
 export type Item = Clip | Sound | Words;
@@ -43,6 +44,9 @@ export const PRESETS: { name: string; words: Pick<Words, "text" | "look" | "y" |
   { name: "Caption", words: { text: "Your caption", look: "plain", y: 0.68, size: 0.06 } },
   { name: "Label", words: { text: "Your label", look: "box", y: 0.85, size: 0.05 } },
 ];
+
+/** The words now begin `by` seconds later, and each still lights up at the same time of the video. */
+const later = (x: Words, by: number): Words => (x.times ? { ...x, times: x.times.map(t => Math.max(0, t - by)) } : x);
 
 export const newId = () => crypto.randomUUID().slice(0, 8);
 /** To a whole frame, so cuts land where a frame does. */
@@ -173,7 +177,7 @@ export function trim(p: Project, id: string, edge: "start" | "end", by: number, 
   const length = lengthOf(x), speed = isClip(x) ? x.speed : 1;
   if (edge === "start") {
     const room = isWords(x) ? before - x.start : Math.max(before - x.start, -x.in / speed), d = clamp(frame(by), room, length - SHORTEST);
-    return swap(p, id, o => [isWords(o) ? { ...o, start: o.start + d } : { ...o, start: o.start + d, in: Math.max(0, o.in + d * speed) }]);
+    return swap(p, id, o => [isWords(o) ? { ...later(o, d), start: o.start + d } : { ...o, start: o.start + d, in: Math.max(0, o.in + d * speed) }]);
   }
   const room = isWords(x) ? after - endOf(x) : Math.min(after - endOf(x), (seconds - x.out) / speed), d = clamp(frame(by), SHORTEST - length, Math.max(0, room));
   return swap(p, id, o => [isWords(o) ? { ...o, end: o.end + d } : { ...o, out: Math.min(seconds, o.out + d * speed) }]);
@@ -183,7 +187,7 @@ export function split(p: Project, id: string, at: number, rightId = newId()): Pr
   const x = find(p, id)?.item, cut = frame(at);
   if (!x || cut - x.start < SHORTEST - EPS || endOf(x) - cut < SHORTEST - EPS) return p;
   return swap(p, id, o => {
-    if (isWords(o)) return [{ ...o, end: cut }, { ...o, id: rightId, start: cut }];
+    if (isWords(o)) return [{ ...o, end: cut }, { ...later(o, cut - o.start), id: rightId, start: cut }];
     const inside = o.in + (cut - o.start) * (isClip(o) ? o.speed : 1);
     return [{ ...o, out: inside, fadeOut: 0 }, { ...o, id: rightId, start: cut, in: inside, fadeIn: 0 }];
   });
@@ -235,8 +239,15 @@ export function linesOf(x: Pick<Words, "text" | "look" | "size">, frame: { w: nu
     return fill(list, high);
   });
 }
-/** How many words have had their turn. The last one is said well before the end. */
-export const wordsSaid = (x: Words, t: number) => { const n = x.text.split(/\s+/).filter(Boolean).length; return Math.min(n, Math.floor(clamp((t - x.start) / (x.end - x.start), 0, 1) * 1.25 * n) + 1); };
+/**
+ * How many words have had their turn. With `times` they follow the voice. Without, or when those do not fit the words
+ * and their length any more, they are spread evenly and the last one comes well before the end. The final file does the same.
+ */
+export const wordsSaid = (x: Words, t: number) => {
+  const n = x.text.split(/\s+/).filter(Boolean).length, times = x.times;
+  if (n && times?.length === n && times[n - 1]! < lengthOf(x)) return Math.max(1, times.filter(s => s <= t - x.start + 1e-6).length);
+  return Math.min(n, Math.floor(clamp((t - x.start) / (x.end - x.start), 0, 1) * 1.25 * n) + 1);
+};
 export function volumeAt(p: Project, x: Clip | Sound, t: number): number {
   const quiet = !isClip(x) && x.duck && p.tracks.some(k => k.kind === "voice" && k.items.some(v => isOn(v, t)));
   return clamp(x.volume * fadeAt(x, t) * (quiet ? DUCKED : 1), 0, 1);

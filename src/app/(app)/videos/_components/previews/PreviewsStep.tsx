@@ -55,7 +55,7 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
       {shown && <>
         <div className="pv-head">
           <h3>Is this the right direction?</h3>
-          <p>The video is filmed from image 1, and the others show where the story goes. Press an image to mark it if something is wrong with it.</p>
+          <p>The video starts from image 1, and the others show where the story goes. Press an image to mark it if something is wrong with it.</p>
         </div>
         <ol className="pv-six" data-tall={shape === "9:16" || undefined} style={{ "--shape": shape.replace(":", " / ") } as CSSProperties}>
           {v.beats.map((b, i) => {

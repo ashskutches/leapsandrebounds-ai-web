@@ -23,6 +23,8 @@ export interface Approval {
   /** Making it was begun. Missing from an API from before step 6. */ started?: boolean;
   /** The video is finished, so it can be edited. */ made?: boolean;
 }
+/** The one that is shown first: the usual one, or where that is over the limit, one that can be approved. */
+export const firstQuote = (models: Quote[], usual: string): Quote | undefined => { const own = models.find(m => m.model === usual); return own && !own.refused ? own : models.find(m => !m.refused) ?? own ?? models[0]; };
 export const money = (usd: number) => `$${usd.toFixed(2)}`;
 
 /** The rejections in a row that led to the version in use, oldest first. A version written some other way starts again from none. */

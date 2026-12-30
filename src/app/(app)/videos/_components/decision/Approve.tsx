@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 import { TTL, useCached } from "@/app/lib/api";
-import { money, type Quote } from "../../decision";
+import { firstQuote, money, type Quote } from "../../decision";
 import type { VideoDraft } from "../../draft";
 import { approve, quotePath, spentPath, takeBack, useDecisionWork } from "../../_hooks/useDecision";
 import { LOCAL, useOpenVideo } from "../../_hooks/useVideoDraft";
@@ -21,7 +21,7 @@ export default function Approve({ draft, onNo }: { draft: VideoDraft; onNo: () =
   const { length, voice, music } = draft.choices;
   const quotes = useCached<{ models: Quote[]; default: string }>(quotePath({ length, voice, music }), TTL.options);
   const [picked, setPicked] = useState<string | null>(null);
-  const models = quotes.data?.models, q = models?.find(m => m.model === (picked ?? approval?.model ?? quotes.data!.default)) ?? models?.[0];
+  const models = quotes.data?.models, q = models && (models.find(m => m.model === (picked ?? approval?.model)) ?? firstQuote(models, quotes.data!.default));
   const agreed = !!approval?.holds;
 
   if (agreed) {

@@ -123,6 +123,18 @@ test("words light up one by one, and all of them well before the end", () => {
   assert.deepEqual([0, 1, 2.4, 3].map(t => P.wordsSaid(x, t)), [1, 2, 4, 4]);
 });
 
+test("words follow the voice when their times are known, also after a cut, a trim or a move", () => {
+  const p = P.addWords(three(), { text: "one two three", look: "word", times: [0, 1, 2] }, 0, "w"), said = (q: P.Project, id: string, ...at: number[]) => { const x = P.find(q, id)!.item as P.Words; return at.map(t => P.wordsSaid(x, t)); };
+  assert.deepEqual(said(p, "w", 0, 0.9, 1, 1.9, 2, 2.9), [1, 1, 2, 2, 3, 3]);
+  // The same moments of the video, with the words beginning later or cut in two.
+  assert.deepEqual(said(P.trim(p, "w", "start", 0.5), "w", 0.5, 0.9, 1, 2), [1, 1, 2, 3]);
+  assert.deepEqual(said(P.split(p, "w", 1.5, "right"), "right", 1.5, 1.9, 2), [2, 2, 3]);
+  assert.deepEqual(said(P.move(p, "w", 4), "w", 4, 5, 6), [1, 2, 3]);
+  // Evenly again when there are more words than times, or no time is left for the last one.
+  const even = (q: P.Project) => said(q, "w", 0, 0.7, 1.3), plain = (q: P.Project) => even(P.update(q, "w", { times: undefined }));
+  for (const q of [P.update(p, "w", { text: "one two three four" }), P.trim(p, "w", "end", -1.5)]) assert.deepEqual(even(q), plain(q));
+});
+
 test("words are broken into even lines, and a word that is too long is broken as well", () => {
   const lines = (text: string, look: P.Look = "plain", size = 0.1) => P.linesOf({ text, look, size }, { w: 9, h: 16 }, s => s.length * 0.6).map(l => l.join(" "));
   assert.deepEqual(lines("Tea down, feet on the mat"), ["Tea down, feet", "on the mat"]);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inWords, parseAnswers, reachDecided, rejections, type Answers, type Approval } from "./decision.ts";
+import { firstQuote, inWords, parseAnswers, reachDecided, rejections, type Answers, type Approval , type Quote } from "./decision.ts";
 import { EMPTY, colorOf, type VideoDraft } from "./draft.ts";
 import { addVersion, editPrompt, promptInput, type Beat, type Version } from "./prompt.ts";
 
@@ -40,4 +40,12 @@ test("the video step opens only with an approval that still holds", () => {
   assert.equal(reachDecided(made, 7, 4, { ...yes, started: true, made: true }), 6);
   assert.equal(reachDecided(made, 2, 4, yes), 2);
   assert.equal(reachDecided({ ...made, previews: { ...made.previews, job: { id: "j", keys: {}, over: [] } } }, 7, 4, yes), 4);
+});
+
+test("a price that can be approved is shown first", () => {
+  const q = (model: string, refused: string | null = null) => ({ model, refused }) as Quote;
+  assert.equal(firstQuote([q("best"), q("lower")], "best")!.model, "best");
+  assert.equal(firstQuote([q("best", "Over the limit."), q("lower")], "best")!.model, "lower");
+  assert.equal(firstQuote([q("best", "Over."), q("lower", "Over.")], "best")!.model, "best");
+  assert.equal(firstQuote([], "best"), undefined);
 });

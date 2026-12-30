@@ -7,10 +7,13 @@ export interface MakingShot {
 }
 export interface Making {
   id: string; status: "waiting" | "running" | "paused" | "stopped" | "done"; note: string; stopping: boolean; by: string | null; /** For the approval there is now. */ current: boolean; shots: MakingShot[];
+  /** Made in one or a few takes, and not as a clip for each part. Missing from an API from before it could. */ takes?: boolean;
+  /** The last look at the finished file. Null when nobody could look, missing from an API from before it did. */ review?: WholeReview | null;
   /** Everything joined into one file. Missing from an API from before it could. */ cut?: { url: string | null; download: string | null; seconds: number } | null;
   /** Null on a video from before there was sound. */ sound?: Record<SoundKind, SoundState> | null;
 }
 export interface MakingCard { /** Making videos is turned on for this server. */ on: boolean; /** Videos are made whole. Missing from an API from before it could. */ one_take?: boolean; make: Making | null; /** Files a person added. */ own?: Partial<Record<SoundKind, { name: string; seconds: number }>> }
+export interface WholeReview { ok: boolean; score: number; checks: { name: string; ok: boolean; at_s: number | null; note: string }[] }
 export type SoundKind = "voice" | "music";
 /** none: not wanted. off: switched off on this server. upload: waits for a person's file. long: the words do not fit. */
 export interface SoundState { state: "ready" | "none" | "off" | "upload" | "failed" | "long"; note: string; name?: string }
@@ -20,6 +23,12 @@ export type Answer = "keep" | "again" | "still";
 export const going = (m: Making | null | undefined) => m?.status === "waiting" || m?.status === "running";
 /** Made whole, and not as separate clips. */
 export const isWhole = (m: Pick<Making, "shots">) => m.shots.length === 1;
+/** Made as videos are made now, so there is no reason to offer it again. */
+export const inTakes = (m: Pick<Making, "shots" | "takes">) => m.takes ?? isWhole(m);
+const LOOKS: Record<string, string> = { hook: "Opening", story: "Story", same: "Same person and place", pace: "Pace", captions: "Captions", ending: "Ending" };
+/** What the last look found, for a person to decide on. */
+export const findings = (r: WholeReview) => r.checks.filter(c => !c.ok).map(c => ({ name: LOOKS[c.name] ?? c.name, note: c.note, at: c.at_s }));
+
 /** Every shot has what it needs, so the whole video can be watched. */
 export const allReady = (m: Pick<Making, "shots">) => m.shots.length > 0 && m.shots.every(s => s.state === "ready" && (s.kind === "still" || !!s.url));
 /** How far a shot is, in steps and not in time: nobody knows how long the video service takes. */

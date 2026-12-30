@@ -606,9 +606,9 @@ test("the API really makes the previews, with the first one shown to the rest", 
   await expect(page.locator(".pv-six img[alt]:not([alt=''])")).toHaveCount(5);
   // It was made once more, is still odd, and says so.
   await expect(page.getByRole("listitem", { name: /^Image 4,/ })).toContainText("One foot is off the mat.");
-  // Two whole views, the second with the first as its scene, and three closer ones cut from the first, one of them twice.
+  // Four whole views, three of them with the first as their scene, and the one that was typed as a close view, cut from the first, twice.
   const sent = await (await page.request.post(`${process.env.E2E_SANDBOX}/sandbox/sql`, { headers: { "content-type": "text/plain" }, data: "select compiled_prompt like '%SCENE REFERENCE%' scene, compiled_prompt like '%closer view%' closer from generated_assets order by created_at desc limit 6" })).json() as { scene: boolean; closer: boolean }[];
-  expect([sent.filter(x => x.scene).length, sent.filter(x => x.closer).length]).toEqual([1, 4]);
+  expect([sent.filter(x => x.scene).length, sent.filter(x => x.closer).length]).toEqual([3, 2]);
 });
 
 test("a server without prompt writing says so", async ({ page }) => {
@@ -899,6 +899,7 @@ test.describe("saved videos", () => {
     await expect(other.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 60_000 });
     // The file itself plays, with a voice and music in it.
     const whole = other.getByRole("region", { name: "Your complete video" }), film = whole.locator("video"), sound = whole.getByRole("region", { name: "Sound" });
+    await expect(whole.getByRole("group", { name: "Final check" })).toContainText("87 of 100", { timeout: 60_000 });
     await expect(film).toHaveCount(1);
     await expect(sound.getByRole("group", { name: "Voice" })).toContainText("Bella");
     await expect(sound.getByRole("group", { name: "Music" })).toContainText("ElevenLabs music");
