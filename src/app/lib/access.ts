@@ -22,6 +22,7 @@ export const MIN_TIER: Record<string, Tier> = {
   "/dashboard": "guest",
   "/studio": "guest",
   "/videos": "guest",
+  "/library": "guest",
   "/campaigns": "guest",
 };
 

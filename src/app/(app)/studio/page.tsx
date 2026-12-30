@@ -10,6 +10,6 @@ export default function StudioPage() {
   const { data, setData, loadError } = useStudioData();
   if (loadError) return <div className="notice notice-bad" role="alert"><AlertCircle size={16} /><span>Image Studio could not load: {loadError}</span></div>;
   if (!data) return <StudioSkeleton />;
-  if (data.options.features?.batches) return <BatchList />;
+  if (data.options.features?.batches) return <BatchList library={!!data.options.features.library} />;
   return <BrowserWorkspace data={data} setData={setData} />;
 }

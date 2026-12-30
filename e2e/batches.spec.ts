@@ -305,7 +305,7 @@ test("the list: rename, archive with undo, duplicate and delete", async ({ page 
   await expect(rows).toHaveCount(2, { timeout: 30_000 });
   await menu("Delete");
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("The pictures stay in the image library");
+  await expect(dialog).toContainText(/The pictures stay in the image library|You can restore it from Recently deleted/);
   await page.keyboard.press("Escape");
   await expect(rows).toHaveCount(2);
   await menu("Delete");
@@ -336,6 +336,8 @@ test("drafts in this browser are imported once, and removed only after that", as
 });
 
 test("earlier images can be seen and started from", async ({ page }) => {
+  const { features } = await (await page.request.get("/api/bot/admin/studio/options")).json();
+  test.skip(!!features.library, "They are in the library then: see library.spec.ts");
   await sql(page, `insert into generated_assets (agent_name, prompt, image_url, size) values ('web/studio', 'An old sunlit hallway.', '${"http://127.0.0.1:1"}/x.jpg', '1024x1024')`);
   await page.route("**/admin/studio/earlier-images", r => r.fulfill({ json: { images: [{ id: "1", url: "/brand/logo.png", prompt: "An old sunlit hallway.", created_at: new Date().toISOString(), size: "1024x1792" }], next_cursor: null } }));
   await page.goto("/studio?view=earlier");

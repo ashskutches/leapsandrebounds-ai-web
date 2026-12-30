@@ -164,6 +164,9 @@ const NOT_GUESTS: { pattern: RegExp; methods?: string[] }[] = [
     { pattern: /^admin\/studio\/batches\/[^/]+$/, methods: ["DELETE"] },
     // Video Studio: the same for a video.
     { pattern: /^admin\/studio\/videos\/[^/]+$/, methods: ["DELETE"] },
+    // The library: the same for a collection or a picture, and for putting one back.
+    { pattern: /^admin\/studio\/library\/(image|video)\/[^/]+$/, methods: ["DELETE"] },
+    { pattern: /^admin\/studio\/library\/(items|(image|video)\/[^/]+)\/(delete|restore|purge)$/, methods: ["POST"] },
     // Saying yes to what a video costs, and taking it back.
     { pattern: /^admin\/studio\/videos\/[^/]+\/approval$/, methods: ["POST", "DELETE"] },
     // A recording or a track goes into the video for everybody.
@@ -291,7 +294,7 @@ const IDENTITY_STAMPED: { pattern: RegExp; fields: { id: string; name: string };
     { pattern: /^admin\/fb-ads\/images\/[^/]+\/verdict$/, fields: { id: "verdict_by_id", name: "verdict_by" }, optional: true },
     // Image Studio batches: who made it, who asked for images, whose research. Daily
     // limits are counted per person, so a client must not be able to pick the name.
-    { pattern: /^admin\/studio\/(batches|batch-images|research|videos)(\/|$)/, fields: { id: "actor_id", name: "actor_name" }, optional: true },
+    { pattern: /^admin\/studio\/(batches|batch-images|research|videos|library)(\/|$)/, fields: { id: "actor_id", name: "actor_name" }, optional: true },
 ];
 
 async function proxy(req: NextRequest, path: string[]) {
@@ -360,6 +363,8 @@ async function proxy(req: NextRequest, path: string[]) {
                 error: "Forbidden",
                 detail: /^admin\/studio\/videos\/[^/]+\/(approval|make|sounds)/.test(upstreamPath)
                     ? "Approving and making a video needs dashboard access. Ask Ash to add you to the team directory, then sign in again."
+                    : upstreamPath.startsWith("admin/studio/library")
+                    ? "Deleting and restoring needs dashboard access. Ask Ash to add you to the team directory, then sign in again."
                     : upstreamPath.startsWith("admin/studio")
                     ? "Deleting this needs dashboard access. Archive it instead."
                     : upstreamPath.startsWith("admin/social")
@@ -400,7 +405,10 @@ async function proxy(req: NextRequest, path: string[]) {
         // An unlisted verb here fails in the dangerous direction — silently, with
         // the write going through unstamped — so this list and the routes' own
         // methods have to be kept in step by hand.
+        //
+        // DELETE is signed only in the studios: Recently deleted says who did it.
         const stamped = req.method === "POST" || req.method === "PATCH" || req.method === "PUT"
+            || (req.method === "DELETE" && upstreamPath.startsWith("admin/studio/"))
             ? IDENTITY_STAMPED.find((r) => r.pattern.test(upstreamPath))
             : undefined;
 

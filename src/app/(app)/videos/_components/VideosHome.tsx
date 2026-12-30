@@ -16,6 +16,6 @@ export default function VideosHome() {
     const t = setTimeout(() => { openLocal(); setReady(true); }, 0);
     return () => clearTimeout(t);
   }, [known, saving]);
-  if (saving) return <VideoList />;
+  if (saving) return <VideoList library={!!data?.features?.library} />;
   return known && ready ? <VideoStudio /> : <div className="skeleton" style={{ height: 480 }} aria-busy="true" />;
 }

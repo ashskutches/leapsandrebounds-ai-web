@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Check, Clapperboard, Plus, RefreshCw, Search, X } from "lucide-react";
+import { AlertCircle, Check, Clapperboard, Images, Plus, RefreshCw, Search, X } from "lucide-react";
 import { Confirm } from "@/components/Dialog";
-import { api, errorText } from "@/app/lib/api";
+import { api, errorText, post } from "@/app/lib/api";
 import { changeCard, deleteVideo, duplicateVideo, localVideo, moveLocalVideo, sendUnsent } from "../../_hooks/useVideoDraft";
 import { describe, videoName, type VideoCard, type VideoPage } from "../../saved";
 import VideoRow from "./VideoRow";
 
-export default function VideoList() {
+export default function VideoList({ library }: { /** Deleted videos can be put back. */ library: boolean }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
@@ -61,7 +61,7 @@ export default function VideoList() {
     <div className="bl vl">
       <header className="page-head">
         <div><h1>Video Studio</h1><p>Every video your team has started.</p></div>
-        <Link href="/videos/new" className="btn btn-new"><Plus size={16} /> New video</Link>
+        <div className="lib-ways">{library && <Link href="/library?from=video" className="btn"><Images size={16} /> Library</Link>}<Link href="/videos/new" className="btn btn-new"><Plus size={16} /> New video</Link></div>
       </header>
       {here && (
         <div className="notice notice-brand bl-import"><Clapperboard size={16} />
@@ -94,8 +94,9 @@ export default function VideoList() {
       {list?.next_cursor && <div className="bl-more"><button type="button" className="btn" onClick={() => void act("more", () => load(list.next_cursor!), "More could not be loaded")} disabled={busy !== null}>{busy === "more" ? "Loading" : "Show more"}</button></div>}
 
       {removing && <Confirm title="Delete this video?" action="Delete video" busy={busy === removing.id} onClose={() => setRemoving(null)}
-        body={`"${videoName(removing)}" will be removed for everyone, with its script and choices. This cannot be undone. The pictures stay in the image library.`}
-        onConfirm={() => void act(removing.id, async () => { await deleteVideo(removing.id); await load(); say("Video deleted"); }, "It could not be deleted").then(() => setRemoving(null))} />}
+        body={library ? `"${videoName(removing)}" leaves Video Studio and the library for everyone, with its pictures and clips. You can restore it from Recently deleted in the library.`
+          : `"${videoName(removing)}" will be removed for everyone, with its script and choices. This cannot be undone. The pictures stay in the image library.`}
+        onConfirm={() => void act(removing.id, async () => { await deleteVideo(removing.id); await load(); say("Video deleted", library ? () => { setToast(null); void act(removing.id, async () => { await post(`/admin/studio/library/video/${removing.id}/restore`, {}); await load(); }, "It could not be restored"); } : undefined); }, "It could not be deleted").then(() => setRemoving(null))} />}
       {toast && <div className="toast" role="status"><Check size={16} /> {toast.text}{toast.undo && <button type="button" className="link" onClick={toast.undo}>Undo</button>}</div>}
     </div>
   );

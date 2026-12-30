@@ -1,9 +1,9 @@
 "use client";
 /** Every batch the team has made: find one, carry on with it, or start another. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Check, ImagePlus, Plus, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlertCircle, Check, ImagePlus, Images, Plus, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import Dialog, { Confirm } from "@/components/Dialog";
 import { CONTENT_TYPES, del, errorText, patch, post } from "../../lib";
 import type { Batch, BatchRow as Row } from "../../batches";
@@ -15,9 +15,11 @@ import ImportDrafts from "./ImportDrafts";
 
 const TABS = [["", "All", "all"], ["draft", "Drafts", "draft"], ["in_progress", "In progress", "in_progress"], ["completed", "Completed", "completed"], ["attention", "Needs attention", "attention"]] as const;
 
-export default function BatchList() {
+export default function BatchList({ library }: { /** Deleted batches can be put back, and earlier images are in the library. */ library: boolean }) {
   const router = useRouter();
   const l = useBatchList();
+  const moved = library && l.filters.view === "earlier";
+  useEffect(() => { if (moved) router.replace("/library/image/earlier"); }, [moved, router]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -46,14 +48,14 @@ export default function BatchList() {
     </>
   );
   const view = (
-    <select className="input" aria-label="Show" value={f.view} onChange={e => l.set({ view: e.target.value, status: "" })}><option value="">Current batches</option><option value="archived">Archived</option><option value="earlier">Earlier images</option></select>
+    <select className="input" aria-label="Show" value={f.view} onChange={e => l.set({ view: e.target.value, status: "" })}><option value="">Current batches</option><option value="archived">Archived</option>{!library && <option value="earlier">Earlier images</option>}</select>
   );
 
   return (
     <div className="bl">
       <header className="page-head">
         <div><h1>Image Studio</h1><p>Every batch your team has made.</p></div>
-        <Link href="/studio/new" className="btn btn-new"><Plus size={16} /> New batch</Link>
+        <div className="lib-ways">{library && <Link href="/library?from=image" className="btn"><Images size={16} /> Library</Link>}<Link href="/studio/new" className="btn btn-new"><Plus size={16} /> New batch</Link></div>
       </header>
       <ImportDrafts onDone={n => { say(`${n} draft${n === 1 ? "" : "s"} imported`); void l.reload(); }} />
 
@@ -93,8 +95,9 @@ export default function BatchList() {
       </>}
 
       {removing && <Confirm title="Delete this batch?" action="Delete batch" busy={busy === removing.id} onClose={() => setRemoving(null)}
-        body={`"${rowName(removing)}" will be removed for everyone, with its settings and words. This cannot be undone. The pictures stay in the image library.`}
-        onConfirm={() => void act(removing, async () => { await del(`/admin/studio/batches/${removing.id}`); await l.reload(); say("Batch deleted"); }, "It could not be deleted").then(() => setRemoving(null))} />}
+        body={library ? `"${rowName(removing)}" leaves Image Studio and the library for everyone, with its pictures. You can restore it from Recently deleted in the library.`
+          : `"${rowName(removing)}" will be removed for everyone, with its settings and words. This cannot be undone. The pictures stay in the image library.`}
+        onConfirm={() => void act(removing, async () => { await del(`/admin/studio/batches/${removing.id}`); await l.reload(); say("Batch deleted", library ? () => { setToast(null); void act(removing, async () => { await post(`/admin/studio/library/image/${removing.id}/restore`, {}); await l.reload(); }, "It could not be restored"); } : undefined); }, "It could not be deleted").then(() => setRemoving(null))} />}
       {sheet && <Dialog label="Filters" className="bl-sheet" onClose={() => setSheet(false)} footer={<><button type="button" className="btn" onClick={l.clear}>Clear filters</button><span className="grow" /><button type="button" className="btn btn-primary" onClick={() => setSheet(false)}>Show {list?.counts.all ?? ""} batches</button></>}><div className="bl-sheet-body">{filters}{view}</div></Dialog>}
       {toast && <div className="toast" role="status"><Check size={16} /> {toast.text}{toast.undo && <button type="button" className="link" onClick={toast.undo}>Undo</button>}</div>}
     </div>

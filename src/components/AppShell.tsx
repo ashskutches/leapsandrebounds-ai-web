@@ -7,8 +7,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronsUpDown, Clapperboard, ImagePlus, LayoutDashboard, LogOut, Megaphone, type LucideIcon } from "lucide-react";
-import { TTL, invalidate, useCachedUrl } from "@/app/lib/api";
+import { ChevronsUpDown, Clapperboard, ImagePlus, Images, LayoutDashboard, LogOut, Megaphone, type LucideIcon } from "lucide-react";
+import { TTL, invalidate, useCached, useCachedUrl } from "@/app/lib/api";
 import { StudioDone, useStudioActivity } from "./StudioActivity";
 
 interface Me { role: string | null; user: { id?: string; username?: string; globalName?: string; avatarUrl?: string | null } | null }
@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; icon: LucideIcon; badge?: string }[] =
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/studio", label: "Image Studio", icon: ImagePlus },
   { href: "/videos", label: "Video Studio", icon: Clapperboard, badge: "In progress" },
+  { href: "/library", label: "Library", icon: Images },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone, badge: "In progress" },
 ];
 
@@ -25,6 +26,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { data: me, loading } = useCachedUrl<Me>("/api/auth/me", TTL.list);
 
+  // The library shows once the API has it.
+  const { data: options } = useCached<{ features?: { library?: boolean } }>("/admin/studio/options", TTL.options);
+  const nav = NAV.filter(n => n.href !== "/library" || options?.features?.library);
   const activity = useStudioActivity(me?.user?.id);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -53,7 +57,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <img src="/brand/logo.png" alt="Leaps & Rebounds" width={716} height={216} />
         </Link>
         <nav className="side-nav" aria-label="Main">
-          {NAV.map(({ href, label, icon: Icon, badge }) => (
+          {nav.map(({ href, label, icon: Icon, badge }) => (
             <Link key={href} href={href} className="side-link" aria-current={pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined}>
               <Icon size={20} /><span>{label}</span>
               {badge && <span className="side-badge">{badge}</span>}

@@ -1,0 +1,110 @@
+/* The library of both studios: collections, the pictures in one, and the full-screen view. Colours and sizes come from tokens.css. */
+
+.lib-ways { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.lib .bl-bar { flex-wrap: wrap; }
+.lib .bl-search { min-width: 220px; }
+.lib .lib-sort { width: auto; }
+.lib-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-4); }
+.lib-line .bl-tabs { margin: 0; }
+.lib-line h2, .lib-part > h2 { font-size: var(--text-lg); font-weight: 700; }
+.lib-line h2 small, .lib-part > h2 small { margin-left: 4px; font-size: var(--text-sm); font-weight: 500; color: var(--ink-3); }
+.lib-part { margin-bottom: var(--s-8); }
+.lib-part > h2 { margin-bottom: var(--s-3); }
+.lib-from { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-xs); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.lib-tags { display: flex; align-items: center; gap: 2px var(--s-3); flex-wrap: wrap; }
+.lib-head h1 { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.lib-head h1 .icon-btn:first-of-type { margin-left: var(--s-2); }
+.lib-gone { align-items: center; flex-wrap: wrap; }
+.lib .is-star svg, .lib-do .is-on, .lib-star.is-on svg { fill: var(--brand); color: var(--brand-text); }
+.btn.lib-del { color: var(--bad); }
+.btn.lib-del:hover:not(:disabled) { border-color: var(--bad); }
+
+/* ── collections ────────────────────────────────────────────────────────── */
+.lib-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: var(--s-6) var(--s-5); margin: 0 0 var(--s-8); padding: 0; list-style: none; }
+.lib-card { position: relative; min-width: 0; }
+.lib-card[aria-busy="true"] { opacity: .6; }
+.lib-covers { display: grid; gap: 3px; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); transition: border-color .15s var(--ease); }
+.lib-covers.has-2 { grid-template-columns: 1fr 1fr; }
+.lib-covers.has-3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+.lib-covers.has-3 > :first-child { grid-row: 1 / 3; }
+.lib-covers > span { min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; background: var(--canvas); color: var(--ink-3); }
+.lib-covers img { width: 100%; height: 100%; object-fit: cover; }
+.lib-card:hover .lib-covers { border-color: var(--ink-3); }
+.lib-cap { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-1); margin-top: var(--s-2); }
+.lib-cap > div:first-child { min-width: 0; display: grid; gap: 2px; justify-items: start; }
+.lib-cap h2, .lib-cap strong { max-width: 100%; font-size: var(--text-md); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-cap strong { font-size: var(--text-sm); font-weight: 600; }
+.lib-cap h2 a { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 24px; color: inherit; text-decoration: none; }
+.lib-cap h2 a:hover { text-decoration: underline; }
+.lib-cap small { font-size: var(--text-xs); color: var(--ink-3); }
+.lib-menu { flex: none; }
+.lib-menu .bl-menu { min-width: 210px; }
+.lib-star { position: absolute; top: 8px; right: 8px; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.lib-star:hover { border-color: var(--ink); color: var(--ink); }
+.lib-star:focus-visible, .lib-open:focus-visible { outline: none; box-shadow: var(--focus); }
+/* With a mouse the star comes when a tile is pointed at. A favourite keeps it. */
+@media (hover: hover) { :is(.lib-card, .lib-tile):not(:hover, :focus-within) .lib-star:not(.is-on) { opacity: 0; } }
+
+/* ── pictures. Whole, never cropped: stories and blog headers sit side by side ── */
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--s-5) var(--s-4); margin: 0; padding: 0; list-style: none; }
+.lib-tile { min-width: 0; }
+.lib-pic { position: relative; }
+.lib-open { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--canvas); color: var(--ink-3); cursor: zoom-in; }
+span.lib-open { cursor: default; }
+.lib-open img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.lib-tile:hover .lib-open { border-color: var(--ink-3); }
+.lib-open i { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(15, 15, 16, .72); color: #fff; }
+.lib-open i svg { margin-left: 2px; fill: currentColor; }
+.lib-open b { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--ink-3); border-radius: 7px; background: var(--surface); color: var(--on-ink); }
+.is-picking .lib-open { cursor: pointer; }
+.is-on .lib-open { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.is-on .lib-open b { background: var(--ink); border-color: var(--ink); }
+.lib-still { opacity: .7; margin-top: var(--s-4); }
+
+.lib-bar { position: sticky; bottom: var(--s-4); z-index: 40; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-5); padding: var(--s-3) var(--s-4); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-2); }
+.lib-bar strong { margin-right: var(--s-2); font-size: var(--text-sm); }
+
+.lib-toast { z-index: 300; max-width: calc(100vw - 32px); }
+.lib-toast.is-bad { background: var(--bad); }
+.lib-toast .link { border: 0; background: none; cursor: pointer; }
+.lib-toast-x { display: grid; border: 0; background: none; color: inherit; cursor: pointer; }
+
+/* ── full screen ────────────────────────────────────────────────────────── */
+/* A question asked from the full-screen view goes above it. */
+.lightbox ~ .modal { z-index: 210; }
+.lightbox:has(.lib-view) { padding: 0; }
+.lightbox:has(.lib-view) .lightbox-x { right: 16px; top: 14px; z-index: 2; background: var(--canvas); color: var(--ink); }
+.lib-view { width: 100%; height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
+.lib-stage { position: relative; min-width: 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--s-6) 72px; touch-action: pan-y pinch-zoom; }
+.lib-stage > :is(img, video) { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-md); }
+.lib-prev, .lib-next { position: absolute; top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; }
+.lib-prev { left: 12px; } .lib-next { right: 12px; }
+.lib-prev:hover, .lib-next:hover { background: rgba(255, 255, 255, .28); color: #fff; }
+.lib-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-content: start; overflow-y: auto; padding: var(--s-6); background: var(--surface); }
+.lib-side h2 { padding-right: 44px; font-size: var(--text-lg); font-weight: 700; overflow-wrap: anywhere; }
+.lib-side p { font-size: var(--text-sm); color: var(--ink-2); }
+.lib-do { display: grid; gap: var(--s-2); }
+.lib-do .btn { justify-content: flex-start; }
+.lib-do .lib-used { padding-top: var(--s-1); font-size: var(--text-xs); color: var(--ink-3); }
+.lib-prompt > div { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-1); font-size: var(--text-sm); }
+.lib-prompt p { line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .lib-view { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .lib-stage { padding: 60px var(--s-3) var(--s-3); }
+  .lib-side { max-height: 44vh; padding: var(--s-4); gap: var(--s-4); }
+  .lib-do { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lib-do .btn { padding: 0 var(--s-3); font-size: var(--text-sm); white-space: normal; text-align: left; line-height: 1.2; }
+  .lib-do .lib-used { grid-column: 1 / -1; }
+  .lib-side h2 { padding-right: 0; }
+}
+@media (max-width: 767px) {
+  .lib-cards { grid-template-columns: 1fr 1fr; gap: var(--s-5) var(--s-3); }
+  .lib-grid { grid-template-columns: 1fr 1fr; gap: var(--s-4) var(--s-3); }
+  .lib .seg { width: 100%; } .lib .seg button { flex: 1; justify-content: center; height: 40px; padding: 0 var(--s-1); }
+  .lib .bl-search { flex-basis: 160px; min-width: 0; }
+  .lib-ways { width: 100%; } .lib-ways .btn { flex: 1; width: auto !important; justify-content: center; }
+  .lib-star { width: 40px; height: 40px; }
+  .lib-do .btn { min-height: 44px; }
+  .lib-bar { padding: var(--s-3); }
+}
