@@ -6,7 +6,7 @@ import { FRONT } from "@/components/rebounder/angle";
 import { anglePicture } from "@/components/rebounder/picture";
 import { newId } from "@/app/lib/new-id";
 import { colorOf } from "../draft";
-import { startJob, takeJob, type Job } from "../previews";
+import { adoptJob, startJob, takeJob, type Job } from "../previews";
 import { promptInput, versionOf } from "../prompt";
 import { followJob, noAnswer } from "./followJob";
 import { perVideo } from "./perVideo";
@@ -47,7 +47,8 @@ export async function makePreviews(only: readonly number[], people: readonly { i
       id, ...input, ...(angle ? { rebounder_view_url: angle } : {}), only, ...videoIdOf(key), ...(fix ? { fix } : {}), look: v.look ?? "", beats: v.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })),
       keep: d.previews.shots.flatMap((s, i) => (s && !only.includes(i + 1) ? [{ n: i + 1, url: s.url }] : [])),
     });
-    void follow(key, id, job);
+    changeDraft(now => adoptJob(now, id, job.id), key);
+    void follow(key, job.id, job);
   } catch (err) {
     if (noAnswer(err)) { void follow(key, id); return; }
     forget(key);

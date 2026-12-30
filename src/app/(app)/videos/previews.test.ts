@@ -4,7 +4,7 @@ import { DEFAULTS } from "./choices.ts";
 import { EMPTY, colorOf, parseDraft, reach, type VideoDraft } from "./draft.ts";
 import { textNow, typeDetail } from "./detail.ts";
 import { addVersion, promptInput } from "./prompt.ts";
-import { notMade, outOfDate, previewsMissing, startJob, takeJob, toggleMark, type Job } from "./previews.ts";
+import { adoptJob, notMade, outOfDate, previewsMissing, startJob, takeJob, toggleMark, type Job } from "./previews.ts";
 
 const input = (d: VideoDraft) => promptInput(d, colorOf(d), [{ id: "1" }])!;
 const base = (() => {
@@ -65,4 +65,11 @@ test("previews survive a refresh, with the work still going", () => {
   const d = startJob(toggleMark(made, 6), "b", input(made), [2]);
   assert.deepEqual(parseDraft(JSON.stringify(d)), d);
   assert.deepEqual(parseDraft(JSON.stringify({ ...d, previews: { shots: [{ url: 1 }], marks: [9, "x"], job: 4 } })).previews.marks, []);
+});
+
+test("the same previews already being made are followed under their own id", () => {
+  const d = adoptJob(startJob(made, "mine", input(made), [2]), "mine", "theirs");
+  assert.equal(d.previews.job!.id, "theirs");
+  assert.equal(takeJob(d, job("theirs", [2])).previews.shots[1]!.url, "/theirs-2");
+  assert.equal(adoptJob(d, "other", "x"), d);
 });

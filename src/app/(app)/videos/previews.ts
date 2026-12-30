@@ -59,6 +59,8 @@ export const allMade = (d: VideoDraft): boolean => !notMade(d).length && !d.prev
 export const startJob = (d: VideoDraft, id: string, input: PromptInput, only: readonly number[]): VideoDraft =>
   ({ ...d, previews: { ...d.previews, shots: d.previews.shots.map((s, i) => (s && only.includes(i + 1) && s.made !== shotKey(d, input, i + 1) ? null : s)), marks: d.previews.marks.filter(n => !only.includes(n) && !(n === 6 && only.length === MADE)), fresh: [], job: { id, keys: Object.fromEntries(only.map(n => [n, shotKey(d, input, n)])), over: only.filter(n => d.previews.shots[n - 1]) } } });
 
+/** The same pictures were already being made under another id: they are followed from here on. */
+export const adoptJob = (d: VideoDraft, id: string, real: string): VideoDraft => (d.previews.job?.id === id && real !== id ? { ...d, previews: { ...d.previews, job: { ...d.previews.job, id: real } } } : d);
 /** Take in what the server has so far. A new picture takes the old one's place, and the mark on it goes. */
 export function takeJob(d: VideoDraft, job: Job): VideoDraft {
   const p = d.previews;
