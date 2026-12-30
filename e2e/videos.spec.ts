@@ -137,6 +137,26 @@ test("the cards and the panel move together, and the address keeps the place", a
   await expect(page.locator(".vs-steps .is-current")).toContainText("Choices");
 });
 
+test("the video can speak the script, as a voice-over or by the person in it", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await page.route("**/api/bot/admin/studio/videos/voices", r => r.fulfill({ json: { voice: true, music: false, in_video: true, voices: [{ choice: "warm_female", name: "Warm, female", sample: null }] } }));
+  const asked: { choices: { speaker?: string } }[] = [];
+  await page.route("**/api/bot/admin/studio/videos/prompt", r => { asked.push(r.request().postDataJSON()); return r.fulfill({ status: 500, json: { error: "x" } }); });
+  await page.goto("/videos");
+  await page.getByRole("button", { name: /^Outdoors/ }).click(); await next(page).click();
+  const says = page.getByRole("group", { name: "Who says the script" }), voice = page.getByRole("group", { name: "Voice", exact: true });
+  await expect(says.getByRole("button", { name: "Voice-over" })).toHaveAttribute("aria-pressed", "true");
+  await says.getByRole("button", { name: "The person in the video" }).click();
+  await expect(page.getByText(/their lips match your script/)).toBeVisible();
+  expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/speaker.png`, fullPage: true });
+  // Nobody to say it, or nothing to say.
+  await voice.getByRole("button", { name: "No voice" }).click(); await expect(says).toHaveCount(0);
+  await voice.getByRole("button", { name: "Calm, female" }).click(); await expect(says.getByRole("button", { name: "The person in the video" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("group", { name: "Who is in it" }).getByRole("button", { name: /^No one/ }).click(); await expect(says).toHaveCount(0);
+});
+
 test("scenarios and people can be named, favourited and removed, and it is saved", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });
@@ -207,6 +227,26 @@ test("scenarios and people can be named, favourited and removed, and it is saved
   await expect(page.locator(".vs-note")).toHaveText("Chosen: Mountains, clouds and a dog on");
   expect(await accessibilityProblems(page, ".vs")).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tiles-scenario.png`, fullPage: true });
+
+  // Changing it: new words and a new picture in its place, also after a reload.
+  const mine = [...team.values()].find(t => t.own)!.id as string, words = dialog.getByLabel("Describe your scenario");
+  await page.getByRole("button", { name: /^Change Mountains/ }).click();
+  await expect(words).toHaveValue("Mountains, clouds and a dog on the grass");
+  await expect(dialog.getByRole("button", { name: "Make the new picture" })).toBeDisabled();
+  expect(await accessibilityProblems(page, ".modal")).toEqual([]);
+  await words.fill("A quiet beach at sunrise"); await dialog.getByRole("button", { name: "Make the new picture" }).click();
+  await expect(page.getByRole("button", { name: /^A quiet beach at sunrise/ })).toBeVisible({ timeout: 20_000 });
+  await expect(tiles).toHaveCount(7);
+  await expect(page.locator(".vs-note")).toHaveText("Chosen: A quiet beach at sunrise");
+  expect(team.get(mine)).toMatchObject({ title: "A quiet beach at sunrise", favorite: true, own: { idea: "A quiet beach at sunrise" } });
+  await page.reload();
+  await expect(tiles).toHaveCount(7);
+  // A ready-made one stays as it is, and the change is a new one.
+  await page.getByRole("button", { name: "Change Calm morning" }).click();
+  await expect(words).toHaveValue("A few easy minutes in a quiet bedroom corner in pale morning light");
+  await words.fill("A bedroom with plants"); await dialog.getByRole("button", { name: "Make the new picture" }).click();
+  await expect(tiles).toHaveCount(8, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^Calm morning/ })).toBeVisible();
 
   await next(page).click();
   const who = page.getByRole("group", { name: "Who is in it" });
@@ -391,7 +431,7 @@ test("the choices are made already, follow the scenario, and are remembered", as
   await expect(go).toBeEnabled();
 
   await group("Bungee colour").getByRole("button", { name: "blue" }).click();
-  await expect(page.getByAltText("The rebounder with blue bungees")).toBeVisible();
+  await expect(page.getByRole("slider", { name: /^Angle of the rebounder/ })).toHaveAttribute("aria-valuetext", /^Front/);
   await group("Length").getByRole("button", { name: "30 s" }).click();
   await group("Who is in it").getByRole("button", { name: "Other animal" }).click();
   await expect(note).toHaveText("Say which animal to continue");

@@ -1,13 +1,13 @@
 "use client";
 /** On a scenario or a saved person: favourite it, rename it, or delete it after a question. Nothing looks saved before the server says so. */
 import { useState } from "react";
-import { AlertCircle, PenLine, Star, Trash2 } from "lucide-react";
+import { AlertCircle, PenLine, Star, Trash2, Wand2 } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import { errorText } from "@/app/lib/api";
 
-export default function TileActions({ name, max, favorite, onFavorite, onRename, onRemove, removing }: {
+export default function TileActions({ name, max, favorite, onFavorite, onRename, onRemove, removing, onEdit }: {
   name: string; max: number; favorite: boolean; onFavorite: (to: boolean) => Promise<unknown>; onRename: (name: string) => Promise<unknown>; onRemove: () => Promise<unknown>;
-  /** What deleting it does, before it is done. */ removing: string;
+  /** What deleting it does, before it is done. */ removing: string; /** Opens what changes more than its name. */ onEdit?: () => void;
 }) {
   const [open, setOpen] = useState<"" | "name" | "delete" | "failed">("");
   const [text, setText] = useState(name);
@@ -25,6 +25,7 @@ export default function TileActions({ name, max, favorite, onFavorite, onRename,
     <>
       <span className="vs-acts">
         <button type="button" className={favorite ? "is-on" : undefined} aria-pressed={favorite} aria-label={`Favourite: ${name}`} data-tip={favorite ? "Remove from favourites" : "Add to favourites"} disabled={busy} onClick={() => void act(() => onFavorite(!favorite))}><Star size={14} /></button>
+        {onEdit && <button type="button" aria-label={`Change ${name}`} data-tip="Change the scenario" onClick={onEdit}><Wand2 size={13} /></button>}
         <button type="button" aria-label={`Rename ${name}`} data-tip="Rename" onClick={() => show("name")}><PenLine size={13} /></button>
         <button type="button" className="is-del" aria-label={`Delete ${name}`} data-tip="Delete" onClick={() => show("delete")}><Trash2 size={13} /></button>
       </span>

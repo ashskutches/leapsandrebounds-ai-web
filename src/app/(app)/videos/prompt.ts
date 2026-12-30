@@ -2,7 +2,8 @@
  * Step 3: the prompt and the script, and every version of them. No network and no
  * React. What the API is asked for is built here too, from ids wherever there are ids.
  */
-import { savedPerson, type Choices } from "./choices.ts";
+import { isMadeVoice, isPerson, savedPerson, type Choices, sentView } from "./choices.ts";
+import type { View } from "../../../components/rebounder/angle.ts";
 import { parseAnswers, type Answers } from "./decision.ts";
 import type { VideoDraft } from "./draft.ts";
 import { waiting } from "./detail.ts";
@@ -18,7 +19,7 @@ export interface Check { id: CheckId; ok: boolean | null; note: string }
 export interface Written { /** The video in short. The words themselves are in the parts. */ prompt: string; /** Clothes and things that stay the same in every picture. Missing on a script from before it existed. */ look?: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
 
 type Scenario = { kind: "scene"; id: string } | { kind: "own"; text: string; image_url: string | null } | { kind: "research"; text: string; idea: string } | { kind: "picture"; text: string };
-export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color" | "script"> & { color: string; /** Missing on words from before there was one. */ script?: string; who: { kind: string; id?: string; text?: string } } }
+export interface PromptInput { scenario: Scenario; choices: Omit<Choices, "who" | "color" | "script" | "view"> & { view?: View; color: string; /** Missing on words from before there was one. */ script?: string; who: { kind: string; id?: string; text?: string } } }
 
 export interface Version extends Written {
   /** Its own row on the server. Empty on one saved in this browser before it had any. */ id: string;
@@ -40,12 +41,15 @@ export function promptInput(d: VideoDraft, color: string, people: readonly { id:
     : d.start === "picture" && d.picture ? { kind: "picture", text: d.picture.note.trim() } : null;
   if (!scenario) return null;
   const { who } = d.choices, person = savedPerson(who, people);
-  return { scenario, choices: { ...d.choices, script: d.choices.script?.trim() ?? "", color, who: person ? { kind: "saved", id: person.id } : who.kind === "saved" ? { kind: "anyone" } : who.kind === "animal" ? { kind: "animal", text: who.text.trim() } : { kind: who.kind } } };
+  const { view, speaker, ...choices } = d.choices, turned = sentView(view);
+  // Only somebody who is seen can say it, and only a voice that is made.
+  const says = speaker && isPerson(who) && isMadeVoice(choices.voice);
+  return { scenario, choices: { ...choices, ...(turned ? { view: turned } : {}), ...(says ? { speaker } : {}), script: d.choices.script?.trim() ?? "", color, who: person ? { kind: "saved", id: person.id } : who.kind === "saved" ? { kind: "anyone" } : who.kind === "animal" ? { kind: "animal", text: who.text.trim() } : { kind: who.kind } } };
 }
 
 const NAMES: Record<keyof PromptInput["choices"], string> = {
   color: "colour", who: "who is in it", length: "length", shape: "where it will run", voice: "voice", size: "rebounder size", action: "what the person does", light: "light", mood: "mood",
-  theme: "colour theme", camera: "camera movement", music: "music", captions: "caption style", goal: "goal", offer: "offer", cta: "call to action", script: "script in step 1",
+  theme: "colour theme", camera: "camera movement", music: "music", captions: "caption style", goal: "goal", offer: "offer", cta: "call to action", script: "script in step 1", view: "rebounder angle", speaker: "who says the script",
 };
 /** What was changed in steps 1 and 2 since the words were written, by name. */
 export function changedSince(then: PromptInput, now: PromptInput): string[] {

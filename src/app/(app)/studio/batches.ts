@@ -2,6 +2,7 @@
  * Batches: the shapes the API answers with, and the rules the screens share.
  * No network and no React here, so the rules can be tested on their own.
  */
+import type { RebounderSize, View } from "../../../components/rebounder/angle.ts";
 import type { CreatorState, GeneratedImage, Layer, PostCopy } from "./lib";
 import type { Score } from "./ScorePanel";
 
@@ -11,7 +12,7 @@ export type Cover = "setting" | "light" | "person" | "mood" | "other";
 
 export interface Brief {
   schema_version: 1; mode: "image" | "post"; imageChosen: boolean; contentType: string; goal: string; audience: string; placement: string;
-  idea: string; inspiration: string; pick: { kind: "set" | "product"; id: string; name?: string } | null; color: string; avatarId: string; themeId: string; accent: string;
+  idea: string; inspiration: string; pick: { kind: "set" | "product"; id: string; name?: string } | null; color: string; view?: View | null; rebounder?: RebounderSize; avatarId: string; themeId: string; accent: string;
   answers: Record<string, string>; layout: string; headline: string; subline: string; cta: string; font: string;
   scene: string; sceneSource: "composed" | "reworded" | "edited"; model: string; drafts: number;
   copy: PostCopy | null; copyEdited: boolean; touched: string[]; fromResearch: string[];
@@ -60,7 +61,7 @@ export function toBrief(s: CreatorState, reworded: boolean, pickName?: string): 
   return {
     schema_version: 1, mode: s.mode, imageChosen: !!s.imageChosen, contentType: s.contentType, goal: s.goal, audience: s.audience, placement: s.placement,
     idea: s.idea, inspiration: s.inspiration, pick: s.pick ? { kind: s.pick.kind, id: s.pick.id, ...(pickName ? { name: pickName } : {}) } : null,
-    color: s.color, avatarId: s.avatarId, themeId: s.themeId, accent: s.accent, answers: s.answers,
+    color: s.color, view: s.view ?? null, rebounder: s.rebounder ?? "40", avatarId: s.avatarId, themeId: s.themeId, accent: s.accent, answers: s.answers,
     layout: s.layout, headline: s.headline, subline: s.subline, cta: s.cta, font: s.font,
     scene: sceneSource === "composed" ? "" : s.scene, sceneSource, model: s.model, drafts: s.drafts,
     copy: s.copy && { ...s.copy, keywords: s.copy.keywords.slice(0, 30), hashtags: s.copy.hashtags.slice(0, 30) }, copyEdited: !!s.copyEdited, touched: s.touched ?? [], fromResearch: s.fromResearch ?? [],

@@ -226,9 +226,9 @@ export function useBatch(startId: string | null, data: StudioData, onCreated: (i
     return key;
   };
   /** Ask for images. Everything on screen is saved first. */
-  const generate = async (count: number): Promise<void> => {
+  const generate = async (count: number, angle: { rebounder_view_url?: string } = {}): Promise<void> => {
     if (!(await save())) throw new Error(stopped.current ? "Choose what to keep first." : "Your changes could not be saved, so nothing was generated. Try again in a moment.");
-    await askOnce(`round:${count}:${server.current.json}`, key => post(`/admin/studio/batches/${server.current.id}/rounds`, { idempotency_key: key, count }));
+    await askOnce(`round:${count}:${server.current.json}`, key => post(`/admin/studio/batches/${server.current.id}/rounds`, { idempotency_key: key, count, ...angle }));
     invalidate("/admin/studio/summary");
   };
 

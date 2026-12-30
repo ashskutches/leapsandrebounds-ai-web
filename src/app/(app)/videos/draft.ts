@@ -31,7 +31,8 @@ export interface OwnPicture {
   /** The automatic product check. Null when it did not run. */ score: number | null; passed: boolean | null; issue: string | null;
 }
 /** The picture being made at the server, and what it is made from. */
-export type OwnJob = Pick<OwnPicture, "idea" | "color" | "who" | "whoName"> & { id: string };
+export interface Replaced { id: string; url: string; /** Its name was only its first words, so it follows the new ones. */ named: boolean }
+export type OwnJob = Pick<OwnPicture, "idea" | "color" | "who" | "whoName"> & { id: string; /** The saved scenario it is a change of. */ replaces?: Replaced };
 /** The server's answer about it. */
 export interface OwnJobAnswer { id: string; status: "running" | "done" | "stopped"; shots: { url: string | null; score: number | null; ok: boolean | null; note: string }[] }
 /** Paid for, so a few are kept and "Make another" loses nothing. */
@@ -67,7 +68,9 @@ export function addOwnPicture(d: VideoDraft, p: OwnPicture, use = true): VideoDr
 /** The work is over: its picture, if there is one, is used, unless another of their own was chosen in the meantime. */
 export function takeOwnJob(d: VideoDraft, job: OwnJobAnswer): VideoDraft {
   if (d.ownJob?.id !== job.id) return d;
-  const { idea, color, who, whoName } = d.ownJob, shot = job.shots[0], over = { ...d, ownJob: null };
+  const { idea, color, who, whoName, replaces } = d.ownJob, shot = job.shots[0];
+  // What a changed scenario looked like before is not offered again beside it.
+  const over = { ...d, ownJob: null, ...(shot?.url && replaces ? { ownPictures: d.ownPictures.filter(p => p.url !== replaces.url) } : {}) };
   return shot?.url ? addOwnPicture(over, { url: shot.url, idea, color, who, whoName, score: shot.score, passed: shot.ok, issue: shot.note || null }, d.own.trim() === idea) : over;
 }
 /** Back to an earlier picture, together with the words it was made from. */
@@ -123,7 +126,7 @@ export function parseDraft(raw: string | null): VideoDraft {
       scene: SCENES.some(s => s.id === d.scene) ? d.scene! : null,
       own: text(d.own) ? d.own.slice(0, OWN_MAX) : "",
       ownPictures: pictures, ownUrl: pictures.some(p => p.url === d.ownUrl) ? d.ownUrl! : null,
-      ownJob: d.ownJob && [d.ownJob.id, d.ownJob.idea, d.ownJob.color, d.ownJob.who, d.ownJob.whoName].every(text) ? { id: d.ownJob.id, idea: d.ownJob.idea, color: d.ownJob.color, who: d.ownJob.who, whoName: d.ownJob.whoName } : null,
+      ownJob: d.ownJob && [d.ownJob.id, d.ownJob.idea, d.ownJob.color, d.ownJob.who, d.ownJob.whoName].every(text) ? { id: d.ownJob.id, idea: d.ownJob.idea, color: d.ownJob.color, who: d.ownJob.who, whoName: d.ownJob.whoName, ...(text(d.ownJob.replaces?.id) && text(d.ownJob.replaces?.url) ? { replaces: { id: d.ownJob.replaces.id, url: d.ownJob.replaces.url, named: !!d.ownJob.replaces.named } } : {}) } : null,
       research: d.research && text(d.research.text) && text(d.research.run_id) && Array.isArray(d.research.parts) && Array.isArray(d.research.picked) ? d.research : null,
       picture: d.picture && text(d.picture.thumb) && text(d.picture.note) ? { thumb: d.picture.thumb, note: d.picture.note } : null,
       choices: parseChoices(d.choices), versions, versionAt,

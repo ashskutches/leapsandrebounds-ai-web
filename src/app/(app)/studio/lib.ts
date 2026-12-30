@@ -8,6 +8,8 @@
  * a canvas, post copy, drafts and export.
  */
 
+import type { RebounderSize, View } from "@/components/rebounder/angle";
+
 export { ApiError, TTL, api, cached, del, errorText, invalidate, patch, post, postCached } from "@/app/lib/api";
 import { shadeCss } from "./contrast";
 import type { Score } from "./ScorePanel";
@@ -106,7 +108,7 @@ export interface CreatorState {
   // 1
   goal: string; audience: string; placement: string; idea: string; inspiration: string;
   // 2
-  pick: Pick | null; color: string; avatarId: string; themeId: string; accent: string;
+  pick: Pick | null; color: string; /** How the rebounder was turned in 3D, and its size. Missing on work from before. */ view?: View | null; rebounder?: RebounderSize; avatarId: string; themeId: string; accent: string;
   // scene answers (asked in step 2, with the references they go with)
   answers: Record<string, string>;
   // 3
