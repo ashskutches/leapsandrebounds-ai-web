@@ -25,13 +25,13 @@ function shorter(mine: Version, out: Written): Version["beats"] | null {
 }
 
 /** A few cents each. Only ever called from a button. */
-export async function askForPrompt(mode: PromptMode, people: readonly { id: string }[], key = activeVideo()) {
+export async function askForPrompt(mode: PromptMode, people: readonly { id: string }[], key = activeVideo(), /** Not from a button: right after a check. */ byItself = false) {
   const d = readDraft(key), v = versionOf(d), input = promptInput(d, colorOf(d), people);
   if (work.get(key).busy || !input || (mode !== "write" && !v)) return;
   work.set(key, { busy: mode, error: null });
   try {
     const out = await post<Written>("/admin/studio/videos/prompt", {
-      ...input, mode: mode === "fix" ? "script" : mode, ...(mode === "fix" ? { fix: v!.checks.filter(c => c.ok === false).map(c => c.note).join(" ").slice(0, 900) } : {}), ...(key === LOCAL ? {} : { video_id: key }), prompt: mode === "script" || mode === "fix" ? textNow(d) : v?.prompt ?? "", ...(mode === "check" ? { beats: v!.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })) } : {}),
+      ...input, mode: mode === "fix" ? "script" : mode, ...(mode === "fix" ? { fix: v!.checks.filter(c => c.ok === false && !(byItself && c.id === "script")).map(c => c.note).join(" ").slice(0, 900) } : {}), ...(key === LOCAL ? {} : { video_id: key }), prompt: mode === "script" || mode === "fix" ? textNow(d) : v?.prompt ?? "", ...(mode === "check" ? { beats: v!.beats.map(({ name, shows, caption, says, camera }) => ({ name, shows, caption, says, camera })) } : {}),
     });
     if (!isWritten(out)) throw new Error("The answer could not be used. Try again.");
     changeDraft(now => (mode === "check"
@@ -40,8 +40,9 @@ export async function askForPrompt(mode: PromptMode, people: readonly { id: stri
       ? { ...now, versions: now.versions.map((x, i) => (i === now.versionAt ? { ...x, ...(shorter(x, out) ? { beats: shorter(x, out)! } : {}), checks: out.checks, reviewed: out.reviewed, ...(summaryOld(x) && out.prompt !== x.prompt && !readOpen(key).approval ? { prompt: out.prompt, scriptFor: out.prompt } : {}) } : x)) }
       : addVersion(now, { ...out, by: mode === "script" || mode === "fix" ? "person" : "claude", input, scriptFor: out.prompt, id: newId(), answers: null })), key);
     work.set(key, IDLE);
-    // What a check finds is put right at once. Undo brings the words from before back.
-    if (mode === "check" && !readOpen(key).approval && out.checks.some(c => c.ok === false)) await askForPrompt("fix", people, key);
+    // What a check finds is put right at once. Undo brings the words from before back. What is not as in the script of
+    // step 1 is only said: the person may have taken it out themselves, and "Fix it for me" puts it back.
+    if (mode === "check" && !readOpen(key).approval && out.checks.some(c => c.ok === false && c.id !== "script")) await askForPrompt("fix", people, key, true);
   } catch (err) {
     // An API from before this step answers 404 as well.
     const off = err instanceof ApiError && err.status === 404;

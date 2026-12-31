@@ -1,7 +1,7 @@
 "use client";
 /** Step 4: is this the right direction? Six images in the order of the video, and the yes or no under them, before any video is paid for. */
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { AlertCircle, Flag, ImagePlus, Loader2, Maximize2, RefreshCw } from "lucide-react";
+import { AlertCircle, Flag, ImagePlus, Info, Loader2, Maximize2, RefreshCw } from "lucide-react";
 import type { Avatar } from "../../../studio/lib";
 import { Photo } from "../../../studio/_components/workspace/bits";
 import { PhotoViewer } from "../../../studio/_components/workspace/stage";
@@ -77,6 +77,7 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
           })}
         </ol>
         {!running && p.together.ok === false && <div className="notice"><AlertCircle size={16} /><span><strong>All together:</strong> {p.together.note}</span></div>}
+        {!running && p.together.ok !== false && p.together.note && <div className="notice"><Info size={16} /><span>{p.together.note}</span></div>}
         {!running && !none.length && !old.length && <div className="pv-below">{children}</div>}
       </>}
       {zoom && <PhotoViewer url={zoom} alt="Preview" onClose={() => setZoom(null)} />}

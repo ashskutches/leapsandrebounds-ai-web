@@ -13,8 +13,9 @@ export const LOOK_MAX = 400, PARTS = 6;
 const KEPT = 12;
 
 export interface Beat { name: string; shows: string; caption: string; says: string; camera: "still" | "push_in" | "follow"; seconds: number }
-export type CheckId = "length" | "voice" | "claims";
-/** `ok` is null when nobody has looked at the words as they stand. */
+/** "script": everybody and everything in the person's own script is there. Missing on words from before it existed. */
+export type CheckId = "length" | "voice" | "claims" | "script";
+/** `ok` is null when nobody has looked at the words as they stand. A note beside a true one is only good to know. */
 export interface Check { id: CheckId; ok: boolean | null; note: string }
 export interface Written { /** The video in short. The words themselves are in the parts. */ prompt: string; /** Clothes and things that stay the same in every picture. Missing on a script from before it existed. */ look?: string; beats: Beat[]; checks: Check[]; reviewed: boolean }
 

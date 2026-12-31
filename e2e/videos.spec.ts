@@ -594,6 +594,38 @@ test("the prompt and script can be edited, added to, undone and written again", 
   expect(asked[3]).toMatchObject({ mode: "write", prompt: "Summary number 1. A quiet moment at home." });
 });
 
+test("what is missing from the script is said and put back, and a check alone does not put it back", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  const asked = await fakeWriter(page, [{ id: "length", ok: true, note: "" }, { id: "script", ok: false, note: "In your script, but not in the prompt: a small tree." }]);
+  await page.goto("/videos");
+  await pick(page, "Outdoors");
+  await writePrompt(page);
+  const checks = page.getByRole("region", { name: "Quick checks" });
+  await expect(checks).toContainText("Follows your script: In your script, but not in the prompt: a small tree.");
+  // The person may have taken it out themselves, so a check says it and changes nothing.
+  await changePart(page, 2, onScreen("Mine"));
+  await checks.getByRole("button", { name: "Check the words" }).click();
+  await expect(checks).toContainText("a small tree");
+  await page.waitForTimeout(600);
+  expect(asked.map(a => a.mode)).toEqual(["write", "check"]);
+  await checks.getByRole("button", { name: "Fix it for me" }).click();
+  await expect.poll(() => asked.at(-1)).toMatchObject({ mode: "script", fix: "In your script, but not in the prompt: a small tree." });
+});
+
+test("a background that is not where the script plays is said, and is no mistake", async ({ page }) => {
+  await signIn(page);
+  await fakeApi(page, { batches: false, research: false });
+  await fakeWriter(page, [{ id: "script", ok: true, note: "Your script plays somewhere else than the background you chose, so the place in your script is used: a living room." }]);
+  await page.goto("/videos");
+  await pick(page, "Outdoors");
+  await writePrompt(page);
+  const checks = page.getByRole("region", { name: "Quick checks" });
+  await expect(checks).toContainText("the place in your script is used: a living room");
+  await expect(checks.getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".vs-note")).toHaveText("Ready for the previews");
+});
+
 test("a choice changed later keeps the person's words and says what no longer matches", async ({ page }) => {
   await signIn(page);
   await fakeApi(page, { batches: false, research: false });

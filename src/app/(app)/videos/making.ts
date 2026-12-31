@@ -24,7 +24,7 @@ export const going = (m: Making | null | undefined) => m?.status === "waiting" |
 export const isWhole = (m: Pick<Making, "shots">) => m.shots.length === 1;
 /** Made as videos are made now, so there is no reason to offer it again. */
 export const inTakes = (m: Pick<Making, "shots" | "takes">) => m.takes ?? isWhole(m);
-const LOOKS: Record<string, string> = { hook: "Opening", story: "Story", same: "Same person and place", pace: "Pace", captions: "Captions", ending: "Ending" };
+const LOOKS: Record<string, string> = { hook: "Opening", story: "Story", same: "Same person and place", pace: "Pace", captions: "Captions", ending: "Ending", script: "Follows your script" };
 /** What the last look found, for a person to decide on. */
 export const findings = (r: WholeReview) => r.checks.filter(c => !c.ok).map(c => ({ name: LOOKS[c.name] ?? c.name, note: c.note, at: c.at_s }));
 
