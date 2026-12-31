@@ -41,9 +41,11 @@ export default function Dialog({ label, title, onClose, children, footer, classN
 
   useEffect(() => {
     const me = Symbol();
-    if (!open.length) pageOverflow = document.body.style.overflow;
+    // Lock <html>, which is what scrolls. Locking <body> makes it a scroll box of its own, and the sticky sidebar jumps off screen.
+    const page = document.documentElement;
+    if (!open.length) pageOverflow = page.style.overflow;
     open.push(me);
-    document.body.style.overflow = "hidden";
+    page.style.overflow = "hidden";
     if (!box.current?.contains(document.activeElement)) box.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (open.at(-1) !== me) return;
@@ -61,7 +63,7 @@ export default function Dialog({ label, title, onClose, children, footer, classN
       window.removeEventListener("keydown", onKey);
       open.splice(open.indexOf(me), 1);
       // Two can close together, in either order: the last one out gives the page back.
-      if (!open.length) document.body.style.overflow = pageOverflow;
+      if (!open.length) page.style.overflow = pageOverflow;
       if (before?.isConnected) before.focus();
     };
   }, [before]);
