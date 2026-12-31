@@ -20,11 +20,11 @@ export const TYPES: { id: ThumbType; label: string; says: string; /** Only older
   { id: "scene", label: "Improved scene", says: "", old: true },
 ];
 /** The same ids and words as the API (thumbnail/settings.ts). */
-export const READY: { id: string; label: string; for: "words" | "look" | "picture" | "card" }[] = [
+export const READY: { id: string; label: string; for: "words" | "cover" | "look" | "picture" | "card" }[] = [
   { id: "bolder", label: "Bolder colors and light", for: "picture" }, { id: "energy", label: "More energy", for: "picture" },
   { id: "clean", label: "Cleaner background", for: "picture" }, { id: "soft_light", label: "Softer light", for: "picture" }, { id: "blur", label: "Blur the background", for: "picture" }, { id: "declutter", label: "Remove distractions", for: "picture" },
   { id: "brighter", label: "Brighter", for: "look" }, { id: "contrast", label: "More contrast", for: "look" }, { id: "closer", label: "Closer", for: "look" },
-  { id: "clear", label: "Move text off the face", for: "words" }, { id: "bigger", label: "Bigger headline", for: "words" }, { id: "higher", label: "Move headline up", for: "words" }, { id: "lower", label: "Move headline down", for: "words" }, { id: "color", label: "Another headline color", for: "words" },
+  { id: "clear", label: "Move text off the face", for: "words" }, { id: "bigger", label: "Bigger headline", for: "words" }, { id: "higher", label: "Move headline up", for: "words" }, { id: "lower", label: "Move headline down", for: "words" }, { id: "color", label: "Another headline color", for: "words" }, { id: "font", label: "Another headline style", for: "cover" },
   { id: "tint", label: "Another background color", for: "card" },
 ];
 export const SHAPES: { id: Shape; label: string }[] = [{ id: "video", label: "Same as video" }, { id: "wide", label: "YouTube 16:9" }, { id: "tall", label: "Reel, Shorts 9:16" }, { id: "square", label: "Square 1:1" }, { id: "portrait", label: "Instagram post 4:5" }];
@@ -37,7 +37,7 @@ export const shapesFor = (p: Pick<Project, "format" | "crop">) => SHAPES.filter(
 export const otherSizes = (p: Pick<Project, "format" | "crop">, t: Pick<Thumbnail, "w" | "h">) => shapesFor(p).filter(s => !near(ratioOf(s.id, p), t.w / t.h));
 export const COVER_WORDS_MAX = 40, HEADLINE_MAX = 80, REQUEST_MAX = 300;
 /** What can be pressed for this one. A card is drawn anew each time, so only its color can change. */
-export const readyFor = (t: Pick<Thumbnail, "type" | "headline">) => READY.filter(r => (t.type === "product" ? r.for === "card" : r.for === "words" ? !!t.headline : r.for !== "card"));
+export const readyFor = (t: Pick<Thumbnail, "type" | "headline">) => READY.filter(r => (t.type === "product" ? r.for === "card" : r.for === "words" ? !!t.headline : r.for === "cover" ? t.headline?.look === "poster" : r.for !== "card"));
 export const pending = (t: Pick<Thumbnail, "status">) => t.status === "waiting" || t.status === "running";
 export const versionsOf = (all: Thumbnail[], t: Thumbnail) => all.filter(x => x.root === t.root).sort((a, b) => a.version - b.version);
 /** The newest version of each, newest first. */

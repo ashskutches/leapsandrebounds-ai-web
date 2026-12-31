@@ -35,6 +35,8 @@ test("only what can be done is offered, and the newest version stands for the re
   assert.deepEqual(readyFor(t({ type: "product" })).map(r => r.id), ["tint"]);
   assert.equal(readyFor(t({})).some(r => r.for === "words"), false);
   assert.equal(readyFor(t({ headline: headlineFor("A", project) })).some(r => r.id === "bigger"), true);
+  assert.equal(readyFor(t({ headline: headlineFor("A", project) })).some(r => r.id === "font"), false);
+  assert.equal(readyFor(t({ headline: { ...headlineFor("A", project), look: "poster" } })).some(r => r.id === "font"), true);
   const all = [t({}), t({ id: "b", version: 2 }), t({ id: "c", root: "c", made_at: "2026-12-31T11:00:00Z" })];
   assert.deepEqual(newestOf(all).map(x => x.id), ["c", "b"]);
   assert.deepEqual(versionsOf(all, all[1]!).map(x => x.id), ["a", "b"]);
