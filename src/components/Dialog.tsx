@@ -93,13 +93,13 @@ export default function Dialog({ label, title, onClose, children, footer, classN
 }
 
 /** A yes or no question, for something that cannot be undone. */
-export function Confirm({ title, body, action, onConfirm, onClose, busy = false }: {
-  title: string; body: string; action: string; onConfirm: () => void; onClose: () => void; busy?: boolean;
+export function Confirm({ title, body, action, cancel = "Cancel", onConfirm, onClose, busy = false }: {
+  title: string; body: string; action: string; cancel?: string; onConfirm: () => void; onClose: () => void; busy?: boolean;
 }) {
   return (
     <Dialog label={title} onClose={onClose} className="dlg-confirm" footer={<>
       <span className="grow" />
-      <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      <button type="button" className="btn" onClick={onClose}>{cancel}</button>
       <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>{action}</button>
     </>}><p>{body}</p></Dialog>
   );

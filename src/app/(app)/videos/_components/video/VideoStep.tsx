@@ -44,7 +44,7 @@ export default function VideoStep({ draft, onDecision }: { draft: VideoDraft; on
       {make && <>
         {on ? (
           <div className="notice notice-brand" role="status"><Loader2 size={16} className="spin" />
-            <span>{make.stopping ? "Stopping. What was already ordered is still finished." : whole ? "Making the sound and joining everything into one file. This takes about a minute." : "Making your video. This takes several minutes, and you can close the page."}</span>
+            <span>{make.stopping ? "Stopping. What was already ordered is still finished." : whole ? "Making the sound and joining everything into one file. This takes about a minute." : "Making your video. This takes several minutes."}</span>
             {!make.stopping && !whole && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void stopMaking()}>Stop</button>}
           </div>
         ) : make.status !== "done" && !asking && <div className="notice" role="status"><AlertCircle size={16} /><span>{make.status === "stopped" ? "Stopped." : make.note}</span>{make.current && !changed && start("Go on")}</div>}

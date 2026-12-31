@@ -9,6 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronsUpDown, Clapperboard, ImagePlus, Images, LayoutDashboard, LogOut, Megaphone, type LucideIcon } from "lucide-react";
 import { TTL, invalidate, useCached, useCachedUrl } from "@/app/lib/api";
+import LeaveWarning from "./LeaveWarning";
 import { StudioDone, useStudioActivity } from "./StudioActivity";
 
 interface Me { role: string | null; user: { id?: string; username?: string; globalName?: string; avatarUrl?: string | null } | null }
@@ -85,6 +86,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       <div className="main"><div className="main-panel">{children}</div></div>
+      <LeaveWarning />
       {activity.done && <StudioDone row={activity.done} onClose={activity.dismiss} />}
     </div>
   );

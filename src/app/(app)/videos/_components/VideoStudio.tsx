@@ -7,11 +7,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { TTL, del, invalidate, patch, useCached } from "@/app/lib/api";
+import { useGenerating } from "@/components/LeaveWarning";
 import type { Avatar } from "../../studio/lib";
 import { missing } from "../choices";
 import { colorOf, reach, scenarioMissing, scenarioName, summary } from "../draft";
 import { reachDecided } from "../decision";
-import { makingNote } from "../making";
+import { going, makingNote } from "../making";
 import { MADE, NUMBERS, notMade, outOfDate, previewsMissing } from "../previews";
 import { needsWriting, promptInput, promptMissing, versionOf } from "../prompt";
 import { STEPS, stepIndex } from "../steps";
@@ -83,6 +84,10 @@ export default function VideoStudio({ titled = false }: { /** The name of the pa
   const toWrite = needsWriting(draft, input), /** None yet, or all of them are of an older script. */ toMake = !draft.previews.job && (notMade(draft).length === MADE || (!!input && outOfDate(draft, input).length === MADE));
   useFollowPreviews(draft.previews.job?.id);
   useFollowOwnPictures(draft.ownJob.map(j => j.id).join(" "));
+  // How far the video is, is only followed while its step is open.
+  useGenerating("video", making.busy || (current === VIDEO && going(making.card?.make)));
+  useGenerating("prompt", !!busy);
+  useGenerating("images", !!draft.previews.job || draft.ownJob.length > 0);
   // Back and Next change what is under the button, so focus goes to the new step's heading.
   const walk = (index: number) => {
     moveFocus.current = true; open(index);

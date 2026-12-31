@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Loader2, Sparkles, Upload } from "lucide-react";
 import Dialog from "@/components/Dialog";
+import { whileGenerating } from "@/components/LeaveWarning";
 import { api, errorText, post, type Avatar } from "../../../studio/lib";
 
 const MIN = 8;
@@ -22,7 +23,7 @@ export default function NewPersonDialog({ suggestions, onAdded, onClose }: { sug
     try { const { avatar } = await get(); if (!closed.current) onAdded(avatar); }
     catch (err) { setError(errorText(err, "The person could not be added.")); setBusy(""); }
   };
-  const make = () => run("make", () => post("/admin/studio/avatars/generate", { description: text.trim(), ...(name.trim() ? { name: name.trim() } : {}) }));
+  const make = () => run("make", () => whileGenerating("avatar", () => post("/admin/studio/avatars/generate", { description: text.trim(), ...(name.trim() ? { name: name.trim() } : {}) })));
   const upload = (file: File) => run("upload", () => {
     const form = new FormData();
     form.append("file", file); form.append("name", (name.trim() || file.name.replace(/\.[a-z0-9]+$/i, "")).slice(0, 40)); form.append("description", text.trim() || "the person in the reference image");

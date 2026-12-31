@@ -40,7 +40,7 @@ export default function PreviewsStep({ draft, people, children }: { draft: Video
       {running && (
         <div className="notice notice-brand" role="status">
           <Loader2 size={16} className="spin" />
-          <span>{job?.status === "stopped" ? "Stopping. A picture that was already ordered is still finished." : `Making your previews: ${finished} of ${asked} made. This takes a few minutes, and you can close the page.`}</span>
+          <span>{job?.status === "stopped" ? "Stopping. A picture that was already ordered is still finished." : `Making your previews: ${finished} of ${asked} made. This takes a few minutes.`}</span>
           {job?.status !== "stopped" && <button type="button" className="btn btn-sm" onClick={() => void stopPreviews()}>Stop</button>}
         </div>
       )}

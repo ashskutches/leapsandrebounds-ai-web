@@ -1092,7 +1092,13 @@ test.describe("saved videos", () => {
     expect(await sql(page, "select id from studio_video_makes")).toEqual([]);
     await page.getByRole("button", { name: "Make my video" }).click();
     await expect(page).toHaveURL(/step=video/);
-    await expect(page.locator(".mk [role=status]").first()).toContainText("you can close the page");
+    await expect(page.locator(".mk [role=status]").first()).toContainText("This takes several minutes");
+    // Refreshing or leaving while it is made asks first.
+    await page.keyboard.press("F5");
+    const refresh = page.getByRole("dialog", { name: "Refresh this page?" });
+    await expect(refresh).toContainText("Your video is still being generated.");
+    await refresh.getByRole("button", { name: "Stay on page" }).click();
+    await expect(refresh).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Your video" }).getByRole("listitem")).toHaveCount(1);
     const url = page.url();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/video-making.png`, fullPage: true });
@@ -1389,6 +1395,7 @@ test.describe("saved videos", () => {
     await page.getByRole("button", { name: "Show me 6 previews" }).click();
     await expect(page.locator(".vs-note")).toHaveText("Making your previews");
     await page.getByRole("link", { name: "All videos" }).click();
+    await page.getByRole("dialog", { name: "Leave this page?" }).getByRole("button", { name: "Leave anyway" }).click();
     await page.getByRole("link", { name: "New video" }).first().click();
     await pick(page, "Living room");
     await saved(page);

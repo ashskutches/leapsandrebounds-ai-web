@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { AlertCircle, Check, Compass, Download, Eye, FolderOpen, ImageIcon, Loader2, PenLine, Plus, RefreshCw, Save, Sparkles, Trash2, X } from "lucide-react";
+import { useGenerating } from "@/components/LeaveWarning";
 import CanvasEditor from "../../CanvasEditor";
 import Tour, { STUDIO_TOUR, useTour } from "../../Tour";
 import { useDismiss, type Factor, type Score, type Suggestion } from "../../ScorePanel";
@@ -261,6 +262,7 @@ export default function BrowserWorkspace({ data, setData }: { data: StudioData; 
   };
 
   const working = busy === "generate" || busy === "compose";
+  useGenerating("images", working || busy === "edit");
   const showPanel = !!image && !working && !editText;
 
   return (

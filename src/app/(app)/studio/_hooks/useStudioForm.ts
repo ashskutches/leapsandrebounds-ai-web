@@ -9,6 +9,7 @@ import {
   FRAME_COLORS, INITIAL_STATE, api, aspectOf, errorText, invalidate, post, postCached, shortTitle, sizeFor,
   type Avatar, type CreatorState, type Layer, type PostCopy,
 } from "../lib";
+import { whileGenerating } from "@/components/LeaveWarning";
 import { anglePicture } from "@/components/rebounder/picture";
 import type { StudioData } from "./useStudioData";
 import { NO_PEOPLE } from "../_components/workspace/bits";
@@ -203,7 +204,7 @@ export function useStudioForm(host: FormHost) {
   const makeAvatar = async () => {
     if (!newAvatar.trim() || busy) return;
     setBusy("avatar"); setError(null);
-    try { addAvatar((await post<{ avatar: Avatar }>("/admin/studio/avatars/generate", { description: newAvatar })).avatar); setNewAvatar(""); }
+    try { addAvatar((await whileGenerating("avatar", () => post<{ avatar: Avatar }>("/admin/studio/avatars/generate", { description: newAvatar }))).avatar); setNewAvatar(""); }
     catch (err) { setError(errorText(err, "Could not make the avatar")); }
     setBusy("");
   };
