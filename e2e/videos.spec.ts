@@ -1093,7 +1093,8 @@ test.describe("saved videos", () => {
     await page.getByRole("button", { name: "Make my video" }).click();
     await expect(page).toHaveURL(/step=video/);
     await expect(page.locator(".mk [role=status]").first()).toContainText("This takes several minutes");
-    // Refreshing or leaving while it is made asks first.
+    // Refreshing or leaving while it is made asks first, and never with the browser's own question.
+    expect(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
     await page.keyboard.press("F5");
     const refresh = page.getByRole("dialog", { name: "Refresh this page?" });
     await expect(refresh).toContainText("Your video is still being generated.");
@@ -1272,6 +1273,9 @@ test.describe("saved videos", () => {
     await page.getByRole("textbox", { name: "Words" }).fill("Made for late evenings");
     let down = page.waitForEvent("download", { timeout: 120_000 });
     await page.getByRole("button", { name: "Download MP4" }).click();
+    // The file is on its way: refreshing asks here as well.
+    await page.keyboard.press("F5");
+    await page.getByRole("dialog", { name: "Refresh this page?" }).getByRole("button", { name: "Stay on page" }).click();
     await expect(page.locator(".ed-foot")).toContainText("Making your video");
     const got = await down;
     expect(got.suggestedFilename()).toBe("leaps-and-rebounds-outdoors.mp4");

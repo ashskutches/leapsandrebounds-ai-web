@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Loader2, RotateCcw } from "lucide-react";
 import { ApiError, api, del, errorText, post, put } from "@/app/lib/api";
 import { Confirm } from "@/components/Dialog";
+import { useGenerating } from "@/components/LeaveWarning";
 import { VideoEditor, type Media, type Project } from "@/components/video-editor";
 import { FILE_MAX, beingMade, type EditCard, type EditedFile } from "../../editing";
 import type { MakingCard } from "../../making";
@@ -21,6 +22,7 @@ export default function EditStep() {
   // The file made last, and what it was made from: the same edit is not made twice.
   const file = useRef<EditedFile | null>(null), from = useRef<Project | null>(null), here = useRef(true);
   const [doing, setDoing] = useState<"" | "making" | "saved">("");
+  useGenerating("video", doing === "making");
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
   const take = useCallback((c: EditCard) => { version.current = c.version; setCard(c); setMedia(c.media); file.current = c.export; from.current = c.export?.current && c.export.status !== "failed" ? c.project : null; setDoing(""); setClash(false); setError(null); setOpen(n => n + 1); }, []);

@@ -42,7 +42,8 @@ export default function LeaveWarning() {
   useEffect(() => {
     if (!what) return;
     // The browser's own refresh button and closing the tab: only the browser's own question can be shown there.
-    const onUnload = (e: BeforeUnloadEvent) => { if (!sure.current) e.preventDefault(); };
+    // Not for a video: the server goes on with it, and the page finds it again.
+    const onUnload = (e: BeforeUnloadEvent) => { if (!sure.current && [...active.values()].some(w => w !== "video")) e.preventDefault(); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "F5" && !((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "r")) return;
       e.preventDefault(); setAsking({ what });
