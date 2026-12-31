@@ -1,12 +1,12 @@
 "use client";
 import { Check } from "lucide-react";
-import { STEPS } from "../steps";
+import type { Step } from "../steps";
 
-/** The eight steps in one line, joined up. They are the way between steps too: the ones already passed show a tick, and the ones not open yet cannot be pressed. */
-export default function Stepper({ current, last, onOpen }: { current: number; last: number; onOpen: (index: number) => void }) {
+/** The steps in one line, joined up. They are the way between steps too: the ones already passed show a tick, and the ones not open yet cannot be pressed. */
+export default function Stepper({ steps, current, last, onOpen }: { steps: readonly Step[]; current: number; last: number; onOpen: (index: number) => void }) {
   return (
     <ol className="vs-steps" aria-label="Video steps">
-      {STEPS.map((s, i) => {
+      {steps.map((s, i) => {
         const on = i === current;
         return (
           <li key={s.id} className={on ? "is-current" : i < current ? "is-done" : undefined}>

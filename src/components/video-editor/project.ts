@@ -48,6 +48,9 @@ export const PRESETS: { name: string; words: Pick<Words, "text" | "look" | "y" |
   { name: "Label", words: { text: "Your label", look: "box", y: 0.85, size: 0.05 } },
 ];
 
+/** One text of it, by its id. */
+export const wordsIn = (p: Project, id: string): Words | undefined => wordsOf(p).find(w => w.id === id);
+
 /** The words now begin `by` seconds later, and each still lights up at the same time of the video. */
 const later = (x: Words, by: number): Words => (x.times ? { ...x, times: x.times.map(t => Math.max(0, t - by)) } : x);
 

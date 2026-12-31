@@ -111,7 +111,7 @@ test("the cards and the panel move together, and the address keeps the place", a
   await fakeWriter(page);
   await page.getByRole("link", { name: "Video Studio" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Video Studio" })).toBeVisible();
-  await expect(page.locator(".vs-step")).toHaveCount(6);
+  await expect(page.locator(".vs-step")).toHaveCount(6); // where nothing is saved there is no thumbnail
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Your script and its scenario");
 
   // Nothing else opens until there is a scenario, not even from a link.
@@ -1341,6 +1341,134 @@ test.describe("saved videos", () => {
     expect(await sidewaysScroll(page)).toEqual([]);
     expect((await sql(page, "select studio_video_approval(id)->>'holds' h from studio_videos"))[0].h).toBe("true");
     await other.context().close();
+  });
+
+  test("a thumbnail is optional, is made better and seen before it is downloaded, and never keeps the video waiting", async ({ page }) => {
+    test.setTimeout(300_000);
+    await fresh(page);
+    await page.goto("/videos/new");
+    await pick(page, "Outdoors");
+    await saved(page);
+    await writePrompt(page);
+    await page.getByRole("button", { name: "Show me 6 previews" }).click();
+    await expect(page.getByRole("button", { name: "Yes, approve" })).toBeEnabled({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Yes, approve" }).click();
+    await page.getByRole("button", { name: "Make my video" }).click();
+    await expect(page.locator(".vs-note")).toHaveText("Your video is ready", { timeout: 120_000 });
+    await page.getByRole("button", { name: "Next: Edit" }).click();
+    await expect(page.locator(".ve-time")).toContainText("/ 0:15.0", { timeout: 30_000 });
+    // Changed and left at once: the thumbnail still waits for that save.
+    await page.getByRole("group", { name: "Text track" }).getByRole("button").first().click();
+    await page.getByRole("textbox", { name: "Words" }).fill("Saved on the way out");
+    await page.getByRole("button", { name: "Next: Thumbnail" }).click();
+    await expect(page).toHaveURL(/step=thumbnail/);
+    const th = page.locator(".th"), made = th.locator(".th-pic > img"), shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/thumb-${name}.png`, fullPage: true }); };
+    await expect(th.getByRole("group", { name: "Suggested moments" }).getByRole("button")).toHaveCount(6, { timeout: 20_000 });
+    expect((await sql(page, "select project::text like '%Saved on the way out%' ok from studio_video_edits"))[0].ok).toBe(true);
+
+    // Three new pictures from one press, each with its own words, in the shape YouTube shows.
+    await expect(th.getByRole("button", { name: /^Eye-catching cover/ })).toHaveAttribute("aria-pressed", "true");
+    await th.getByRole("button", { name: "YouTube 16:9" }).click();
+    await shot("cover-new");
+    expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+    await th.getByRole("button", { name: "Make 3 covers" }).click();
+    const all = th.locator(".th-had button");
+    await expect(all).toHaveCount(3, { timeout: 20_000 }); await expect(all.locator("img")).toHaveCount(3, { timeout: 60_000 });
+    await th.getByRole("button", { name: /Why so happy/ }).click();
+    await expect(made).toHaveAccessibleName(/Why so happy/);
+    expect(await made.evaluate(i => [(i as HTMLImageElement).naturalWidth, (i as HTMLImageElement).naturalHeight])).toEqual([1920, 1080]);
+    // The same one for another place, whole, and only once however often it is asked for.
+    await th.getByRole("button", { name: "Square 1:1" }).click();
+    await expect.poll(() => made.evaluate(i => [(i as HTMLImageElement).naturalWidth, (i as HTMLImageElement).naturalHeight]).catch(() => null), { timeout: 60_000 }).toEqual([1080, 1080]);
+    await expect(made).toHaveAccessibleName(/Why so happy/);
+    await shot("cover-square");
+    expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+    await th.getByRole("button", { name: "YouTube 16:9" }).click();
+    await expect.poll(() => made.evaluate(i => (i as HTMLImageElement).naturalWidth).catch(() => 0)).toBe(1920);
+    await th.getByRole("button", { name: "Square 1:1" }).click();
+    await expect.poll(() => made.evaluate(i => (i as HTMLImageElement).naturalWidth).catch(() => 0)).toBe(1080);
+    await expect(all).toHaveCount(4);
+    await shot("cover");
+    expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+    await th.getByRole("button", { name: "New thumbnail" }).click();
+    await th.getByRole("button", { name: /^Frame with headline/ }).click();
+
+    // What is shown is what is made.
+    await th.getByRole("textbox", { name: "Headline" }).fill("Ten minutes");
+    await th.getByRole("button", { name: /^Moment 3/ }).click();
+    await expect(th.locator(".ve-words")).toHaveText("Ten minutes");
+    await page.waitForTimeout(800);
+    await shot("new");
+    expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+    const seen = await th.locator(".ve-frame").screenshot();
+    await th.getByRole("button", { name: "Make thumbnail" }).click();
+    await expect(made).toBeVisible({ timeout: 30_000 });
+    await expect(th.getByRole("button", { name: "Download thumbnail" })).toBeEnabled({ timeout: 30_000 });
+    const file = await (await page.request.get((await made.getAttribute("src"))!)).body();
+    if (process.env.SHOTS) { fs.writeFileSync(`${process.env.SHOTS}/thumb-seen.png`, seen); fs.writeFileSync(`${process.env.SHOTS}/thumb-file.jpg`, file); }
+    const small = async (b: Buffer, type: string) => page.evaluate(async src => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement("canvas"); c.width = 45; c.height = 80; const x = c.getContext("2d")!; x.drawImage(i, 0, 0, 45, 80); return [...x.getImageData(0, 0, 45, 80).data]; }, `data:${type};base64,${b.toString("base64")}`);
+    const [a, b] = [await small(seen, "image/png"), await small(file, "image/jpeg")];
+    expect(a.reduce((n, v, i) => n + Math.abs(v - b[i]!), 0) / a.length).toBeLessThan(11);
+
+    // Made better with one press, and with words. Each is seen before it is downloaded, and none is lost.
+    await th.getByRole("button", { name: "Bigger headline" }).click();
+    await expect(th.getByRole("button", { name: "Version 2" })).toHaveAttribute("aria-pressed", "true");
+    await expect(th.getByRole("button", { name: "Download thumbnail" })).toBeEnabled({ timeout: 30_000 });
+    await th.getByRole("button", { name: "Blur the background" }).click();
+    await expect(th.getByRole("button", { name: "Version 3" })).toHaveAttribute("aria-pressed", "true");
+    await expect(th.locator(".th-pic > p")).toContainText("AI is working on it");
+    await expect(th.getByRole("button", { name: "Download thumbnail" })).toBeEnabled({ timeout: 60_000 });
+    await shot("improved");
+    await th.getByRole("button", { name: "Before", exact: true }).click(); await expect(made).toHaveAccessibleName(/version 2/);
+    await th.getByRole("button", { name: "After", exact: true }).click(); await expect(made).toHaveAccessibleName(/version 3/);
+    await th.getByRole("textbox", { name: "Or say what should be better" }).fill("Make the headline shorter");
+    await th.getByRole("button", { name: "Improve", exact: true }).click();
+    await expect(made).toHaveAccessibleName(/version 4: Just ten/, { timeout: 30_000 });
+    await th.getByRole("textbox", { name: "Or say what should be better" }).fill("I want a red frame");
+    await th.getByRole("button", { name: "Improve", exact: true }).click();
+    await expect(th.getByRole("alert")).toContainText("The rebounder has to stay exactly as it is");
+    expect(await accessibilityProblems(page, ".vs")).toEqual([]);
+    expect(await sql(page, "select count(*)::int n from studio_video_spend where kind = 'pictures' and units = 1")).toEqual([{ n: 5 }]);
+    const [picture] = await Promise.all([page.waitForEvent("download"), th.getByRole("button", { name: "Download thumbnail" }).click()]);
+    expect(picture.suggestedFilename()).toMatch(/-thumbnail-1080x1920\.jpg$/);
+
+    // The video, with a thumbnail still on its way.
+    await th.getByRole("button", { name: "Remove distractions" }).click();
+    await expect(page.getByText("Add a thumbnail (optional)")).toHaveCount(0); await expect(page.getByRole("button", { name: "Download video only" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    const [film] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(".vs-panel").getByRole("button", { name: /^Download/ }).first().click()]);
+    expect(film.suggestedFilename()).toMatch(/\.mp4$/);
+    // Back in the step, by its own link too, it is still there.
+    await page.getByRole("button", { name: "Next: Thumbnail" }).click();
+    await expect(page).toHaveURL(/step=thumbnail/);
+    await page.reload();
+    await expect(page.locator(".vs-steps .is-current")).toContainText("Thumbnail"); await expect(made).toBeVisible({ timeout: 30_000 });
+    await expect(th.getByRole("button", { name: "Download thumbnail" })).toBeEnabled({ timeout: 60_000 });
+    await th.getByRole("button", { name: "New thumbnail" }).click();
+    await th.getByRole("button", { name: /^Product card/ }).click();
+    await page.waitForTimeout(500);
+    await shot("card");
+    await th.getByRole("button", { name: "Make thumbnail" }).click();
+    await expect(made).toHaveAccessibleName(/^Product card/, { timeout: 30_000 });
+    await expect(th.getByRole("button", { name: "Another background color" })).toBeVisible({ timeout: 30_000 });
+    await shot("card-made");
+
+    // The library has a place for them.
+    await page.goto("/library");
+    await page.getByRole("button", { name: "Thumbnails" }).click();
+    await expect(page.locator(".lib-tile")).toHaveCount(6);
+    await expect.poll(() => page.locator(".lib-tile img").evaluateAll(all => all.filter(i => (i as HTMLImageElement).naturalWidth > 0).length)).toBe(6);
+    await shot("library");
+    await page.getByRole("button", { name: "Image Studio" }).click(); await expect(page.getByRole("button", { name: "Thumbnails" })).toHaveCount(0);
+    await page.goto("/library?tab=thumbnails"); await expect(page.locator(".lib-tile")).toHaveCount(6);
+    await page.locator(".lib-tile .lib-open").first().click();
+    await page.getByRole("dialog").getByRole("link", { name: "Open in Video Studio" }).click();
+    await expect(page).toHaveURL(/step=thumbnail/); await expect(made).toBeVisible({ timeout: 30_000 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    expect(await sidewaysScroll(page)).toEqual([]);
+    expect(await page.locator(".vs-steps").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await shot("phone");
   });
 
   test("two people on one video are asked, and neither loses their work", async ({ page, browser }) => {

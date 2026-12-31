@@ -8,7 +8,7 @@ export interface Collection {
 export interface CollectionCard extends Collection { pictures: number; videos: number; covers: string[] }
 export interface CollectionPage { collections: CollectionCard[]; next_cursor: string | null; earlier: { pictures: number; covers: string[] } | null }
 export interface Media {
-  ref: string; source: Source; collection: string | null; collection_name: string | null; kind: "picture" | "video"; section: "round" | "scenario" | "preview" | "try" | "clip" | "finished" | "earlier"; section_n: number; n: number;
+  ref: string; source: Source; collection: string | null; collection_name: string | null; kind: "picture" | "video"; section: "round" | "scenario" | "preview" | "try" | "clip" | "thumbnail" | "finished" | "earlier"; section_n: number; n: number;
   url: string | null; thumb_url: string | null; prompt: string | null; note: string; score: number | null; passed: boolean | null; made_at: string; made_by: string | null; seconds: number | null;
   /** Its video shows it now, so it cannot be deleted on its own. */ in_use: boolean;
   size: string | null; name: string | null; favorite: boolean; deleted_at: string | null; deleted_by: string | null;
@@ -18,7 +18,7 @@ export type MarkAction = "favorite" | "unfavorite" | "rename" | "delete" | "rest
 export const STUDIO: Record<Source, string> = { image: "Image Studio", video: "Video Studio" };
 export const EARLIER = "Earlier images";
 export const collectionHref = (source: Source, id: string | null) => `/library/${source}/${id ?? "earlier"}`;
-export const studioHref = (source: Source, id: string) => (source === "image" ? `/studio/${id}` : `/videos/${id}`);
+export const studioHref = (source: Source, id: string, section?: Media["section"]) => (source === "image" ? `/studio/${id}` : `/videos/${id}${section === "thumbnail" ? "?step=thumbnail" : ""}`);
 
 /** What a picture is called: the name somebody gave it, or where it comes from. */
 export function mediaName(m: Pick<Media, "name" | "section" | "section_n" | "n" | "in_use" | "note">): string {
@@ -29,6 +29,7 @@ export function mediaName(m: Pick<Media, "name" | "section" | "section_n" | "n" 
     case "preview": return m.in_use ? `Preview ${m.n}` : `Earlier preview ${m.n}`;
     case "try": return "Replaced preview";
     case "clip": return `Shot ${m.n}`;
+    case "thumbnail": return m.section_n > 1 ? `Thumbnail, version ${m.section_n}` : "Thumbnail";
     case "finished": return m.note === "export" ? "Edited video" : "Finished video";
     default: return "Earlier image";
   }
@@ -49,6 +50,7 @@ export function sections(source: Source, items: Media[]): Section[] {
   }
   const ORDER: [string, string, (m: Media) => boolean, (a: Media, b: Media) => number][] = [
     ["finished", "Finished videos", m => m.section === "finished", newest],
+    ["thumbnails", "Thumbnails", m => m.section === "thumbnail", newest],
     ["previews", "Previews", m => m.section === "preview" && m.in_use, (a, b) => a.n - b.n],
     ["scenario", "Scenario pictures", m => m.section === "scenario", (a, b) => a.n - b.n],
     ["clips", "Clips", m => m.section === "clip", (a, b) => Number(b.in_use) - Number(a.in_use) || newest(a, b)],

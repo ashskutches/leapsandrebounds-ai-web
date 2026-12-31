@@ -385,3 +385,57 @@
 .scn-head { margin: var(--s-4) 0 var(--s-2); }
 .scn-head > small { color: var(--ink-2); }
 .scn-head > .btn { margin-left: auto; }
+
+/* ── the thumbnail ──────────────────────────────────────────────────────── */
+.th { display: grid; gap: var(--s-4); }
+.th .notice { flex-wrap: wrap; align-items: center; }
+.th .notice > span { flex: 1 1 220px; }
+.th-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: var(--s-5); align-items: start; }
+.th-see { display: grid; gap: var(--s-3); justify-items: center; min-width: 0; padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--canvas); }
+.th-see > .ve-stage { grid-area: auto; width: 100%; height: clamp(300px, calc(100vh - 480px), 560px); margin: 0; }
+.th-card { max-width: 100%; height: clamp(300px, calc(100vh - 480px), 560px); border: 1px solid var(--line); overflow: hidden; }
+.th-pic { position: relative; display: grid; place-items: center; width: 100%; height: clamp(320px, calc(100vh - 420px), 620px); }
+.th-pic > img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.th-pic > .skeleton { width: min(100%, 300px); height: 100%; }
+.th-pic[aria-busy="true"] > img { opacity: .55; }
+.th-pic > p { position: absolute; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-4); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-1); font-size: var(--text-sm); font-weight: 600; }
+.th-spots { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
+.th-spots button, .th-had button { display: grid; place-items: center; width: 54px; height: 72px; padding: 0; border: 2px solid transparent; border-radius: var(--r-md); background: var(--line); overflow: hidden; cursor: pointer; }
+.th-spots button[aria-pressed="true"] { border-color: var(--brand); }
+.th-spots button:focus-visible, .th-had button:focus-visible, .th-types button:focus-visible { outline: none; box-shadow: var(--focus); }
+.th-had button { width: 76px; }
+.th-had button[aria-pressed="true"] { border-color: var(--brand); }
+.th-tip { color: var(--ink-2); font-size: var(--text-xs); text-align: center; }
+.th-sizes { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.th-sizes i { display: inline-block; height: 14px; max-width: 22px; border: 1.5px solid currentColor; border-radius: 2px; }
+.th-spots canvas, .th-spots img, .th-had img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.th-slide { display: flex; align-items: center; gap: var(--s-3); width: min(100%, 460px); font-size: var(--text-sm); font-weight: 600; }
+.th-slide input { flex: 1; min-width: 0; accent-color: var(--ink); }
+.th-slide output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.th-set { display: grid; gap: var(--s-4); min-width: 0; }
+.th-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: 0; padding: 0; border: 0; }
+.th-types legend { margin-bottom: var(--s-2); }
+.th-types button { display: grid; align-content: start; gap: 4px; padding: var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.th-types button:hover { border-color: var(--ink-3); }
+.th-types button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.th-types strong { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); }
+.th-types span { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.4; }
+.th-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: 32px; font-size: var(--text-sm); cursor: pointer; }
+.th-check input { width: 18px; height: 18px; accent-color: var(--ink); }
+.th-check small, .th-asked { color: var(--ink-2); font-size: var(--text-xs); }
+.th-asked { overflow-wrap: anywhere; }
+.th-had { display: grid; gap: var(--s-2); }
+.th-had > div, .th-versions, .th-get, .th-better > div { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.th-get .btn-primary { flex: 1 1 200px; }
+.th-better { display: grid; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.th-better h3 { font-size: var(--text-md); font-weight: 700; }
+.th-better form { display: grid; gap: var(--s-2); justify-items: end; }
+.th-better .field { width: 100%; }
+.th-better textarea { resize: vertical; }
+@media (max-width: 900px) { .th-in { grid-template-columns: minmax(0, 1fr); } }
+/* Seven steps and the name of the open one, on one line of a phone. */
+@media (max-width: 480px) {
+  .vs-steps > li + li::before { min-width: 2px; margin: 0 2px; }
+  .vs-step { gap: 4px; padding: 4px 1px; }
+  .vs-step > .vs-n { width: 24px; height: 24px; }
+}

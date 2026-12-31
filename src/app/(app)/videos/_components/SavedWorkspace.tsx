@@ -15,7 +15,7 @@ const idIn = (path: string) => /^\/videos\/([0-9a-f-]{36})$/i.exec(path)?.[1]?.t
 export default function SavedWorkspace() {
   const router = useRouter();
   const inAddress = idIn(usePathname());
-  const { data } = useCached<StudioOptions>("/admin/studio/options", TTL.options);
+  const { data, error: unread } = useCached<StudioOptions>("/admin/studio/options", TTL.options);
   const video = useOpenVideo();
   const [open, setOpen] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ text: string; missing: boolean } | null>(null);
@@ -50,6 +50,6 @@ export default function SavedWorkspace() {
       </div>
     </div>
   );
-  if (!open || open !== activeVideo()) return <div className="skeleton" style={{ height: 480 }} aria-busy="true" />;
-  return <div className="vs-saved"><SaveBar onOpen={id => { setOpen(id); window.history.replaceState(null, "", `/videos/${id}${window.location.search}`); }} /><VideoStudio key={open} titled /></div>;
+  if (!open || open !== activeVideo() || (!data && !unread)) return <div className="skeleton" style={{ height: 480 }} aria-busy="true" />;
+  return <div className="vs-saved"><SaveBar onOpen={id => { setOpen(id); window.history.replaceState(null, "", `/videos/${id}${window.location.search}`); }} /><VideoStudio key={open} titled thumbnails={!!data?.features?.video_thumbnails} /></div>;
 }

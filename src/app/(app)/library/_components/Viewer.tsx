@@ -43,7 +43,7 @@ export default function Viewer({ items, at, onAt, onClose, media, as, deleted, o
               <button type="button" className="btn" aria-pressed={m.favorite} onClick={() => void media.star([m], !m.favorite)}><Star size={16} className={m.favorite ? "is-on" : undefined} /> {m.favorite ? "Favourite" : "Add to favourites"}</button>
               <button type="button" className="btn" onClick={() => onRename(m)}><PenLine size={16} /> Rename</button>
               <button type="button" className="btn" disabled={media.busy} onClick={() => void media.save([m], as)}><Download size={16} /> Download</button>
-              {m.collection && <Link className="btn" href={studioHref(m.source, m.collection)}><ExternalLink size={16} /> Open in {m.source === "image" ? "Image" : "Video"} Studio</Link>}
+              {m.collection && <Link className="btn" href={studioHref(m.source, m.collection, m.section)}><ExternalLink size={16} /> Open in {m.source === "image" ? "Image" : "Video"} Studio</Link>}
               {onStart && <button type="button" className="btn" onClick={() => onStart(m)}><Sparkles size={16} /> Start a batch from this</button>}
             </>}
             {deleted ? <button type="button" className="btn lib-del" onClick={() => onPurge(m)}><Trash2 size={16} /> Delete forever</button>
@@ -51,7 +51,7 @@ export default function Viewer({ items, at, onAt, onClose, media, as, deleted, o
               : <button type="button" className="btn lib-del" disabled={media.busy} onClick={() => leave(() => media.remove([m]))}><Trash2 size={16} /> Delete</button>}
           </div>
           {m.score !== null && <p className="lib-check"><strong>Product check</strong> {m.score} of 100{m.passed === false ? ", did not pass" : m.passed ? ", passed" : ""}</p>}
-          {m.prompt && <div className="lib-prompt"><div><strong>{m.kind === "video" ? "What was asked for" : "Prompt"}</strong><button type="button" className="link" onClick={() => void navigator.clipboard.writeText(m.prompt!).then(() => setCopied(m.ref), () => undefined)}>{copied === m.ref ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}</button></div><p>{m.prompt}</p></div>}
+          {m.prompt && <div className="lib-prompt"><div><strong>{m.kind === "video" ? "What was asked for" : m.section === "thumbnail" ? "Improvement" : "Prompt"}</strong><button type="button" className="link" onClick={() => void navigator.clipboard.writeText(m.prompt!).then(() => setCopied(m.ref), () => undefined)}>{copied === m.ref ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}</button></div><p>{m.prompt}</p></div>}
         </aside>
       </div>
     </Dialog>

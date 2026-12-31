@@ -12,6 +12,7 @@ test("a picture is called by its own name, or by where it comes from", () => {
   assert.equal(mediaName(m({ section_n: 2, n: 0 })), "Generate 2, picture 1");
   assert.equal(mediaName(m({ section: "preview", n: 3, in_use: true })), "Preview 3");
   assert.equal(mediaName(m({ section: "finished", note: "export" })), "Edited video");
+  assert.equal(mediaName(m({ section: "thumbnail", section_n: 2 })), "Thumbnail, version 2");
 });
 
 test("a batch goes by press of Generate, newest first", () => {
@@ -20,8 +21,8 @@ test("a batch goes by press of Generate, newest first", () => {
 });
 
 test("a video leaves nothing out, and empty parts are not shown", () => {
-  const all = [m({ ref: "t", section: "try" }), m({ ref: "o", section: "preview", n: 1 }), m({ ref: "p", section: "preview", n: 2, in_use: true }), m({ ref: "f", section: "finished", kind: "video" })];
-  assert.deepEqual(sections("video", all).map(x => [x.id, x.items.map(i => i.ref)]), [["finished", ["f"]], ["previews", ["p"]], ["before", ["t", "o"]]]);
+  const all = [m({ ref: "t", section: "try" }), m({ ref: "o", section: "preview", n: 1 }), m({ ref: "p", section: "preview", n: 2, in_use: true }), m({ ref: "f", section: "finished", kind: "video" }), m({ ref: "h", section: "thumbnail" })];
+  assert.deepEqual(sections("video", all).map(x => [x.id, x.items.map(i => i.ref)]), [["finished", ["f"]], ["thumbnails", ["h"]], ["previews", ["p"]], ["before", ["t", "o"]]]);
 });
 
 test("counts and file names read plainly", () => {

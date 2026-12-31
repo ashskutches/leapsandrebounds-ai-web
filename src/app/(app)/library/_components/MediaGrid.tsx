@@ -34,7 +34,7 @@ export default function MediaGrid({ parts, media, as, deleted = false, where = f
       { label: "Download", icon: <Download size={15} />, onPick: () => void media.save([m], as) },
       ...(onStart ? [{ label: "Start a batch from this", icon: <Sparkles size={15} />, onPick: () => onStart(m) }] : []),
       ...(where ? [{ label: "Show its collection", icon: <FolderOpen size={15} />, onPick: () => router.push(collectionHref(m.source, m.collection)) }] : []),
-      ...(m.collection ? [{ label: `Open in ${m.source === "image" ? "Image" : "Video"} Studio`, icon: <ExternalLink size={15} />, onPick: () => router.push(studioHref(m.source, m.collection!)) }] : []),
+      ...(m.collection ? [{ label: `Open in ${m.source === "image" ? "Image" : "Video"} Studio`, icon: <ExternalLink size={15} />, onPick: () => router.push(studioHref(m.source, m.collection!, m.section)) }] : []),
     ]),
     { label: deleted ? "Delete forever" : "Delete", icon: <Trash2 size={15} />, bad: true, onPick: () => (deleted ? setPurging([m]) : void media.remove([m])) },
   ];

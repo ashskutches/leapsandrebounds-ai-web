@@ -7,7 +7,7 @@ import { useDismiss } from "../../../studio/ScorePanel";
 import { Photo } from "../../../studio/_components/workspace/bits";
 import { ago } from "../../../studio/batches";
 import { standing, videoName, type VideoCard } from "../../saved";
-import { STEPS } from "../../steps";
+import { useSteps } from "../../_hooks/useSteps";
 
 export default function VideoRow({ v, busy, onRename, onDuplicate, onArchive, onDelete }: {
   v: VideoCard; busy: boolean; onRename: (name: string) => void; onDuplicate: () => void; onArchive: () => void; onDelete: () => void;
@@ -15,7 +15,7 @@ export default function VideoRow({ v, busy, onRename, onDuplicate, onArchive, on
   const [menu, setMenu] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const ref = useDismiss(menu, () => setMenu(false));
-  const at = standing(v), step = STEPS[at.step - 1] ?? STEPS[0]!, title = videoName(v), href = `/videos/${v.id}?step=${step.id}`;
+  const steps = useSteps(), at = standing(v), step = steps[at.step - 1] ?? steps[0]!, title = videoName(v), href = `/videos/${v.id}?step=${step.id}`;
   const act = (fn: () => void) => () => { setMenu(false); fn(); };
   const save = () => { if (name !== null && name.trim() !== v.name) onRename(name.trim()); setName(null); };
   return (
@@ -27,7 +27,7 @@ export default function VideoRow({ v, busy, onRename, onDuplicate, onArchive, on
         {v.name && v.title && <p>{v.title}</p>}
         <small suppressHydrationWarning>{[v.created_by, `changed ${ago(v.updated_at)}`].filter(Boolean).join(", ")}</small>
       </div>
-      <div className="bl-state"><span className={`badge${at.ready ? " badge-ok" : ""}`}>{at.ready ? <><Check size={13} /> {at.words}</> : `Step ${at.step} of ${STEPS.length}`}</span>{!at.ready && <span>{at.words}</span>}</div>
+      <div className="bl-state"><span className={`badge${at.ready ? " badge-ok" : ""}`}>{at.ready ? <><Check size={13} /> {at.words}</> : `Step ${at.step} of ${steps.length}`}</span>{!at.ready && <span>{at.words}</span>}</div>
       <div className="bl-actions">
         <div className="ic-pop" ref={ref}>
           <button type="button" className="icon-btn" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(x => !x)}><MoreVertical size={18} /></button>
