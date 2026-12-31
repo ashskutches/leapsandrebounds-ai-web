@@ -13,7 +13,7 @@ export interface Thumbnail {
 export interface ThumbPage { /** The video's own first words. */ hook: string; color: string; /** A product card suits this video. */ card: boolean; thumbnails: Thumbnail[] }
 
 export const TYPES: { id: ThumbType; label: string; says: string; /** Only older ones have it. */ old?: true }[] = [
-  { id: "cover", label: "Eye-catching cover", says: "AI designs 3 new pictures made to be clicked, each with its own headline. A few minutes." },
+  { id: "cover", label: "Eye-catching cover", says: "AI makes 3 bold, realistic pictures from big ideas, each with its own headline. A few minutes." },
   { id: "frame", label: "Video frame", says: "One moment of your video, as it is." },
   { id: "headline", label: "Frame with headline", says: "A moment with a few large words on it." },
   { id: "product", label: "Product card", says: "The real product photo with your words." },
