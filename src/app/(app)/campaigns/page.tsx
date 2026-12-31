@@ -7,32 +7,20 @@
  * Every post then waits here for a person to approve or reject it. Nothing is
  * posted from this page.
  *
- * "Connect platforms" shows which social accounts are linked at the publishing
- * service, read live. Linking an account happens there, not here.
+ * "Connect platforms" (ConnectPlatforms.tsx) saves and checks the keys of each
+ * social account, for admins.
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, ExternalLink, Film, ImageIcon, Loader2, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import { siFacebook, siInstagram, siPinterest, siThreads, siTiktok, siX, siYoutube } from "simple-icons";
 import Dialog from "@/components/Dialog";
+import ConnectPlatforms, { PlatformLogo, isConnected, platformState, type Connection, type Platform, type Platforms, type SignedIn } from "./ConnectPlatforms";
 import { TTL, api, cached, post, remember } from "@/app/lib/api";
 
 type PostStatus = "queued" | "making" | "ready" | "approved" | "rejected" | "failed";
 interface CampaignPost { id: string; angle: string; status: PostStatus; image_url?: string; copy?: { title: string; description: string; hashtags: string[] }; confidence?: number; product_check?: number | null; error?: string }
 interface Campaign { id: string; name: string; description: string; about: string; kind: "image" | "video"; placement: string; platforms: string[]; status: "draft" | "running" | "review" | "done" | "failed"; note?: string; created_at: string; posts: CampaignPost[] }
-interface Platform { id: string; label: string; enabled: boolean; linked: boolean | null }
-interface Platforms { platforms: Platform[]; publisher: { configured: boolean; reachable: boolean } }
 interface Options { goals: { id: string; label: string; hint: string }[]; audiences: { id: string; label: string; hint: string }[]; placements: { id: string; label: string; hint: string; size: string }[] }
 interface RefSet { id: string; name: string; image_count: number }
-
-const LOGOS: Record<string, { path: string; hex: string }> = {
-  instagram: siInstagram, facebook: siFacebook, tiktok: siTiktok, youtube: siYoutube, pinterest: siPinterest, twitter: siX, threads: siThreads,
-};
-
-function PlatformLogo({ id, size = 20 }: { id: string; size?: number }) {
-  const logo = LOGOS[id];
-  if (!logo) return <span className="cp-logo-text" style={{ width: size, height: size, fontSize: size * 0.56 }} aria-hidden="true">in</span>;
-  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={`#${logo.hex}`}><path d={logo.path} /></svg>;
-}
 
 const STATUS: Record<Campaign["status"], { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "" },
@@ -44,7 +32,6 @@ const STATUS: Record<Campaign["status"], { label: string; cls: string }> = {
 const STEPS = ["Basics", "Subject", "Content", "Platforms"];
 const EMPTY = { name: "", description: "", about: "", goal: "lifestyle", audience: "", kind: "image" as "image" | "video", placement: "instagram_feed", count: 3, reference_set_id: "", platforms: [] as string[] };
 
-const linkState = (p: Platform) => (p.linked === true ? "Connected" : p.linked === false ? "Not connected" : "Not checked");
 
 export default function CampaignsPage() {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
@@ -55,6 +42,7 @@ export default function CampaignsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [signedIn, setSignedIn] = useState<SignedIn | null>(null);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState("");
@@ -74,6 +62,32 @@ export default function CampaignsPage() {
   const loadPlatforms = useCallback(async (force = false) => {
     try { setPlatforms(await cached<Platforms>("/admin/campaigns/platforms", TTL.figures, { force })); } catch { /* the panel says it could not check */ }
   }, []);
+
+  /** One platform's new state, on screen and in the cache together. */
+  const setConnection = (id: string, connection: Connection | null) => setPlatforms(now => {
+    if (!now) return now;
+    const next = { ...now, platforms: now.platforms.map(p => (p.id === id ? { ...p, connection } : p)) };
+    remember("/admin/campaigns/platforms", next);
+    return next;
+  });
+
+  // Back from a platform's own sign-in (Connect platforms), which adds its answer to this page's address.
+  useEffect(() => {
+    void Promise.resolve().then(async () => {
+      const q = new URLSearchParams(window.location.search), state = q.get("state") ?? "", id = /^([a-z]+)\./.exec(state)?.[1];
+      if (!id || !(q.has("code") || q.has("error"))) return;
+      // The answer works once and is nobody else's business: out of the address bar and the history first.
+      window.history.replaceState(null, "", window.location.pathname);
+      setConnecting(true);
+      if (!q.get("code")) { setSignedIn({ busy: false, error: "The sign-in was not finished, so nothing was changed." }); return; }
+      setSignedIn({ busy: true });
+      try {
+        const { connection } = await post<{ connection: Connection }>(`/admin/campaigns/connections/${id}/signin/finish`, { state, code: q.get("code") });
+        await loadPlatforms(true);
+        setSignedIn({ busy: false, ok: `Connected as ${connection.account_name}.` });
+      } catch (err) { setSignedIn({ busy: false, error: err instanceof Error ? err.message : "The sign-in could not be finished. Start it again." }); }
+    });
+  }, [loadPlatforms]);
 
   useEffect(() => {
     // After the first render, not during it.
@@ -117,7 +131,7 @@ export default function CampaignsPage() {
     update(list => list.filter(x => x.id !== c.id)); setOpenId(null);
   });
 
-  const linkedCount = platforms?.platforms.filter(p => p.linked).length ?? 0;
+  const connectedCount = platforms?.platforms.filter(isConnected).length ?? 0;
   const canPick = (p: Platform) => p.enabled; // a campaign can be planned for a platform before its account is linked: nothing is posted from here
 
   return (
@@ -129,7 +143,7 @@ export default function CampaignsPage() {
         </div>
         <div className="ic-head-actions">
           <button type="button" className="btn" onClick={() => { setConnecting(true); void loadPlatforms(); }}>
-            <Plug size={16} /> Connect platforms{platforms ? <span className="cp-count">{linkedCount}</span> : null}
+            <Plug size={16} /> Connect platforms{platforms ? <span className="cp-count">{connectedCount}</span> : null}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => { setCreating(true); setStep(0); }}><Plus size={16} /> New campaign</button>
         </div>
@@ -284,7 +298,7 @@ export default function CampaignsPage() {
                     {(platforms?.platforms ?? []).map(p => (
                       <button key={p.id} type="button" aria-pressed={form.platforms.includes(p.id)} disabled={!canPick(p)}
                         onClick={() => setForm({ ...form, platforms: form.platforms.includes(p.id) ? form.platforms.filter(x => x !== p.id) : [...form.platforms, p.id] })}>
-                        <PlatformLogo id={p.id} size={22} /><strong>{p.label}</strong><small>{p.enabled ? linkState(p) : "Not switched on"}</small>
+                        <PlatformLogo id={p.id} size={22} /><strong>{p.label}</strong><small>{p.enabled ? (isConnected(p) ? platformState(p).label : p.linked ? "Linked at Upload-Post" : "Not connected") : "Not switched on"}</small>
                       </button>
                     ))}
                   </div>
@@ -296,29 +310,7 @@ export default function CampaignsPage() {
         </Dialog>
       )}
 
-      {/* ── Connect platforms ─────────────────────────────────────────────── */}
-      {connecting && (
-        <Dialog label="Connect platforms" className="cp-modal is-narrow" bodyClassName="cp-form" onClose={() => setConnecting(false)} footer={<>
-              <button type="button" className="btn" onClick={() => void loadPlatforms(true)}><RefreshCw size={16} /> Check again</button>
-              <span className="grow" />
-              <button type="button" className="btn btn-primary" onClick={() => setConnecting(false)}>Done</button>
-            </>}>
-              <p className="cp-lead">Social accounts are linked once at the publishing service, Upload-Post, and every account linked there shows as connected here.</p>
-              {platforms && !platforms.publisher.configured && <div className="notice notice-bad"><AlertCircle size={14} /><span>The publishing service has no key set on this server, so connections cannot be checked.</span></div>}
-              {platforms && platforms.publisher.configured && !platforms.publisher.reachable && <div className="notice notice-bad"><AlertCircle size={14} /><span>The publishing service did not answer, so connections could not be checked just now.</span></div>}
-              <ul className="cp-connect">
-                {(platforms?.platforms ?? []).map(p => (
-                  <li key={p.id}>
-                    <PlatformLogo id={p.id} size={26} />
-                    <div><strong>{p.label}</strong><small>{p.enabled ? "Switched on for publishing" : "Supported, not switched on yet"}</small></div>
-                    <span className={`badge ${p.linked ? "badge-ok" : ""}`}>{p.linked && <Check size={12} />}{linkState(p)}</span>
-                    {!p.linked && <a className="btn btn-sm" href="https://app.upload-post.com" target="_blank" rel="noreferrer">Connect <ExternalLink size={13} /></a>}
-                  </li>
-                ))}
-                {!platforms && [0, 1, 2].map(i => <li key={i}><div className="skeleton" style={{ height: 36, flex: 1 }} /></li>)}
-              </ul>
-        </Dialog>
-      )}
+      {connecting && <ConnectPlatforms data={platforms} signedIn={signedIn} onReload={() => loadPlatforms(true)} onChange={setConnection} onClose={() => { setConnecting(false); setSignedIn(null); }} />}
     </div>
   );
 }

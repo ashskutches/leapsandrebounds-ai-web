@@ -67,6 +67,9 @@ const STRIP_RESPONSE = new Set([
     "content-encoding", "content-length", "transfer-encoding", "connection",
 ]);
 
+/** Keys for the company's social accounts (Campaigns > Connect platforms). */
+const CONNECTIONS = /^admin\/campaigns\/connections(\/|$)/;
+
 /**
  * Upstream paths only an admin session may reach through this proxy. Kept as patterns
  * rather than a prefix so widening it is a deliberate edit.
@@ -92,6 +95,8 @@ const ADMIN_ONLY = [
     // evidence that the same wall keeps being hit. Reading the page stays open to
     // the team (lib/access.ts); this one write does not.
     /^admin\/agent-behavior\/limitations\/[^/]+$/,
+    // Keys for the company's social accounts: saving, checking and removing them.
+    CONNECTIONS,
 ];
 
 /**
@@ -292,6 +297,8 @@ const IDENTITY_STAMPED: { pattern: RegExp; fields: { id: string; name: string };
     // "Generate more" on a batch: who asked for the extra set.
     { pattern: /^admin\/fb-ads\/batches\/[^/]+\/more$/, fields: { id: "created_by_id", name: "created_by" }, optional: true },
     { pattern: /^admin\/fb-ads\/images\/[^/]+\/verdict$/, fields: { id: "verdict_by_id", name: "verdict_by" }, optional: true },
+    // Who saved or removed a platform's keys.
+    { pattern: CONNECTIONS, fields: { id: "actor_id", name: "actor_name" }, optional: true },
     // Image Studio batches: who made it, who asked for images, whose research. Daily
     // limits are counted per person, so a client must not be able to pick the name.
     { pattern: /^admin\/studio\/(batches|batch-images|research|videos|library)(\/|$)/, fields: { id: "actor_id", name: "actor_name" }, optional: true },
@@ -344,7 +351,7 @@ async function proxy(req: NextRequest, path: string[]) {
     // credential this proxy holds — turning the thing built to close a hole into one.
     if (role !== "admin" && ADMIN_ONLY.some((r) => r.test(upstreamPath))) {
         return NextResponse.json(
-            { error: "Forbidden", detail: "Admin access is required to change permissions." },
+            { error: "Forbidden", detail: CONNECTIONS.test(upstreamPath) ? "Only an admin can connect or change a platform." : "Admin access is required to change permissions." },
             { status: 403 },
         );
     }
@@ -406,9 +413,9 @@ async function proxy(req: NextRequest, path: string[]) {
         // the write going through unstamped — so this list and the routes' own
         // methods have to be kept in step by hand.
         //
-        // DELETE is signed only in the studios: Recently deleted says who did it.
+        // DELETE is signed only in the studios, where Recently deleted says who did it, and for platform keys.
         const stamped = req.method === "POST" || req.method === "PATCH" || req.method === "PUT"
-            || (req.method === "DELETE" && upstreamPath.startsWith("admin/studio/"))
+            || (req.method === "DELETE" && (upstreamPath.startsWith("admin/studio/") || CONNECTIONS.test(upstreamPath)))
             ? IDENTITY_STAMPED.find((r) => r.pattern.test(upstreamPath))
             : undefined;
 
