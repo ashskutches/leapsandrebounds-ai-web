@@ -70,7 +70,7 @@
 .chs-who .vs-acts { top: 4px; left: 0; right: 0; justify-content: center; gap: 2px; }
 .chs-who .vs-acts.vs-acts > button { width: 25px; height: 25px; }
 /* Three buttons would hide a small face, so with a mouse they come when it is pointed at. A favourite keeps its star. */
-@media (hover: hover) { .chs-who .vs-tile:not(:hover, :focus-within) .vs-acts > button:not(.is-on) { opacity: 0; } }
+@media (hover: hover) { .vs-tile:not(:hover, :focus-within) .vs-acts > button:not(.is-on) { opacity: 0; } }
 .scn-removed { margin-top: var(--s-4); font-size: var(--text-sm); color: var(--ink-2); }
 .scn-removed summary { width: fit-content; cursor: pointer; }
 .scn-removed ul { display: grid; gap: var(--s-2); margin: var(--s-2) 0 0; padding: 0; list-style: none; }
