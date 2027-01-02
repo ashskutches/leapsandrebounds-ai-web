@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Zap, Play, Loader2, CheckCircle2, AlertCircle, Clock,
   ChevronDown, ChevronUp, RefreshCw, History, Trash2,
-  Tag, Database, Film, Image as ImageIcon, FileText, X,
+  Tag, Database, Film, Image as ImageIcon, FileText, X, Layers,
 } from "lucide-react";
 
 const BOT_URL = process.env.NEXT_PUBLIC_BOT_URL || "http://localhost:3001";
@@ -293,6 +293,161 @@ function JobRow({ run, onDelete, onCancel }: { run: TagRun; onDelete: (id: strin
 
 // ── Main Page ──────────────────────────────────────────────────────────────────
 
+// ── Tagging Queue ──────────────────────────────────────────────────────────────
+// The media tagger on the bot (Claude Haiku 5.5 on Drive's thumbnails) keeps one
+// queue row per image and video from the last 3 years. This card is that queue.
+
+interface TaggerStatus {
+  model: string;
+  counts: { pending: number; submitted: number; done: number; skipped: number; failed: number };
+  busy: boolean;
+  avgCostPerFileUsd: number | null;
+  estimatedRemainingUsd: number | null;
+  batches: { id: string; status: string; request_count: number; succeeded?: number; errored?: number; cost_usd?: number; submitted_at: string }[];
+  recentSkips: { file_name: string; last_error: string | null }[];
+}
+
+function usd(n: number | null | undefined) {
+  if (n == null) return "n/a";
+  return n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
+}
+
+function TaggingQueueCard() {
+  const [st, setSt] = useState<TaggerStatus | null>(null);
+  const [autoOn, setAutoOn] = useState<boolean | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [showSkips, setShowSkips] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [a, b] = await Promise.all([
+        fetch(`${BOT_URL}/admin/drive/tagger/status`),
+        fetch(`${BOT_URL}/admin/settings/batch-tagger`),
+      ]);
+      if (a.ok) setSt(await a.json());
+      if (b.ok) setAutoOn(((await b.json()) as { enabled?: boolean }).enabled === true);
+    } catch { /* silent */ }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  if (!st) return null;
+
+  const c = st.counts;
+  const total = c.pending + c.submitted + c.done + c.skipped + c.failed;
+  const finished = c.done + c.skipped + c.failed;
+  const pct = total ? Math.round((finished / total) * 100) : 0;
+  const spent = st.batches.reduce((a, b) => a + Number(b.cost_usd ?? 0), 0);
+  const inFlight = st.batches.find(b => b.status === "in_progress" || b.status === "submitted");
+
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await fetch(`${BOT_URL}/admin/drive/tagger/retag`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ statuses: ["skipped", "failed"] }),
+      });
+      await load();
+    } finally { setRetrying(false); }
+  };
+
+  const stat = (label: string, n: number, color: string) => (
+    <div style={{ textAlign: "center" }}>
+      <div style={{ fontSize: 20, fontWeight: 900, color, lineHeight: 1 }}>{n.toLocaleString()}</div>
+      <div style={{ fontSize: 10, color: "#64748b", marginTop: 2 }}>{label}</div>
+    </div>
+  );
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      style={{ ...CARD, marginBottom: "1.25rem", background: "rgba(16,185,129,0.04)", border: "1px solid rgba(16,185,129,0.18)" }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.35rem", flexWrap: "wrap" }}>
+        <Layers size={14} color={ACCENT} />
+        <span style={{ fontSize: 13, fontWeight: 800, color: "#e2e8f0" }}>Tagging Queue</span>
+        {autoOn !== null && (
+          <a href="/settings" style={{
+            fontSize: 9, fontWeight: 700, textTransform: "uppercase", borderRadius: 6, padding: "1px 6px", textDecoration: "none",
+            background: autoOn ? "#10b98120" : "rgba(100,100,100,0.15)", color: autoOn ? "#10b981" : "#94a3b8",
+          }}>{autoOn ? "Auto: on" : "Auto: off"}</a>
+        )}
+        {(st.busy || inFlight) && (
+          <span style={{ fontSize: 9, background: "#f59e0b20", color: "#f59e0b", borderRadius: 6, padding: "1px 6px", fontWeight: 700, textTransform: "uppercase" }}>
+            {inFlight ? `Batch of ${inFlight.request_count} in progress` : "Running"}
+          </span>
+        )}
+        <span style={{ marginLeft: "auto", fontSize: 10, color: "#475569" }}>{st.model}</span>
+      </div>
+      <p style={{ fontSize: 11, color: "#64748b", margin: "0 0 0.9rem" }}>
+        Every image and video from the last 3 years, tagged by Claude from Drive&apos;s thumbnail using the Tags page vocabulary.
+        With Auto on, it sends half-price batches of up to 1,000 files every 30 minutes. Run below tags files now at full price.
+      </p>
+
+      {total === 0 ? (
+        <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>
+          Nothing is queued yet. Turn Auto on in <a href="/settings" style={{ color: "#38bdf8" }}>Settings</a> or press Run below,
+          and every image and video from the last 3 years is added to the queue.
+        </p>
+      ) : (
+        <>
+          <div style={{ display: "flex", gap: "1.5rem", marginBottom: "0.9rem", flexWrap: "wrap", alignItems: "flex-end" }}>
+            {stat("Waiting", c.pending, "#94a3b8")}
+            {stat("In a batch", c.submitted, "#f59e0b")}
+            {stat("Tagged", c.done, "#10b981")}
+            {stat("Skipped", c.skipped, "#f43f5e")}
+            {stat("Failed", c.failed, "#ef4444")}
+            <div style={{ marginLeft: "auto", textAlign: "right" }}>
+              <div style={{ fontSize: 26, fontWeight: 900, color: ACCENT, lineHeight: 1 }}>{pct}%</div>
+              <div style={{ fontSize: 10, color: "#64748b", marginTop: 2 }}>of {total.toLocaleString()} done</div>
+            </div>
+          </div>
+          <div style={{ position: "relative", height: 6, background: "rgba(255,255,255,0.06)", borderRadius: 99, overflow: "hidden", marginBottom: "0.9rem" }}>
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${pct}%` }}
+              transition={{ duration: 1, ease: "easeOut" }}
+              style={{ position: "absolute", left: 0, top: 0, height: "100%", background: `linear-gradient(90deg, #6366f1, ${ACCENT})`, borderRadius: 99 }}
+            />
+          </div>
+          <div style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", fontSize: 11, color: "#94a3b8", alignItems: "center" }}>
+            <span>Per file: <strong style={{ color: "#e2e8f0" }}>{usd(st.avgCostPerFileUsd)}</strong></span>
+            <span>Left to tag: <strong style={{ color: "#e2e8f0" }}>{usd(st.estimatedRemainingUsd)}</strong></span>
+            <span>Recent batches: <strong style={{ color: "#e2e8f0" }}>{usd(spent)}</strong></span>
+            {(c.skipped + c.failed) > 0 && (
+              <>
+                <button onClick={() => setShowSkips(v => !v)}
+                  style={{ background: "none", border: "none", color: "#38bdf8", fontSize: 11, cursor: "pointer", padding: 0 }}>
+                  {showSkips ? "Hide" : "Why"} skipped
+                </button>
+                <button onClick={retry} disabled={retrying}
+                  style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 8, padding: "0.3rem 0.65rem", color: "#94a3b8", fontSize: 11, cursor: "pointer" }}>
+                  <RefreshCw size={11} className={retrying ? "spin" : ""} /> Retry skipped and failed
+                </button>
+              </>
+            )}
+          </div>
+          {showSkips && st.recentSkips.length > 0 && (
+            <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: 4 }}>
+              {st.recentSkips.map((s, i) => (
+                <div key={i} style={{ fontSize: 10, color: "#64748b" }}>
+                  <span style={{ color: "#cbd5e1" }}>{s.file_name}</span>: {s.last_error ?? "no reason recorded"}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </motion.div>
+  );
+}
+
 export default function BatchTaggerPage() {
   const [runs,         setRuns]         = useState<TagRun[]>([]);
   const [loading,      setLoading]      = useState(true);
@@ -421,7 +576,7 @@ export default function BatchTaggerPage() {
         <div>
           <h2 style={{ fontWeight: 800, color: "#f1f5f9", fontSize: "1.15rem", margin: 0 }}>Batch Tagger</h2>
           <p style={{ fontSize: 11, color: "#64748b", margin: 0 }}>
-            Auto-tag Drive files using Gemini vision + folder-path rules
+            Claude tags Drive images and videos from the last 3 years, plus folder and file-name rules
           </p>
         </div>
         <button onClick={() => { fetchRuns(); fetchDriveStats(); }}
@@ -429,6 +584,8 @@ export default function BatchTaggerPage() {
           <RefreshCw size={12} className={loading ? "spin" : ""} /> Refresh
         </button>
       </div>
+
+      <TaggingQueueCard />
 
       {/* ── Tagging Progress Card ── */}
       {driveStats && (
@@ -440,6 +597,7 @@ export default function BatchTaggerPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.9rem" }}>
             <Database size={14} color="#818cf8" />
             <span style={{ fontSize: 13, fontWeight: 800, color: "#e2e8f0" }}>Drive Index</span>
+            <span style={{ fontSize: 10, color: "#475569" }}>all files, all years, including older tags</span>
             {driveStats.status === "indexing" && (
               <span style={{ fontSize: 9, background: "#f59e0b20", color: "#f59e0b", borderRadius: 6, padding: "1px 6px", fontWeight: 700, textTransform: "uppercase" }}>Indexing…</span>
             )}
@@ -571,7 +729,7 @@ export default function BatchTaggerPage() {
           <Zap size={14} color={ACCENT} />
           <span style={{ fontSize: 13, fontWeight: 800, color: "#e2e8f0" }}>Batch Tag Run</span>
           <span style={{ fontSize: 11, color: "#475569" }}>
-            {runMode === "enrich" ? "— re-analyze under-tagged files and add missing tags" : "— scans untagged files and applies matching tags by filename"}
+            {runMode === "enrich" ? "— re-analyze under-tagged files and add missing tags" : "— tags the next files waiting in the queue now, at full price"}
           </span>
         </div>
 

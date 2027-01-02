@@ -134,7 +134,7 @@ const SKILL_TIERS: { id: string; label: string; description: string; tokens: num
     { id: "intelligence",  label: "Intelligence",   description: "GA4, GSC, YouTube, Facebook/IG, DataForSEO, Firecrawl", tokens: 1841, color: "#f59e0b" },
     { id: "communication", label: "Communication",  description: "Gmail + Discord DM",                       tokens: 1200,  color: "#7289da" },
     { id: "content",       label: "Content",        description: "Image/video gen, social scheduling, Pinterest", tokens: 2400, color: "#e879f9" },
-    { id: "asset-library", label: "Asset Library",  description: "Gemini image/video tagging & search",      tokens: 1400,  color: "#34d399" },
+    { id: "asset-library", label: "Asset Library",  description: "Claude image/video tagging & search",      tokens: 1400,  color: "#34d399" },
     { id: "commerce",      label: "Commerce",       description: "Shopify MCP, Triple Whale, Klaviyo metrics",tokens: 900,   color: "#f87171" },
     { id: "outreach",      label: "Outreach",       description: "SMS + Voice calls",                        tokens: 800,   color: "#fb923c" },
     { id: "workflows",     label: "Workflows",      description: "Workflow orchestration (lead agents only)", tokens: 1698,  color: "#a78bfa" },
