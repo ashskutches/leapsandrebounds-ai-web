@@ -103,8 +103,9 @@ function BatchTaggerSettings() {
             )}
           </div>
           <p className="has-text-grey" style={{ fontSize: 11, lineHeight: 1.5, margin: 0 }}>
-            Automatically tags images and videos in Google Drive using GPT-4o-mini vision.
-            Runs 3 passes per day (nightly + every 4h + every 8h). <strong style={{ color: "#fbbf24" }}>High cost when active</strong> — enable only when building or refreshing your content library.
+            Tags every image and video in Google Drive from the last 3 years with Claude Haiku 5.5, in
+            half-price batches every 30 minutes. About $0.0002 a file, so roughly $3 for the whole library.
+            Progress is on <a href="/content/batch" style={{ color: "#38bdf8" }}>Content, Batch Tagger</a>.
           </p>
         </div>
 
@@ -162,7 +163,7 @@ function BatchTaggerSettings() {
         </div>
         <div>
           <p style={{ fontSize: 10, color: "#555", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 2 }}>Schedule (when active)</p>
-          <p style={{ fontSize: 12, color: "#aaa" }}>Nightly 2 AM · Every 4h (75 imgs) · Every 8h (75 imgs)</p>
+          <p style={{ fontSize: 12, color: "#aaa" }}>Every 30 min · up to 1,000 files a batch</p>
         </div>
       </div>
 
@@ -176,7 +177,7 @@ function BatchTaggerSettings() {
           border: "1px solid rgba(255,255,255,0.06)",
         }}>
           <p style={{ fontSize: 11, color: "#777", margin: 0 }}>
-            ⏸ Tagger is paused — all three crons will skip silently until re-enabled. Your Drive library won't be auto-tagged until you turn this on.
+            ⏸ Tagger is paused. The 30-minute job skips until you turn this on; the Run button on the Batch Tagger page still works.
           </p>
         </div>
       )}
